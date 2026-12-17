@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Day, night and device buttons at the top of Settings, always in view
+
 ## 1.1.1
 
 - No more black pictures: another episode, or the first letter, is shown instead
