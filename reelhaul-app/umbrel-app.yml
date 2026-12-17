@@ -5,7 +5,7 @@ storage:
 folderAccess:
   - id: media-library
     name: Media folder
-    note: Select the Media folder on your external disk. Videos go into its Movies and TV folders, or a folder you choose.
+    note: Select the Media folder on your external disk. Reelhaul suggests a folder inside it for each item, or you choose one.
     mounts:
       - service: server
         targetPath: /library
@@ -14,7 +14,7 @@ name: Umbrel Reelhaul
 version: "1.0.0"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
-  Reelhaul brings your Put.io and Offcloud videos down from the cloud and home to your own disk.
+  Reelhaul brings your Put.io and Offcloud media down from the cloud and home to your own disk.
 
 
   After installing, open this app's settings on Umbrel and select your Media folder. Then open the app and paste your Put.io, Offcloud, and Emby keys.
