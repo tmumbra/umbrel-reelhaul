@@ -24,6 +24,7 @@
     <button data-cloud="" aria-pressed="true">All data</button>
     <button data-cloud="Put.io" aria-pressed="false">Put.io</button>
     <button data-cloud="Offcloud" aria-pressed="false">Offcloud</button>
+    <button data-cloud="Local" aria-pressed="false">Local</button>
   </div>
   <input type="search" id="search" aria-label="Search movies and shows" placeholder="Search" autocomplete="off" hidden>
   <div class="side">
@@ -57,6 +58,10 @@
       <button data-kind="tv" aria-pressed="false">TV shows</button>
       <button data-kind="folders" aria-pressed="false">Folders</button>
     </div>
+    <form id="magnet-form" hidden>
+      <input type="text" id="magnet" aria-label="Magnet link" placeholder="Paste a link" autocomplete="off">
+      <p class="dim" id="magnet-said" role="status"></p>
+    </form>
     <div id="shelves"></div>
   </section>
   <section class="empty" id="welcome" hidden>
@@ -165,6 +170,26 @@
   </details>
   </div>
   <p class="dim">Your keys stay on this Umbrel and are never shown again.</p>
+  <h3>Local</h3>
+  <div class="group">
+    <label class="one">Download at home<input type="checkbox" role="switch" id="home-on"></label>
+    <div class="more shut" id="home-more">
+      <details class="choice" id="vpn"><summary>VPN<span class="state on"></span></summary><div class="options"></div></details>
+      <div class="more shut" id="vpn-key">
+        <form id="vpn-form">
+          <ol>
+            <li>Open your <span id="vpn-name"></span> account.</li>
+            <li>Make a WireGuard file there, and open it.</li>
+            <li>Copy everything in it, and paste it here.</li>
+          </ol>
+          <div class="line"><textarea name="key" aria-label="WireGuard file" placeholder="Paste it here" rows="1" autocomplete="off" spellcheck="false"></textarea><button class="main">Connect</button></div>
+          <p class="bad" role="status"></p>
+        </form>
+      </div>
+      <details class="choice" id="speed"><summary>Speed<span class="state on"></span></summary><div class="options"></div></details>
+    </div>
+  </div>
+  <p class="dim" id="home-said"></p>
 </dialog>
 </body>
 </html>

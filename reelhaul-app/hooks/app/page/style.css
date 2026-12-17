@@ -59,7 +59,7 @@ input[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 0; accent-
 
 /* ---------- top: two buttons, the clouds, two buttons ---------- */
 header {
-  position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 98px minmax(0, 360px) 98px; gap: var(--gap);
+  position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 98px minmax(0, 400px) 98px; gap: var(--gap);
   align-items: center; justify-content: space-between; padding: 14px var(--edge);
   background: color-mix(in srgb, var(--sunset) 82%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
 }
@@ -67,7 +67,7 @@ header h1, .searching #clouds, .one-cloud #clouds { display: none; }
 .one-cloud:not(.searching) header h1 { display: block; }
 .side { display: flex; gap: 10px; }
 .side:last-child { justify-content: flex-end; }
-.round { position: relative; display: grid; place-items: center; flex: none; width: 44px; padding: 0; border-radius: 50%; }
+.round { position: relative; display: grid; place-items: center; flex: none; width: 44px; padding: 0; }
 .round svg, #appearance svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .round .dot { fill: currentColor; }
 #open-search[aria-expanded=true] { background: var(--main); color: var(--main-text); }
@@ -78,7 +78,7 @@ header h1, .searching #clouds, .one-cloud #clouds { display: none; }
 }
 /* A small dot: something still has to be connected. */
 .attention::after { content: ""; width: 9px; height: 9px; background: var(--accent); border-radius: 50%; }
-.round.attention::after { position: absolute; top: 1px; right: 1px; }
+.round.attention::after { position: absolute; top: -3px; right: -3px; }
 .refreshing #open-menu svg { animation: breathe 1s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .25; } }
 
@@ -166,6 +166,23 @@ main { padding: 10px var(--edge) 190px; }
 #welcome h2 { color: var(--text); font-size: 30px; }
 #welcome button { width: 220px; margin-top: 10px; }
 
+/* ---------- Local: paste a magnet, and watch it fill up ---------- */
+#magnet-form { width: min(400px, 100%); margin: 22px auto 0; text-align: center; }
+#magnet { text-align: center; background: var(--card); box-shadow: var(--shade); }
+#magnet-said { margin-top: 10px; }
+@property --done { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+.veil { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(38 28 18 / .55); transition: --done 1.8s linear; }
+.veil::before { content: ""; width: 46%; aspect-ratio: 1; padding: 3px; border: 2.5px solid #fbf1d9; border-radius: 50%; background: conic-gradient(#fbf1d9 var(--done), transparent 0) content-box; clip-path: circle(50%); }
+.icon:has(.veil) .letter { opacity: 0; }
+.veil { transition: --done .8s linear, opacity 1.2s .9s; }
+.landed .veil { opacity: 0; }
+.at-home .icon img { object-position: 50% 20%; filter: brightness(.4); transition: opacity 1.2s, filter 1.6s; }
+.at-home .icon img.loaded { filter: none; }
+.rows .veil::before { padding: 2px; border-width: 1.5px; }
+.stopped .details { color: var(--accent-text) !important; font-weight: 500; }
+.at-home:disabled { opacity: 1; }
+.at-home:disabled .icon { filter: none; }
+
 /* ---------- slides up when something is chosen ---------- */
 #tray {
   position: fixed; inset: auto 0 calc(20px + env(safe-area-inset-bottom)); z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr);
@@ -186,6 +203,8 @@ main { padding: 10px var(--edge) 190px; }
 /* ---------- downloads ---------- */
 .card { display: grid; gap: 8px; margin: 0 0 var(--gap); padding: 18px; text-align: center; background: var(--fill); border-radius: 18px; }
 .card > button { justify-self: center; width: 160px; background: var(--card); }
+.pair { display: grid; grid-template-columns: 140px 140px; gap: 10px; justify-content: center; }
+.pair button { background: var(--card); }
 .name { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
 #link-result:empty { display: none; }
 progress { display: block; width: 100%; height: 8px; appearance: none; background: var(--fill); border: 0; border-radius: 4px; overflow: hidden; }
@@ -238,12 +257,31 @@ details[open]::details-content { height: auto; }
 #settings form input { background: var(--card); }
 #settings ol { margin: 0 0 4px; padding-left: 20px; color: var(--dim); font-size: 14px; line-height: 1.6; }
 [role=status]:empty { display: none; }
+#settings * + h3 { margin-top: 22px; }
+#settings .bar + h3 { margin-top: 10px; }
+.one { display: flex; gap: 14px; justify-content: space-between; align-items: center; height: 56px; padding: 0 18px; font-weight: 500; cursor: pointer; }
+.one input[role=switch] { appearance: none; position: relative; width: 52px; height: 32px; padding: 0; background: var(--line); border-radius: 10px; transition: background .25s; cursor: pointer; }
+.one input::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 26px; background: #fff; border-radius: 7px; box-shadow: var(--shade); transition: transform .25s; }
+.one input:checked { background: var(--main); }
+.one input:checked::after { transform: translateX(20px); }
+.more { height: auto; overflow: hidden; transition: height .3s ease, visibility .3s; }
+.more.shut { height: 0; visibility: hidden; }
+.more > .choice { border-top: 1px solid var(--line); }
+.options { display: grid; padding: 0 8px 8px; }
+.options button { display: flex; justify-content: space-between; align-items: center; padding: 0 10px; background: none; text-align: left; font-weight: 400; }
+.options button:hover { background: var(--fill); filter: none; }
+.options [aria-pressed=true]::after { content: "✓"; color: var(--main); font-weight: 700; }
+textarea { height: 44px; padding: 11px 14px; resize: none; font: inherit; font-size: 15px; color: inherit; background: var(--card); border: 0; border-radius: var(--round); -webkit-text-security: disc; }
+textarea:placeholder-shown { -webkit-text-security: none; }
+textarea::placeholder { color: var(--dim); opacity: 1; }
 .line { display: grid; grid-template-columns: 1fr 104px; gap: 10px; }
 .line > :only-child { grid-column: 1 / -1; }
 .list { margin: 4px 0 20px; }
 .row { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .season { display: grid; grid-template-columns: 1fr 120px; align-items: center; margin-top: 10px; }
 label.row { cursor: pointer; }
+button.row { height: auto; padding: 12px 0; text-align: left; background: none; border-top: 1px solid var(--line); border-radius: 0; }
+button.row:disabled { opacity: 1; }
 #folder-list .row { display: grid; gap: 10px; text-align: center; }
 .folder { display: grid; gap: 8px; min-width: 0; }
 
