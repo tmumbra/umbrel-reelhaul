@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- No more black pictures: another episode, or the first letter, is shown instead
+- Short folder names, such as "Some Show, Season 2"
+- A correct message when a cloud is empty
+
 ## 1.1.0
 
 - New look: warm seventies colors, a symmetrical layout, and day and night
