@@ -7,6 +7,7 @@ export const store = {
   files: [],
   folders: [],
   version: 0,
+  emby: null,          // {connected, url}
   picked: new Set(),   // keys of selected files
   choices: new Map(),  // key -> {folder, typed}; no entry means the suggestion
 };

@@ -1,19 +1,21 @@
 // The window with downloads, and the form that gives a cloud a new link.
 import {send} from './api.js';
+import {homeCards} from './local.js';
 import {byId, count, make, readable} from './dom.js';
 
 let shown = '';
 
-export function drawDownloads(jobs) {
-  const latest = JSON.stringify(jobs);
+export function drawDownloads({jobs, home}) {
+  const latest = JSON.stringify([jobs, home]);
   if (latest === shown) return;
   shown = latest;
-  const active = jobs.filter(job => job.state === 'queued' || job.state === 'downloading').length;
+  const active = jobs.filter(job => job.state === 'queued' || job.state === 'downloading').length
+    + home.items.filter(item => item.state !== 'done').length;
   byId('active').textContent = active;
   byId('active').hidden = !active;
   const focused = document.activeElement?.dataset.job;
   const nothing = make('p', 'card dim', 'Nothing here yet. Choose a movie, then pull it.');
-  byId('jobs').replaceChildren(...(jobs.length ? jobs.map(row) : [nothing]));
+  byId('jobs').replaceChildren(...(jobs.length + home.items.length ? [...homeCards(), ...jobs.map(row)] : [nothing]));
   if (focused) document.querySelector(`[data-job="${focused}"]`)?.focus();
 }
 

@@ -16,7 +16,7 @@ export function cover(className, title, files) {
   for (const letter of title) paint = (paint * 31 + letter.codePointAt(0)) % 9973;
   const [first] = title.replace(/^(the|an?) (?=\S)/i, '');
   const element = make('span', `${className} paint-${paint % PAINTS}`, make('span', 'letter', first.toUpperCase()));
-  const keys = files.filter(file => file.picture).slice(0, TRIES).map(file => file.key);
+  const keys = files.filter(file => file.picture).slice(0, TRIES).map(file => file.picture_of || file.key);
   if (keys.length) element.append(picture(keys));
   return element;
 }

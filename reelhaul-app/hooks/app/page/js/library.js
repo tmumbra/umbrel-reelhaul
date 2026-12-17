@@ -1,9 +1,12 @@
 // The shelves of videos, and the window with the episodes of one show.
 import {send} from './api.js';
 import {all, byId, count, make, readable, smoothly} from './dom.js';
+import {arrivingTiles, landing} from './local.js';
+import {openSettings} from './settings.js';
 import {cover} from './pictures.js';
 import {folderShown, onChange, pick, store} from './store.js';
 
+const EMBY_PORT = 8103;  // where Umbrel opens its Emby app
 const KINDS = {'': 'videos', movie: 'movies', tv: 'TV shows', folders: 'folders'};
 const ORDER = {
   newest: () => 0,  // the app already sends the newest first
@@ -21,9 +24,12 @@ let drawn = '';           // what is on the shelves now
 function matches(file) {
   const text = `${file.title} ${file.year} ${file.name} ${file.path.join(' ')}`.toLowerCase();
   return (!filter.kind || filter.kind === 'folders' || file.kind === filter.kind)
-    && (!filter.cloud || file.source === filter.cloud)
+    && matchesCloud(file)
     && filter.words.every(word => text.includes(word));
 }
+
+/** Without a cloud chosen, a video that is both in a cloud and on the disk is shown once. */
+const matchesCloud = file => (filter.cloud ? file.source === filter.cloud : !file.in_cloud);
 
 /** One entry for each movie, and one for each show with all its episodes. */
 function entries(files) {
@@ -45,6 +51,11 @@ function entries(files) {
 
 function shelvesByKind() {
   const found = entries(store.files.filter(matches));
+  if (filter.cloud === 'Local' && !filter.kind) {
+    const arriving = filter.words.length ? [] : arrivingTiles();
+    const settled = found.filter(entry => !entry.files.every(landing));  // it is shown once, while it lands
+    return [{name: 'Local', tiles: [...arriving, ...settled.map(drawTile)]}];
+  }
   return [['Movies', 'movie'], ['TV shows', 'tv']]
     .map(([name, kind]) => ({name, tiles: found.filter(entry => entry.kind === kind).map(drawTile)}));
 }
@@ -84,7 +95,10 @@ function goToFolder(path) {
   });
 }
 
+export const redraw = () => draw();
+
 function draw() {
+  byId('magnet-form').hidden = filter.cloud !== 'Local';
   const shelves = (filter.kind === 'folders' ? [shelfOfFolder()] : shelvesByKind())
     .filter(shelf => shelf.tiles.length || shelf.inFolder);
   // Selecting something only changes its tile. Everything else stays untouched, so nothing can move.
@@ -101,6 +115,7 @@ function draw() {
 
 function whyNothing() {
   if (filter.words.length) return 'Nothing found. Try another word.';
+  if (filter.cloud === 'Local') return `No ${KINDS[filter.kind]} on your disk yet.`;
   return `No ${KINDS[filter.kind]} ${filter.cloud ? 'on ' + filter.cloud : 'in your clouds'} yet.`;
 }
 
@@ -131,8 +146,9 @@ function drawSelectAll(files) {
 
 // ---------- one movie, show or folder ----------
 function drawTile(entry) {
-  const id = {tv: 'show:' + entry.title, folder: 'folder:' + [...openFolder, entry.name].join('/')}[entry.kind]
+  let id = {tv: 'show:' + entry.title, folder: 'folder:' + [...openFolder, entry.name].join('/')}[entry.kind]
     || entry.files[0].key;
+  if (entry.kind === 'tv') id += filter.cloud === 'Local' ? ' at home' : '';
   const pictured = entry.files.some(each => each.picture);
   if (!tiles.has(id) || (pictured && !tiles.get(id).dataset.pictured)) {
     tiles.set(id, makeTile(id, entry));
@@ -164,11 +180,17 @@ function drawTile(entry) {
     };
   } else {
     set('.mark', '✓');
-    set('.details', (file.ready ? file.have && 'On disk' : file.why) || readable(file.size));
-    set('.folder-name', file.ready ? folderShown(file) : '');
-    tile.disabled = !file.ready;
-    tile.setAttribute('aria-pressed', picked > 0);
-    tile.onclick = () => pick([file.key], !picked);
+    const atHome = file.source === 'Local';
+    tile.classList.toggle('at-home', atHome);
+    set('.details', atHome ? readable(file.size) : (file.ready ? file.have && 'On disk' : file.why) || readable(file.size));
+    set('.folder-name', atHome ? file.to : file.ready ? folderShown(file) : '');
+    tile.disabled = !file.ready && !(atHome && canPlay(file));
+    if (atHome) {
+      tile.onclick = () => play(file);
+    } else {
+      tile.setAttribute('aria-pressed', picked > 0);
+      tile.onclick = () => pick([file.key], !picked);
+    }
   }
   return tile;
 }
@@ -191,7 +213,7 @@ function makeTile(id, entry) {
 
 // ---------- the episodes of one show ----------
 function drawShow() {
-  const files = store.files.filter(file => file.kind === 'tv' && file.title === openShow)
+  const files = store.files.filter(file => file.kind === 'tv' && file.title === openShow && matchesCloud(file))
     .sort((a, b) => a.season - b.season || a.episode - b.episode);
   const seasons = [...new Set(files.map(file => file.season))];
   const focused = document.activeElement?.id;
@@ -202,6 +224,7 @@ function drawShow() {
 }
 
 function drawSeason(season, files) {
+  const atHome = files.every(file => file.source === 'Local');
   const keys = files.filter(file => file.ready).map(file => file.key);
   const everything = keys.length > 0 && keys.every(key => store.picked.has(key));
   const button = make('button', '', everything ? 'Select none' : 'Select all');
@@ -211,7 +234,7 @@ function drawSeason(season, files) {
   const list = make('div', 'list');
   list.append(...files.map(episodeRow));
   const section = make('section');
-  section.append(make('div', 'season', make('h3', '', season ? 'Season ' + season : 'Episodes'), button), list);
+  section.append(make('div', 'season', make('h3', '', season ? 'Season ' + season : 'Episodes'), ...(atHome ? [] : [button])), list);
   return section;
 }
 
@@ -223,9 +246,30 @@ function episodeRow(file) {
   box.disabled = !file.ready;
   box.onchange = () => pick([file.key], box.checked);
   const name = file.episode ? 'Episode ' + file.episode : count(file.videos, 'episode');
-  const details = [file.source, readable(file.size), (file.have || !file.ready) && file.why].filter(Boolean).join(', ');
+  const details = [file.source, readable(file.size), file.source !== 'Local' && (file.have || !file.ready) && file.why].filter(Boolean).join(', ');
   const text = make('div', 'grow', make('p', 'name', name), make('p', 'dim', details));
-  return make('label', 'row', box, text);
+  if (file.source !== 'Local') return make('label', 'row', box, text);
+  const row = make('button', 'row', text);
+  row.disabled = !canPlay(file);
+  row.onclick = () => play(file);
+  return row;
+}
+
+// ---------- playing what is at home ----------
+/** Emby plays it. Without Emby, a press leads to connecting it. A new video waits until Emby has found it. */
+const canPlay = file => Boolean(file.play) || !store.emby?.connected;
+
+function play(file) {
+  if (!file.play) return openSettings('emby');
+  const {id, server} = file.play;
+  window.open(`${embyAddress()}/web/index.html#!/item?id=${id}&serverId=${server}`, '_blank', 'noopener');
+}
+
+/** The app reaches Emby inside the Umbrel. This browser needs the address from outside. */
+function embyAddress() {
+  const {protocol, hostname, origin} = new URL(store.emby.url);
+  const inside = !hostname.includes('.');
+  return inside ? `${protocol}//${location.hostname}:${EMBY_PORT}` : origin;
 }
 
 // ---------- controls ----------

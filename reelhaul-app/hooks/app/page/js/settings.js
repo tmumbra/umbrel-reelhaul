@@ -2,7 +2,7 @@
 import {send} from './api.js';
 import {all, byId} from './dom.js';
 
-const accounts = () => all('#settings details');
+const accounts = () => all('#settings details[data-service]');
 
 /** Open Settings, with one account open if it is named. */
 export function openSettings(service) {

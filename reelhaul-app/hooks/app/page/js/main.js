@@ -2,7 +2,8 @@
 import {getStatus, onStatus} from './api.js';
 import {all, byId, make, readable} from './dom.js';
 import {drawDownloads, startDownloads} from './downloads.js';
-import {refresh, startLibrary} from './library.js';
+import {redraw, refresh, startLibrary} from './library.js';
+import {drawLocal, startLocal} from './local.js';
 import {drawSettings, openSettings, startSettings} from './settings.js';
 import {reload, store} from './store.js';
 import {startTheme} from './theme.js';
@@ -16,20 +17,25 @@ function drawWarnings(texts) {
 }
 
 async function draw(status) {
-  const {services, disk, jobs, version} = status;
-  const connected = services.putio.set || services.offcloud.set;
+  const {services, disk, version, home} = status;
+  const sources = {'Put.io': services.putio.set, Offcloud: services.offcloud.set, Local: home.on || home.videos > 0};
+  const connected = Object.values(sources).some(Boolean);
   byId('library').hidden = !connected;
   byId('welcome').hidden = connected;
   byId('open-search').hidden = byId('layout').hidden = !connected;
-  document.body.classList.toggle('one-cloud', !(services.putio.set && services.offcloud.set));
+  document.body.classList.toggle('one-cloud', !home.on && Object.values(sources).filter(Boolean).length < 2);
+  for (const [name, on] of Object.entries(sources)) document.querySelector(`[data-cloud="${name}"]`).hidden = !on;
   drawWarnings([disk.problem, ...Object.values(services).map(service => service.problem)]);
   byId('free').textContent = disk.free ? readable(disk.free) + ' free' : '';
+  store.emby = {connected: services.emby.set, url: status.emby_url};
   drawSettings(status);
-  drawDownloads(jobs);
+  drawLocal(home);
+  drawDownloads(status);
   byId('no-emby').hidden = !connected || services.emby.set;
   byId('open-menu').classList.toggle('attention', connected && !services.emby.set);
   byId('show-settings').classList.toggle('attention', connected && !services.emby.set);
   if (version !== store.version) await reload();
+  else redraw();
   if (!started) {
     started = true;
     if (connected) refresh();
@@ -50,6 +56,7 @@ startLibrary();
 startTray(() => byId('downloads').showModal());
 startDownloads();
 startSettings();
+startLocal();
 
 function openFromMenu(id, open) {
   byId(id).onclick = () => {
