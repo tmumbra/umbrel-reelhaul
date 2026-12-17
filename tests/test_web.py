@@ -3,7 +3,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from fakes import AppTest
+from fakes import PICTURE, AppTest
 
 
 class Web(AppTest):
@@ -43,6 +43,23 @@ class Web(AppTest):
         for path in ("/api/status", "/api/files"):
             self.assertNotIn("-key", str(self.get(path)))
         self.assertEqual(os.stat(os.path.join(self.state, "config.json")).st_mode & 0o77, 0)
+
+    def test_pictures_come_through_the_app_without_a_key(self):
+        self.connect("putio")
+        self.assertTrue(self.files()["putio:1"]["picture"])
+        self.assertFalse(self.files()["putio:5"]["picture"])
+        with urllib.request.urlopen(self.url + "/api/picture?key=putio:1") as response:
+            self.assertEqual(response.read(), PICTURE)
+            self.assertIn("image/jpeg", response.headers["Content-Type"])
+        self.assertEqual(self.services.keys_on_files, [], "a key was sent with a picture")
+
+    def test_only_real_pictures_are_passed_on(self):
+        self.connect("putio")
+        for query in ("", "?key=putio:3", "?key=putio:5", "?key=nothing"):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                urllib.request.urlopen(self.url + "/api/picture" + query)
+            refused.exception.close()
+            self.assertEqual(refused.exception.code, 404, query)
 
     def test_unencrypted_clouds_are_refused(self):
         self.stop()

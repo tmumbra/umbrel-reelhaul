@@ -1,6 +1,6 @@
 import unittest
 
-from fakes import AppTest
+from fakes import EPISODE, AppTest, putio_file
 
 
 class Clouds(AppTest):
@@ -9,6 +9,16 @@ class Clouds(AppTest):
         files = self.files()
         self.assertEqual({k for k in files if k.startswith("putio")}, {"putio:1", "putio:3", "putio:5"})
         self.assertEqual(files["offcloud:season"]["videos"], 2)
+
+    def test_the_folders_of_a_video_are_known(self):
+        self.services.putio[10] = putio_file(10, "Classics", b"", 9, "FOLDER")
+        self.services.putio[11] = putio_file(11, "Deep.Film.1950.mkv", EPISODE, 10)
+        self.connect("putio", "offcloud")
+        files = self.files()
+        self.assertEqual(files["putio:11"]["path"], ["Film folder", "Classics"])
+        self.assertEqual(files["putio:1"]["path"], ["Film folder"])
+        self.assertEqual(files["putio:3"]["path"], [])
+        self.assertEqual(files["offcloud:film"]["path"], [])
 
     def test_items_without_a_ready_video_cannot_be_picked(self):
         self.connect("offcloud")
