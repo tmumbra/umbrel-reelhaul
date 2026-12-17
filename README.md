@@ -4,14 +4,14 @@
 
 **Plato had shadows on a cave wall. You have Emby.**
 
-Reelhaul brings your Put.io and Offcloud videos down from the cloud and home to your own disk.
+Reelhaul brings your Put.io and Offcloud media down from the cloud and home to your own disk.
 
-![The library, with example movies](docs/screenshot.png)
+![The library, with example media](docs/screenshot.png)
 
 ## What it does
 
-- Shows your Put.io and Offcloud videos in one library, as covers or rows
-- Suggests the right folder for each movie and episode, and lets you choose another
+- Shows your Put.io and Offcloud media in one library, as covers or rows
+- Suggests the right folder for each item, and lets you choose another
 - Saves what you pick to your disk, then tells Emby to scan
 - Continues where it stopped if the connection drops
 
@@ -21,7 +21,7 @@ Nothing is downloaded or deleted until you press a button.
 
 - An Umbrel with an external disk that has a media folder
 - A Put.io or Offcloud account, or both
-- Emby on the same Umbrel, if you want new videos to appear there automatically
+- Emby on the same Umbrel, if you want new media to appear there automatically
 
 ## Install
 
@@ -38,19 +38,19 @@ Nothing is downloaded or deleted until you press a button.
 
 ## Use
 
-1. Select movies, or open a show and select episodes.
+1. Select the media you want.
 2. To change where something goes, press **Choose folders**.
 3. Press one of the two buttons:
-   - **Pull only** saves the videos and keeps them in the cloud.
-   - **Pull and delete** saves them, checks the copies, and then deletes them from the cloud.
+   - **Pull only** saves your media and keeps it in the cloud.
+   - **Pull and delete** saves it, checks the copies, and then deletes it from the cloud.
 
-By default, movies go to `Movies/Title (Year)` and episodes go to `TV/Show/Season 01`. Emby understands both.
+By default, everything goes into named folders that Emby understands. Reelhaul copies video files and their subtitles.
 
 ## Update and uninstall
 
 New versions appear in the Umbrel App Store. Updating keeps your settings.
 
-Uninstalling removes the app and its saved keys. Your videos are in your media folder, outside the app. You can also cancel the keys in each account.
+Uninstalling removes the app and its saved keys. Your media stays in your media folder, outside the app. You can also cancel the keys in each account.
 
 ## Safety and privacy
 
@@ -68,7 +68,7 @@ Uninstalling removes the app and its saved keys. Your videos are in your media f
 | "did not accept the key" | Create a new key and paste it in **Settings** |
 | "Kept on Offcloud" | Your copy is saved. The message says why the item was not deleted |
 | The disk is fuller than expected | Unfinished downloads are kept in the hidden folder `.reelhaul-incoming`. When nothing is downloading, you can delete it |
-| A video is missing in Emby | Check that its folder belongs to a library in Emby |
+| Something is missing in Emby | Check that its folder belongs to a library in Emby |
 
 Something else? [Open an issue](https://github.com/tmumbra/umbrel-reelhaul/issues). Please leave out your keys.
 
