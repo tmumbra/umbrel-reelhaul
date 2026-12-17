@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- New look: warm seventies colors, a symmetrical layout, and day and night
+- A picture from each Put.io video
+- See all your data together, or one cloud at a time
+- Simpler settings: one line for each account
+- Browse your Put.io folders, and select everything in one
+- Pictures no longer overlap when the mouse is over them
+- Downloads show the time left
+- A clear message when Emby is not connected
+
 ## 1.0.0
 
 - Browse media from Put.io and Offcloud, with search
