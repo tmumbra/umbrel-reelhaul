@@ -2,15 +2,17 @@
 import errno
 import os
 import re
+import time
 
-from .names import QUALITY, VIDEO, clean, episode, ext_of, movie_key, movie_name, norm, spaced, stem
+from .names import (QUALITY, VIDEO, clean, episode, episode_only, ext_of, is_sample, movie_key, movie_name, norm, season_of,
+                    show_name, spaced, stem)
 from .net import Problem
 from .state import STATE_DIR, lock
 
 ROOT = os.environ.get("LIBRARY_DIR", "/library")
 ALLOW_SAME_DISK = os.environ.get("ALLOW_SAME_DISK") == "1"  # tests only
 
-found = {"folders": [], "shows": {}, "movies": {}, "episodes": set(), "files": set()}
+found = {"folders": [], "shows": {}, "movies": {}, "episodes": set(), "files": set(), "videos": []}
 
 
 def problem():
@@ -26,7 +28,7 @@ def problem():
 
 def read():
     """Look at what is already on the disk, so suggestions can be smart."""
-    new = {"folders": {"Movies"}, "shows": {}, "movies": {}, "episodes": set(), "files": set()}
+    new = {"folders": {"Movies"}, "shows": {}, "movies": {}, "episodes": set(), "files": set(), "videos": []}
     if not problem():
         for folder, subfolders, files in os.walk(ROOT):
             subfolders[:] = [s for s in subfolders if not s.startswith(".") and s != "lost+found"]
@@ -53,15 +55,47 @@ def _note_folder(new, parts):
 
 def _note_video(new, parts, folder, name):
     try:
-        new["files"].add((name, os.path.getsize(os.path.join(folder, name))))
+        info = os.stat(os.path.join(folder, name))
     except OSError:
         return
+    new["files"].add((name, info.st_size))
+    if not is_sample(name, info.st_size):
+        new["videos"].append({"path": "/".join(parts + [name]), "name": name, "size": info.st_size,
+                              "created": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(info.st_mtime))})
     ep = episode(name)
     if ep:
         show = parts[1] if len(parts) > 1 and parts[0] == "TV" else ep[0]
         new["episodes"].add((norm(show), ep[1], ep[2]))
     elif parts and parts[0] == "Movies":
         new["movies"].setdefault(movie_key(name), "")
+
+
+def _show_folder(show):
+    """The folder of this show. "Some Show 2019" and "Some Show" share one, unless their years differ."""
+    known = found["shows"].get(norm(show))
+    if known:
+        return known
+    title, year = show_name(show)
+    same = [folder for folder in found["shows"].values()
+            if norm(show_name(folder)[0]) == norm(title) and not (year and show_name(folder)[1])]
+    return same[0] if len(same) == 1 else clean(show)
+
+
+def is_unsure(filename, item_name):
+    """True for "Some Show Episode 5" when nothing else says whether it is a movie or a show."""
+    return bool(episode_only(filename)) and not episode(filename) and not _unnumbered(filename, item_name)
+
+
+def _unnumbered(filename, item_name):
+    """The folder for an episode without a season number, if the show is known or its cloud folder names a season."""
+    found_episode = episode_only(filename)
+    if not found_episode:
+        return ""
+    show = found_episode[0] or show_name(spaced(re.split(r"(?i)[ ._](?:s\d|season)", item_name)[0]))[0]
+    folder, season = _show_folder(show), season_of(item_name)
+    if not show or not (season or folder in found["shows"].values()):
+        return ""
+    return os.path.join("TV", folder, "Season %02d" % (season or 1))
 
 
 def auto_folder(filename, item_name, shared):
@@ -73,13 +107,24 @@ def auto_folder(filename, item_name, shared):
     if ep:
         pack = episode(item_name)
         show = ep[0] or (pack and pack[0]) or spaced(re.split(r"(?i)[ ._]s\d{1,2}\b", item_name)[0]) or "Unnamed show"
-        return os.path.join("TV", found["shows"].get(norm(show)) or clean(show), "Season %02d" % ep[1])
+        return os.path.join("TV", _show_folder(show), "Season %02d" % ep[1])
+    unnumbered = _unnumbered(filename, item_name)
+    if unnumbered:
+        return unnumbered
     names = [filename] if shared else [filename, item_name]
     with_year = [name for name in names if movie_name(name)[1]]
     with_quality = [name for name in names if QUALITY.search(spaced(name))]
     title, year = movie_name((with_year + with_quality + names)[0])  # the name that looks most like a release
     folder = clean("%s (%s)" % (title, year) if year else title)
     return os.path.join("Movies", found["movies"].get(norm(title) + year) or folder)
+
+
+def home_folder(filename, item_name, shared, kind):
+    """Where a video downloaded at home goes. `kind` is the user's answer, when Reelhaul had to ask."""
+    if kind == "tv" and is_unsure(filename, item_name):
+        show = episode_only(filename)[0] or show_name(spaced(stem(item_name)))[0]
+        return os.path.join("TV", _show_folder(show), "Season 01")
+    return auto_folder(filename, item_name, shared)
 
 
 def folder_for(filename, item_name, shared, choice):
@@ -148,6 +193,8 @@ def suggest(row):
         why = "Already on your disk"
     elif have:
         why = "%d of %d are already on your disk" % (have, len(videos))
+    elif any(is_unsure(v["name"], item_name) for v in videos):
+        why = "Movie or TV show? Choose with Save to"
     elif not folders[0].startswith("TV"):
         why = "Suggested: looks like a movie"
     elif norm(folders[0].split(os.sep)[1]) in found["shows"]:
@@ -168,6 +215,15 @@ def _shown_as(videos, folder):
     if ep:
         shown.update(season=ep[1], episode=ep[2] if len(videos) == 1 else 0)
     return shown
+
+
+def on_disk():
+    """Rows for the file list: every video in the media folder."""
+    for video in found["videos"]:
+        folder = os.path.dirname(video["path"])
+        named = folder if folder.count("/") and folder.split("/")[0] in ("TV", "Movies") else \
+            auto_folder(video["name"], video["name"], True)
+        yield dict(video, to=folder, **_shown_as([video], named))
 
 
 def _have(video, folder):

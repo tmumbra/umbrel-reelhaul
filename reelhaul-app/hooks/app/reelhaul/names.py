@@ -6,6 +6,8 @@ VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".webm"
 SUBTITLES = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"}
 KNOWN_JUNK = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".url", ".html", ".sfv", ".md5"}
 EPISODE = re.compile(r"(?i)(?:^|[ ._\-\[(])(?:s(\d{1,2})[ ._]?e(\d{1,3})|(\d{1,2})x(\d{2,3}))(?!\d)")
+_EPISODE_ONLY = re.compile(r"(?i)(?:^|[ ._\-\[(])(?:episode|ep)[ ._]?(\d{1,3})(?!\d)")
+_SHOW_YEAR = re.compile(r"(.+?)[ (\[]+((?:19|20)\d\d)[)\]]?$")
 YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?![\dp])")
 QUALITY = re.compile(r"(?i)\b(?:2160p|1080p|720p|480p|4k|uhd|web[ -]?dl|webrip|web|bluray|blu-ray|brrip|bdrip|dvdrip"
                      r"|hdtv|remux|x26[45]|h ?26[45]|hevc)\b")
@@ -57,6 +59,27 @@ def episode(name):
     return (spaced(name[:m.start()]), int(m[1] or m[3]), int(m[2] or m[4])) if m else None
 
 
+def episode_only(name):
+    """(show, episode) from "Some Show Episode 5", which names no season, or None.
+
+    With a year it is a film: "Some Saga Episode 5 (1980)".
+    """
+    m = _EPISODE_ONLY.search(name)
+    return (spaced(name[:m.start()]), int(m[1])) if m and not movie_name(name)[1] else None
+
+
+def show_name(name):
+    """'Some Show (2019)' -> ('Some Show', '2019')"""
+    m = _SHOW_YEAR.match(name)
+    return (spaced(m[1]), m[2]) if m else (name, "")
+
+
+def season_of(name):
+    """The season a folder name such as "Some.Show.S02" speaks of, or 0."""
+    m = _SEASON.search(spaced(name))
+    return int(m[1] or m[2]) if m else 0
+
+
 def movie_name(name):
     """'Some.Film.2011.1080p' -> ('Some Film', '2011')"""
     text = spaced(stem(name))
@@ -82,6 +105,12 @@ def folder_name(name):
         title = spaced(re.sub(r"[(\[]?(?:19|20)\d\d[)\]]?$", "", before)) or before
         return "%s, %s" % (title, seasons) if title else seasons
     return movie_name(name)[0] if year or QUALITY.search(text) else name
+
+
+def title_of(name):
+    """A short, clean name for anything that is on its way."""
+    short = folder_name(name)
+    return movie_name(name)[0] if short == name else short
 
 
 def movie_key(name):

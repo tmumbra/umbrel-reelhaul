@@ -2,9 +2,9 @@
 import threading
 import time
 
-from . import library
+from . import emby, library
 from .clouds import CLOUDS
-from .names import folder_name
+from .names import folder_name, norm
 from .net import Problem
 from .state import config, lock, problems, save_videos, videos, view
 
@@ -45,8 +45,29 @@ def suggest_all():
 
 def for_page():
     with lock:
-        rows = sorted(videos.values(), key=lambda row: str(row["created"]), reverse=True)
-        return {"version": view["version"], "folders": library.found["folders"], "files": [_for_page(r) for r in rows]}
+        rows = [(str(row["created"]), _for_page(row)) for row in videos.values()]
+        rows += _at_home([row for _, row in rows])
+        rows.sort(key=lambda pair: pair[0], reverse=True)
+        return {"version": view["version"], "folders": library.found["folders"], "files": [row for _, row in rows]}
+
+
+def _same(row):
+    return row["kind"], norm(row["title"]), row["year"], row["season"], row["episode"]
+
+
+def _at_home(in_clouds):
+    """What is on the disk. A video that is in a cloud too borrows its picture from there."""
+    cloud = {_same(row): row for row in in_clouds}
+    for row in library.on_disk():
+        twin, known = cloud.get(_same(row)), emby.find(row["path"])
+        yield row["created"], {
+            "key": "local:" + row["path"], "source": "Local", "name": row["name"], "parent": "", "size": row["size"],
+            "ready": False, "videos": 1, "to": row["to"], "why": "", "have": True, "kind": row["kind"],
+            "title": row["title"], "year": row["year"], "season": row["season"], "episode": row["episode"],
+            "picture": bool(known or twin and twin["picture"]),
+            "picture_of": "" if known or not twin else twin["key"],
+            "play": {"id": known["id"], "server": known["server"]} if known else None,
+            "in_cloud": bool(twin), "path": row["path"].split("/")[:-1], "path_names": row["path"].split("/")[:-1]}
 
 
 def _for_page(row):

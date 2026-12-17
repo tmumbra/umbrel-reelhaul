@@ -8,9 +8,11 @@ from .net import Problem
 STATE_DIR = os.environ.get("STATE_DIR", "/data")
 
 lock = threading.RLock()
-config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://emby_server_1:8096", "emby_key": ""}
+config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://emby_server_1:8096", "emby_key": "",
+          "home_on": False, "home_speed": "night", "home_vpn": "", "vpn_settings": {}}
 videos = {}  # key -> one row in the file list
 jobs = {}    # id -> one download
+home = {}    # id -> one magnet that is downloaded at home
 problems = {"putio": "", "offcloud": "", "emby": ""}
 view = {"version": 1, "checked": 0}  # tells the page when the file list changed
 
@@ -50,10 +52,15 @@ def save_jobs():
     save("jobs.json", jobs)
 
 
+def save_home():
+    save("home.json", home)
+
+
 def restore():
     config.update(load("config.json"))
     videos.update(load("videos.json"))
     jobs.update(load("jobs.json"))
+    home.update(load("home.json"))
     for job in jobs.values():
         if job["state"] == "downloading":  # the app was restarted mid-download
             job["state"] = "queued"

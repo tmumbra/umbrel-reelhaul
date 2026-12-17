@@ -1,6 +1,7 @@
-"""The picture of a video, made by its cloud. The app fetches it, so the browser contacts only the app."""
+"""The picture of a video: made by its cloud, or its poster from Emby. The app fetches it, so the browser contacts only the app."""
 from http.client import HTTPException
 
+from . import emby
 from .net import Problem, open_file
 from .state import lock, videos
 
@@ -10,6 +11,11 @@ STARTS = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
 
 def get(key):
     """(the picture, its type), or None if there is none."""
+    if str(key).startswith("local:"):
+        try:
+            return _checked(emby.poster(key[6:]) or b"")
+        except Problem:
+            return None
     with lock:
         url = videos.get(key, {}).get("picture")
     if not url:
@@ -19,5 +25,10 @@ def get(key):
             data = response.read(MAX_SIZE + 1)
     except (OSError, HTTPException, Problem):
         return None  # the page shows a plain icon instead
+    return _checked(data)
+
+
+def _checked(data):
+    """Only real pictures are passed on."""
     kind = next((kind for start, kind in STARTS.items() if data.startswith(start)), None)
     return (data, kind) if kind and len(data) <= MAX_SIZE else None

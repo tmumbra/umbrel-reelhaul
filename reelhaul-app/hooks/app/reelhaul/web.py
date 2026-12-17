@@ -7,7 +7,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import catalog, downloads, emby, library, pictures
+from . import catalog, downloads, emby, engine, home, library, pictures, vpn
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, lock, problems, save_config, view
@@ -28,7 +28,10 @@ def status():
     return {"jobs": downloads.for_page(), "version": view["version"], "checked": view["checked"],
             "disk": {"problem": problem, "free": None if problem else shutil.disk_usage(library.ROOT).free},
             "services": {s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems},
-            "emby_url": config["emby_url"]}
+            "emby_url": config["emby_url"],
+            "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
+                     "waiting": home.waiting_for_engine(),
+                     "videos": len(library.found["videos"]), "items": home.for_page()}}
 
 
 def connect(body):
@@ -57,11 +60,35 @@ def connect(body):
         config.update(new)
         save_config()
     problems[service] = ""
+    emby.look_now()
     if service in CLOUDS:
         catalog.refresh(service)
 
 
+def set_home(body):
+    """Change the settings of Local."""
+    on, speed = body.get("on", config["home_on"]), body.get("speed", config["home_speed"])
+    if not isinstance(on, bool) or speed not in ("night", "fast", "slow"):
+        raise Problem("Unknown setting")
+    new = {"home_on": on, "home_speed": speed}
+    if "vpn" in body:
+        settings = vpn.settings(body["vpn"], body.get("key")) if body["vpn"] else {}
+        new.update(home_vpn=body["vpn"] or "", vpn_settings=settings)
+    with lock:
+        before = dict(config)
+        config.update(new)
+        try:
+            save_config()
+        except Problem:
+            config.update(before)
+            raise
+        if "vpn" in body:
+            engine.prepare(config["vpn_settings"])
+
+
 def add_link(body):
+    if body.get("source") == "local":
+        return home.add(body.get("url"))
     link, cloud = str(body.get("url") or "").strip(), CLOUDS.get(body.get("source"))
     if not cloud or not re.match(r"^(https?://|magnet:\?)", link):
         raise Problem("Paste a link that starts with http, https or magnet")
@@ -74,6 +101,12 @@ ACTIONS = {
     "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")),
     "/api/retry": lambda body: downloads.retry(body.get("id")),
     "/api/add": add_link,
+    "/api/home": set_home,
+    "/api/home/answer": lambda body: home.answer(body.get("id"), body.get("kind")),
+    "/api/home/pause": lambda body: home.pause(body.get("id")),
+    "/api/home/resume": lambda body: home.resume(body.get("id")),
+    "/api/home/remove": lambda body: home.remove(body.get("id")),
+    "/api/home/retry": lambda body: home.retry(body.get("id")),
 }
 
 

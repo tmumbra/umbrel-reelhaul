@@ -1,9 +1,17 @@
-"""Tells Emby to look for new films."""
+"""Tells Emby to look for new films, and finds their posters there."""
+import json
+import re
+import threading
+import time
 import urllib.error
 import urllib.request
 
 from .net import USER_AGENT, Problem, open_keyed
 from .state import config, problems
+
+_known = {}          # end of a path -> {"id", "poster", "server"}
+_look = threading.Event()
+_scanned = [0.0]     # when Emby was last asked to scan
 
 
 def call(method, path, url=None, key=None):
@@ -32,7 +40,60 @@ def scan():
     try:
         call("POST", "/Library/Refresh")
         problems["emby"] = ""
+        _scanned[0] = time.time()
+        _look.set()
         return True
     except Problem as problem:
         problems["emby"] = str(problem)
         return False
+
+
+# ---------- posters ----------
+def _end(path):
+    """Emby sees the disk under another path, so only its end is compared. A season needs its show too."""
+    parts = re.split(r"[\\/]", path.lower())
+    in_season = len(parts) > 2 and re.match(r"season|specials", parts[-2])
+    return "/".join(parts[-3 if in_season else -2:])
+
+
+def find(path):
+    """What Emby knows about this video: its id, the id of its poster, and the server. None if it is new to Emby."""
+    return _known.get(_end(path))
+
+
+def look():
+    """Read Emby's list. True if something changed."""
+    server = json.loads(call("GET", "/System/Info"))["Id"]
+    items = json.loads(call("GET", "/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path"))["Items"]
+    new = {_end(item["Path"]): {"id": str(item["Id"]), "poster": str(item.get("SeriesId") or item["Id"]),
+                                "server": server} for item in items if item.get("Path")}
+    if new == _known:
+        return False
+    _known.clear()
+    _known.update(new)
+    return True
+
+
+def poster(path):
+    """The poster of the film, or of the show this episode belongs to. None if there is none."""
+    item = find(path)
+    if not item or not config["emby_key"] or not re.match(r"^\w+$", item["poster"]):
+        return None
+    return call("GET", "/Items/%s/Images/Primary?maxWidth=480&quality=85" % item["poster"])
+
+
+def watcher(changed):
+    """Look often just after a scan, when new films appear, and rarely otherwise."""
+    while True:
+        if config["emby_key"]:
+            try:
+                if look():
+                    changed()
+            except (Problem, ValueError, KeyError, TypeError):
+                pass  # the next look may work, and Settings already shows a wrong key
+        _look.wait(15 if time.time() - _scanned[0] < 600 else 600)
+        _look.clear()
+
+
+def look_now():
+    _look.set()

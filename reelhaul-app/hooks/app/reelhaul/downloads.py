@@ -163,13 +163,13 @@ def save_files(job):
                                         job["choice"])
             movie_folders[stem(f["name"]).lower()] = folder
         else:
-            folder = _folder_of_movie(f["name"], movie_folders)
+            folder = folder_of_movie(f["name"], movie_folders)
         seen[f["id"]] = copy = seen.get(f["id"], 0) + 1  # a cloud may list two files under one name
         before += _save_one(job, f, _tag(row, f, copy), folder, before)
         job["done"] = before
 
 
-def _folder_of_movie(subtitle, movie_folders):
+def folder_of_movie(subtitle, movie_folders):
     """The folder of the movie this subtitle is named after, or of the first movie."""
     name = stem(subtitle).lower() + "."
     matches = [movie for movie in movie_folders if name.startswith(movie + ".")]
