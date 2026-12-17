@@ -11,7 +11,7 @@ folderAccess:
         targetPath: /library
 category: media
 name: Umbrel Reelhaul
-version: "1.0.0"
+version: "1.1.0"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
   Reelhaul brings your Put.io and Offcloud media down from the cloud and home to your own disk.
@@ -24,7 +24,7 @@ description: >-
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: ""
+releaseNotes: A new, softer look with a picture from each Put.io video, one cloud at a time, your Put.io folders, simpler settings, time left for downloads, and a clear message when Emby is not connected.
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
