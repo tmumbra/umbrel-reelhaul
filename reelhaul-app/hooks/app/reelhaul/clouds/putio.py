@@ -30,6 +30,11 @@ def _everything():
     return files
 
 
+def _encrypted(url):
+    """Put.io sometimes writes its own links with http. They work with https too."""
+    return re.sub(r"^http://(?=[^/]*\bput\.io/)", "https://", url)
+
+
 def _is_video(f):
     name = f.get("name") or ""
     return f.get("file_type") != "FOLDER" and ext_of(name) in VIDEO and not is_sample(name, int(f.get("size") or 0))
@@ -40,11 +45,20 @@ def _belongs_to(subtitle, video):
     return (stem(subtitle).lower() + ".").startswith(stem(video).lower() + ".")
 
 
+def _path(folder_id, folders):
+    """The names of the folders a file is in, from the outside in."""
+    path = []
+    while folder_id in folders and len(path) < 50:
+        path.insert(0, folders[folder_id]["name"])
+        folder_id = folders[folder_id].get("parent_id")
+    return path
+
+
 def list_videos():
     files = _everything()
     videos = [f for f in files if _is_video(f)]
     in_folder = Counter(f.get("parent_id") for f in videos)
-    folders = {f["id"]: f["name"] for f in files if f.get("file_type") == "FOLDER"}
+    folders = {f["id"]: f for f in files if f.get("file_type") == "FOLDER"}
     subtitles = {}
     for f in files:
         if ext_of(f.get("name") or "") in SUBTITLES:
@@ -54,9 +68,10 @@ def list_videos():
         name, parent = f["name"], f.get("parent_id")
         beside = [s for s in subtitles.get(parent, []) if _belongs_to(s["name"], name)]
         rows.append({"key": "putio:%d" % int(f["id"]), "source": "putio", "id": str(int(f["id"])), "name": name,
-                     "parent": folders.get(parent, ""), "size": int(f.get("size") or 0), "ready": True,
-                     "created": f.get("created_at") or "", "shares_folder": in_folder[parent] > 1,
-                     "subtitles": [str(int(s["id"])) for s in beside]})
+                     "parent": folders[parent]["name"] if parent in folders else "", "path": _path(parent, folders),
+                     "size": int(f.get("size") or 0), "ready": True,
+                     "created": f.get("created_at") or "", "picture": _encrypted(f.get("screenshot") or ""),
+                     "shares_folder": in_folder[parent] > 1, "subtitles": [str(int(s["id"])) for s in beside]})
     return rows
 
 
@@ -71,7 +86,7 @@ def files(row):
                 continue  # a subtitle that is gone does not stop the film
             raise
         keep.append({"id": file_id, "name": info["name"], "size": int(info.get("size") or 0),
-                     "url": re.sub(r"^http://(?=[^/]*\bput\.io/)", "https://", url)})
+                     "url": _encrypted(url)})
     return keep, []
 
 
