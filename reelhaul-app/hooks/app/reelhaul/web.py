@@ -4,9 +4,10 @@ import os
 import re
 import shutil
 import traceback
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import catalog, downloads, emby, library
+from . import catalog, downloads, emby, library, pictures
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, lock, problems, save_config, view
@@ -77,22 +78,28 @@ ACTIONS = {
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, code, body, kind="application/json"):
+    def reply(self, code, body, kind="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
         for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))),
-                            ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                            ("Cache-Control", cache), ("X-Content-Type-Options", "nosniff"),
                             ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", POLICY)):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
-        path = self.path.split("?")[0]
+        path, _, query = self.path.partition("?")
         if path == "/api/status":
             self.reply(200, status())
         elif path == "/api/files":
             self.reply(200, catalog.for_page())
+        elif path == "/api/picture":
+            picture = pictures.get(dict(urllib.parse.parse_qsl(query)).get("key"))
+            if picture:
+                self.reply(200, *picture, cache="private, max-age=604800")
+            else:
+                self.reply(404, {"error": "No picture"})
         elif path in PAGE:
             with open(PAGE[path], "rb") as f:
                 self.reply(200, f.read(), KINDS[os.path.splitext(PAGE[path])[1]])
