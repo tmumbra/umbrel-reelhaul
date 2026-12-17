@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17100c">
+  <title>Umbrel Reelhaul</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header>
+  <h1><img src="icon.svg" alt="" width="40" height="40"><span>Umbrel Reelhaul</span></h1>
+  <input type="search" id="search" aria-label="Search movies and shows" placeholder="Search movies and shows" autocomplete="off">
+  <nav>
+    <button id="show-library" aria-pressed="true">Library</button>
+    <button id="show-downloads" aria-pressed="false">Downloads</button>
+    <button id="show-settings">Settings</button>
+  </nav>
+</header>
+
+<main>
+  <div id="warnings" role="status"></div>
+
+  <section id="library" hidden>
+    <div class="toolbar">
+      <div class="tabs" role="group" aria-label="Show">
+        <button data-kind="" aria-pressed="true">All</button>
+        <button data-kind="movie" aria-pressed="false">Movies</button>
+        <button data-kind="tv" aria-pressed="false">TV shows</button>
+      </div>
+      <div class="layouts" role="group" aria-label="View">
+        <button data-layout="grid" aria-pressed="true" aria-label="Grid" title="Grid">
+          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z"/></svg>
+        </button>
+        <button data-layout="rows" aria-pressed="false" aria-label="Rows" title="Rows">
+          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M2 3h16v3H2zM2 8.5h16v3H2zM2 14h16v3H2z"/></svg>
+        </button>
+      </div>
+      <div class="options">
+        <select id="cloud" aria-label="Cloud">
+          <option value="">Both clouds</option>
+          <option>Put.io</option>
+          <option>Offcloud</option>
+        </select>
+        <select id="sort" aria-label="Order">
+          <option value="newest">Newest first</option>
+          <option value="title">A to Z</option>
+          <option value="size">Biggest first</option>
+        </select>
+        <button id="refresh">Refresh</button>
+      </div>
+    </div>
+    <div id="shelves"></div>
+  </section>
+
+  <section id="downloads" hidden>
+    <h2>Downloads</h2>
+    <div class="list" id="jobs"></div>
+    <h2>Add a link to your cloud</h2>
+    <form class="line" id="add-link">
+      <input type="text" name="url" aria-label="Link or magnet" placeholder="Paste a link or magnet" autocomplete="off">
+      <select name="source" aria-label="Send to">
+        <option value="offcloud">Offcloud</option>
+        <option value="putio">Put.io</option>
+      </select>
+      <button>Add link</button>
+    </form>
+    <p class="dim" id="link-result" role="status"></p>
+  </section>
+</main>
+
+<footer id="tray" hidden>
+  <div class="tray-text">
+    <p id="summary" role="status"></p>
+    <p class="dim" id="free"></p>
+    <p class="bad" id="error" role="alert"></p>
+  </div>
+  <div class="tray-tools">
+    <button id="clear">Clear</button>
+    <button id="choose-folders">Choose folders</button>
+  </div>
+  <div class="tray-pull">
+    <button class="pull" data-delete="no"><b>Pull only</b><span>Keep in the cloud</span></button>
+    <button class="pull" data-delete="yes"><b>Pull and delete</b><span>Delete from the cloud after saving</span></button>
+  </div>
+</footer>
+
+<dialog id="show" aria-labelledby="show-title">
+  <div class="dialog-head"><h2 id="show-title"></h2><button data-close>Done</button></div>
+  <div id="show-episodes"></div>
+</dialog>
+
+<dialog id="folders" aria-labelledby="folders-title">
+  <div class="dialog-head"><h2 id="folders-title">Where to save</h2><button data-close>Done</button></div>
+  <div class="list" id="folder-list"></div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="dialog-head"><h2 id="settings-title">Connect your accounts</h2><button data-close>Done</button></div>
+  <form data-service="putio">
+    <h3>Put.io <span role="status"></span></h3>
+    <p class="dim">Open <a href="https://app.put.io/oauth" target="_blank" rel="noreferrer">app.put.io/oauth</a>, create an app, click its key icon, and copy the OAuth token.</p>
+    <div class="line"><input type="password" name="key" aria-label="Put.io key" autocomplete="off"><button>Connect</button></div>
+  </form>
+  <form data-service="offcloud">
+    <h3>Offcloud <span role="status"></span></h3>
+    <p class="dim">Open <a href="https://offcloud.com/#/account" target="_blank" rel="noreferrer">your Offcloud account</a> and copy the API Key.</p>
+    <div class="line"><input type="password" name="key" aria-label="Offcloud key" autocomplete="off"><button>Connect</button></div>
+  </form>
+  <form data-service="emby">
+    <h3>Emby <span role="status"></span></h3>
+    <p class="dim">In Emby, open Settings, Advanced, API Keys. Leave the address as it is.</p>
+    <div class="line"><input type="text" name="url" aria-label="Emby address" autocomplete="off"></div>
+    <div class="line"><input type="password" name="key" aria-label="Emby key" autocomplete="off"><button>Connect</button></div>
+  </form>
+  <p class="dim">Your keys are saved only on this Umbrel and are never shown again.</p>
+</dialog>
+</body>
+</html>

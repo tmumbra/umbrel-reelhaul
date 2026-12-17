@@ -1,0 +1,24 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: reelhaul-app_server_1
+      APP_PORT: 8080
+
+  server:
+    image: python:3.13-alpine@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56
+    command: ["python", "-u", "/app/main.py"]
+    restart: on-failure
+    init: true
+    read_only: true
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    # Root only so it can write to a disk owned by another app's user; every other privilege is dropped.
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      # The code lives in hooks/ because that is a folder Umbrel copies again on every app update.
+      - ${APP_DATA_DIR}/hooks/app:/app:ro
+      - ${APP_DATA_DIR}/data/state:/data

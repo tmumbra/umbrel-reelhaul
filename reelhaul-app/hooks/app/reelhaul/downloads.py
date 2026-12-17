@@ -1,0 +1,319 @@
+"""Saves files to the disk, then deletes them from the cloud if the user asked for that."""
+import hashlib
+import os
+import shutil
+import threading
+import time
+import traceback
+import urllib.error
+import uuid
+
+from . import catalog, emby, library
+from .clouds import CLOUDS
+from .names import VIDEO, clean, episode, ext_of, stem
+from .net import Problem, open_file
+from .state import config, jobs, lock, save_jobs, videos
+
+SPARE = 5 * 1000 ** 3  # always leave this much free on the disk
+MAX_TRIES = 8
+RETRY_WAIT = int(os.environ.get("RETRY_SECONDS", "20"))
+INCOMING = ".reelhaul-incoming"
+CHUNK = 1 << 20
+SYNC_EVERY = 64 * CHUNK  # a power cut can damage at most this much of an unfinished file
+ACTIVE = ("queued", "downloading")
+
+_wake = threading.Event()
+_written_now = set()  # unfinished files this run of the app wrote, so nothing in them was lost in a power cut
+
+
+# ---------- what the buttons do ----------
+def pull(picked, delete):
+    """Queue the picked files. `picked` is a list of {"key", "dest"}."""
+    problem = library.problem()
+    if problem:
+        raise Problem(problem)
+    if not isinstance(picked, list) or not picked:
+        raise Problem("Select a file first")
+    if not isinstance(delete, bool):
+        raise Problem("Choose Pull only or Pull and delete")
+    with lock:
+        new, busy = {}, {j["row"]["key"] for j in jobs.values() if j["state"] in ACTIVE}
+        for pick in picked:
+            row = videos.get(str(pick.get("key"))) if isinstance(pick, dict) else None
+            if not row or not row["ready"]:
+                raise Problem("The list has changed. Press Refresh and select again.")
+            if row["key"] in busy:
+                raise Problem("Already in your downloads: %s" % row["name"])
+            busy.add(row["key"])
+            job = _new_job(row, library.safe_choice(pick.get("dest")), delete)
+            new[job["id"]] = job
+        jobs.update(new)
+        try:
+            save_jobs()
+        except Problem:
+            for job_id in new:  # the user sees an error, so nothing may start
+                del jobs[job_id]
+            raise
+    _wake.set()
+
+
+def _new_job(row, choice, delete):
+    now = time.time()
+    return {"id": uuid.uuid4().hex, "row": dict(row), "choice": choice, "delete": delete, "state": "queued",
+            "created": now, "queued_at": now, "after": 0, "tries": 0, "done": 0, "total": row["size"], "speed": 0,
+            "error": "", "note": "", "saved": {}, "left": [], "complete": False, "gone": False, "emby": False}
+
+
+def retry(job_id):
+    with lock:
+        job = jobs.get(str(job_id))
+        if not job or not (job["state"] == "error" or (job["state"] == "done" and job["note"])):
+            raise Problem("That download cannot be tried again right now")
+        before = dict(job)
+        job.update(state="queued", queued_at=time.time(), after=0, tries=0, error="", note="")
+        try:
+            save_jobs()
+        except Problem:
+            job.update(before)  # the user sees an error, so nothing may start
+            raise
+    _wake.set()
+
+
+def for_page():
+    with lock:
+        newest = sorted(jobs.values(), key=lambda job: -job["created"])
+        latest = [j for j in newest if j["state"] in ACTIVE] + [j for j in newest if j["state"] not in ACTIVE][:50]
+        return [dict({k: job[k] for k in ("id", "state", "gone", "note", "done", "total", "speed", "error", "emby")},
+                     name=job["row"]["name"], source=CLOUDS[job["row"]["source"]].NAME,
+                     folder=job["choice"] or job["row"].get("to", ""),
+                     files=[s["path"] for s in job["saved"].values()]) for job in latest]
+
+
+# ---------- the worker ----------
+def worker():
+    """Runs for ever, one download at a time, oldest first."""
+    while True:
+        job = _next_job()
+        if not job:
+            _wake.wait(2)
+            _wake.clear()
+            continue
+        try:
+            _run(job)
+            library.read()
+            catalog.suggest_all()
+        except Exception:  # whatever happens to one download, the next one must still run
+            traceback.print_exc()
+
+
+def _next_job():
+    with lock:
+        ready = [j for j in jobs.values() if j["state"] == "queued" and j["after"] <= time.time()]
+        job = min(ready, key=lambda j: j["queued_at"]) if ready else None
+        if job:
+            job.update(state="downloading", error="")
+        return job
+
+
+def _run(job):
+    try:
+        if not job["complete"]:  # a second try at deleting does not need the files again
+            save_files(job)
+            job["complete"] = True
+            save_jobs()
+        job.update(speed=0, tries=0, emby=bool(config["emby_key"]) and emby.scan())
+        if job["delete"] and not job["gone"]:
+            try:
+                delete_from_cloud(job)
+            except Exception as error:
+                job["note"] = str(error)
+        job["state"] = "done"
+    except Problem as problem:
+        if problem.temporary:
+            _try_later(job, str(problem))
+        else:
+            job.update(state="error", error=str(problem), speed=0)
+    except Exception as error:  # usually network trouble
+        _try_later(job, "Interrupted: %s" % getattr(error, "reason", error))
+    save_jobs()
+
+
+def _try_later(job, reason):
+    """Keep what was downloaded so far, and continue in a moment."""
+    tries = job["tries"] + 1
+    job.update(speed=0, tries=tries, error=reason, after=time.time() + RETRY_WAIT * tries,
+               state="queued" if tries < MAX_TRIES else "error")
+
+
+# ---------- saving ----------
+def save_files(job):
+    problem = library.problem()
+    if problem:
+        raise Problem(problem)
+    row = job["row"]
+    files, job["left"] = CLOUDS[row["source"]].files(row)
+    files.sort(key=lambda f: ext_of(f["name"]) not in VIDEO)  # videos first
+    if not any(ext_of(f["name"]) in VIDEO for f in files):
+        raise Problem("No video files in this download")
+    job["total"] = sum(f["size"] for f in files)
+    before, movie_folders, seen = 0, {}, {}
+    for f in files:
+        if ext_of(f["name"]) in VIDEO or episode(f["name"]):
+            folder = library.folder_for(f["name"], row["parent"] or row["name"], row.get("shares_folder"),
+                                        job["choice"])
+            movie_folders[stem(f["name"]).lower()] = folder
+        else:
+            folder = _folder_of_movie(f["name"], movie_folders)
+        seen[f["id"]] = copy = seen.get(f["id"], 0) + 1  # a cloud may list two files under one name
+        before += _save_one(job, f, _tag(row, f, copy), folder, before)
+        job["done"] = before
+
+
+def _folder_of_movie(subtitle, movie_folders):
+    """The folder of the movie this subtitle is named after, or of the first movie."""
+    name = stem(subtitle).lower() + "."
+    matches = [movie for movie in movie_folders if name.startswith(movie + ".")]
+    return movie_folders[max(matches, key=len) if matches else next(iter(movie_folders))]
+
+
+def _tag(row, f, copy):
+    """A short name for exactly this cloud file. It survives a restart."""
+    text = "%s|%s|%d|%d" % (row["key"], f["id"], f["size"], copy)
+    return hashlib.sha256(text.encode()).hexdigest()[:24]
+
+
+def _save_one(job, f, tag, folder, before):
+    """Save one file and return its size."""
+    saved = job["saved"].get(tag)
+    if saved and os.path.isfile(os.path.join(library.ROOT, saved["path"])):
+        return saved["size"]  # done before the app was interrupted
+    target = os.path.join(library.ROOT, folder, clean(f["name"]))
+    path = os.path.relpath(target, library.ROOT)
+    from_this_job = any(other["path"] == path for other in job["saved"].values())
+    if f["size"] and not from_this_job and os.path.isfile(target) and os.path.getsize(target) == f["size"]:
+        # Looks like the same file. Only a copy Reelhaul made itself is good enough to delete the original.
+        size, confirmed = f["size"], _saved_earlier(tag, path)
+        already_there = not confirmed
+    else:
+        already_there = False
+        part = os.path.join(library.ROOT, INCOMING, tag + ".part")
+        os.makedirs(os.path.dirname(part), exist_ok=True)
+        confirmed = _fetch(job, f, part, before)
+        size = os.path.getsize(part)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        path = os.path.relpath(library.place(part, target), library.ROOT)
+    with lock:
+        job["saved"][tag] = {"id": f["id"], "path": path, "size": size, "confirmed": confirmed,
+                             "already_there": already_there}
+        save_jobs()
+    return size
+
+
+def _saved_earlier(tag, path):
+    with lock:
+        earlier = [job["saved"].get(tag) for job in jobs.values()]
+    return any(saved and saved["path"] == path and saved["confirmed"] for saved in earlier)
+
+
+def _fetch(job, f, part, before):
+    """Download to a .part file, continuing from where it stopped. True if the size was confirmed."""
+    have = _usable_bytes(part, f["size"])
+    if f["size"] and have == f["size"]:
+        return True
+    try:
+        response = open_file(f["url"], have)
+    except urllib.error.HTTPError as error:
+        if error.code != 416 or not have:
+            raise
+        have, response = 0, open_file(f["url"])  # the cloud has fewer bytes than we do: start over
+    with response:
+        if "text/html" in (response.headers.get("Content-Type") or ""):
+            raise Problem("The cloud returned a web page instead of the file")
+        resumed = response.status == 206
+        if resumed and not (response.headers.get("Content-Range") or "").startswith("bytes %d-" % have):
+            raise Problem("The cloud sent the wrong part of the file")
+        have = have if resumed else 0
+        length = int(response.headers.get("Content-Length") or 0)
+        total = have + length if length else f["size"]
+        if total and shutil.disk_usage(library.ROOT).free < total - have + SPARE and not library.ALLOW_SAME_DISK:
+            raise Problem("Not enough free space on the external disk")
+        have = _copy(job, response, part, have, before)
+    if total and have != total:
+        raise OSError("connection closed early")
+    if f["size"] and have != f["size"]:
+        raise Problem("The file size does not match what the cloud lists")
+    return bool(total)
+
+
+def _usable_bytes(part, size):
+    """How much of an unfinished file can be trusted."""
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    if part not in _written_now:
+        have = max(0, have - SYNC_EVERY - CHUNK)  # the end may be damaged if the power went out
+    return 0 if size and have > size else have
+
+
+def _copy(job, response, part, have, before):
+    """Write the response into the file from byte `have`, and return the new size."""
+    with open(part, "r+b" if os.path.exists(part) else "wb") as out:
+        out.seek(have)
+        out.truncate()
+        _written_now.add(part)
+        try:
+            since, seen, unsynced = time.time(), 0, 0
+            while True:
+                chunk = response.read(CHUNK)
+                if not chunk:
+                    break
+                out.write(chunk)
+                have += len(chunk)
+                seen += len(chunk)
+                unsynced += len(chunk)
+                job["done"] = before + have
+                if unsynced >= SYNC_EVERY:
+                    _sync(out, part)
+                    unsynced = 0
+                elapsed = time.time() - since
+                if elapsed >= 2:
+                    job["speed"] = int(seen / elapsed)
+                    since, seen = time.time(), 0
+        finally:
+            _sync(out, part)
+    return have
+
+
+def _sync(file, part):
+    try:
+        file.flush()
+        os.fsync(file.fileno())
+    except OSError:
+        _written_now.discard(part)  # the end of the file may be damaged, so it is downloaded again
+        raise
+
+
+# ---------- deleting from the cloud ----------
+def delete_from_cloud(job):
+    """Delete one pulled item, after checking the saved files on the disk again."""
+    row, cloud, saved = job["row"], CLOUDS[job["row"]["source"]], list(job["saved"].values())
+    if job["left"]:
+        raise Problem("Kept on %s: it has other files I did not copy (%s)" % (cloud.NAME, ", ".join(job["left"][:3])))
+    if library.problem():
+        raise Problem("Kept on %s: the external disk is not available" % cloud.NAME)
+    if any(s["already_there"] for s in saved):
+        raise Problem("Kept on %s: your disk already had a file with this name and size, "
+                      "and I cannot be sure it is the same one" % cloud.NAME)
+    if not saved or not all(map(_is_safe, saved)):
+        raise Problem("Kept on %s: I could not confirm the saved copy is complete" % cloud.NAME)
+    os.sync()
+    reason = cloud.delete(row, saved)
+    if reason:
+        raise Problem("Saved on your disk, but %s did not delete it (%s)" % (cloud.NAME, reason))
+    with lock:
+        job["gone"] = True
+        videos.pop(row["key"], None)
+        save_jobs()
+
+
+def _is_safe(saved):
+    path = os.path.join(library.ROOT, saved["path"])
+    return saved["confirmed"] and os.path.isfile(path) and os.path.getsize(path) == saved["size"]

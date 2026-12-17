@@ -1,0 +1,40 @@
+manifestVersion: 1
+id: reelhaul-app
+storage:
+  dataRoot: data
+folderAccess:
+  - id: media-library
+    name: Media folder
+    note: Select the Media folder on your external disk. Videos go into its Movies and TV folders, or a folder you choose.
+    mounts:
+      - service: server
+        targetPath: /library
+category: media
+name: Umbrel Reelhaul
+version: "1.0.0"
+tagline: Plato had shadows on a cave wall. You have Emby.
+description: >-
+  Reelhaul brings your Put.io and Offcloud videos down from the cloud and home to your own disk.
+
+
+  After installing, open this app's settings on Umbrel and select your Media folder. Then open the app and paste your Put.io, Offcloud, and Emby keys.
+
+
+  Pull only keeps the files in the cloud. Pull and delete removes them from the cloud after the full copy is on your disk. Reelhaul never deletes or overwrites files on your disk.
+
+
+  Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
+releaseNotes: ""
+developer: tmumbra
+website: https://github.com/tmumbra/umbrel-reelhaul
+dependencies: []
+repo: https://github.com/tmumbra/umbrel-reelhaul
+support: https://github.com/tmumbra/umbrel-reelhaul/issues
+port: 8791
+icon: https://raw.githubusercontent.com/tmumbra/umbrel-reelhaul/main/icon.png
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: tmumbra
+submission: https://github.com/tmumbra/umbrel-reelhaul
