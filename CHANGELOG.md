@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Local: paste a magnet link, and your Umbrel downloads it, sorts it into Movies or TV, and forgets the link. It is off until you turn it on
+- Choose a VPN. If the VPN stops, downloads stop
+- Choose a speed: fast at night, always fast, or always slow
+- See what is already on your disk, with posters from Emby. Press one to open it in Emby
+- One folder for each show, also when file names differ
+- The same corners on every button
+
 ## 1.1.2
 
 - Day, night and device buttons at the top of Settings, always in view

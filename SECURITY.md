@@ -10,4 +10,5 @@ Only the latest version gets fixes.
 
 - Keep Umbrel's login on, with a strong password and two-factor authentication.
 - Do not open the app to the internet. Use a private network such as Tailscale to reach it from outside.
+- The download engine and the VPN are pinned to exact versions. Keep Reelhaul updated to get their fixes.
 - If a key leaks, cancel it in that account and connect a new one.
