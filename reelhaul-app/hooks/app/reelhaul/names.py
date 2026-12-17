@@ -9,6 +9,8 @@ EPISODE = re.compile(r"(?i)(?:^|[ ._\-\[(])(?:s(\d{1,2})[ ._]?e(\d{1,3})|(\d{1,2
 YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?![\dp])")
 QUALITY = re.compile(r"(?i)\b(?:2160p|1080p|720p|480p|4k|uhd|web[ -]?dl|webrip|web|bluray|blu-ray|brrip|bdrip|dvdrip"
                      r"|hdtv|remux|x26[45]|h ?26[45]|hevc)\b")
+_SEASON = re.compile(r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,2}))?(?![\da-z])")
+_YEAR_IN_BRACKETS = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
 _SAMPLE_NAME = re.compile(r"(?i)^(sample|sample-.+|.+[-.]sample)$")
 _LARGEST_SAMPLE = 100 * 1000 ** 2
 
@@ -63,6 +65,23 @@ def movie_name(name):
         return spaced(text[:years[-1].start()]) or text, years[-1][0]
     cut = QUALITY.search(text)
     return (spaced(text[:cut.start()]) if cut and cut.start() else text) or "Unnamed", ""
+
+
+def folder_name(name):
+    """'Some.Show.S02.1080p.WEB' -> 'Some Show, Season 2'. A name without such marks stays as it is."""
+    found = episode(name)
+    if found and found[0]:
+        return "%s S%02dE%02d" % found
+    text = spaced(name)
+    year = _YEAR_IN_BRACKETS.search(text)
+    season = _SEASON.search(text)
+    if season and not (season[2] and year and year.start() > season.start()):  # not 'Open Season 2 (2008)'
+        first, last = int(season[1] or season[2]), int(season[3] or 0)
+        seasons = "Seasons %d-%d" % (first, last) if last > first else "Season %d" % first
+        before = spaced(text[:season.start()])
+        title = spaced(re.sub(r"[(\[]?(?:19|20)\d\d[)\]]?$", "", before)) or before
+        return "%s, %s" % (title, seasons) if title else seasons
+    return movie_name(name)[0] if year or QUALITY.search(text) else name
 
 
 def movie_key(name):

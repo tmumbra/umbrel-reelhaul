@@ -4,6 +4,7 @@ import time
 
 from . import library
 from .clouds import CLOUDS
+from .names import folder_name
 from .net import Problem
 from .state import config, lock, problems, save_videos, videos, view
 
@@ -56,4 +57,5 @@ def _for_page(row):
             "size": row["size"], "ready": usable, "videos": len(inside or [1]), "to": row.get("to", ""), "why": why,
             "have": row.get("have", False), "kind": row.get("kind", "movie"), "title": row.get("title", row["name"]),
             "year": row.get("year", ""), "season": row.get("season", 0), "episode": row.get("episode", 0),
-            "picture": bool(row.get("picture")), "path": row.get("path", [])}
+            "picture": bool(row.get("picture")), "path": row.get("path", []),
+            "path_names": [folder_name(name) for name in row.get("path", [])]}
