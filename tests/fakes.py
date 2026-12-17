@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reelhaul-app", "hooks", "app")
 FILM, EPISODE, SUBTITLE = os.urandom(3_000_000), os.urandom(500_000), b"1\n00:00:01 --> 00:00:02\nhi\n"
+PICTURE = b"\xff\xd8\xff pretend photo"
 
 
 def putio_file(file_id, name, data, parent=0, kind="VIDEO"):
@@ -50,6 +51,7 @@ class Services:
         self.down = False  # every cloud request gets a 503
         self.not_listed = {}  # Offcloud item -> (HTTP status of its contents, fields added to its history entry)
         self.without_link = set()  # Offcloud paths that come without a download link
+        self.pictures = {1: PICTURE, 3: b"<script>not a picture</script>"}  # Put.io file -> its picture
         self.emby_keys = []  # every key the pretend Emby received
         self.wrong_size = set()  # Put.io files that claim to be bigger than they are
         self.library = None
@@ -104,10 +106,14 @@ class FakeHandler(BaseHTTPRequestHandler):
 
     def putio_info(self, f):
         return {"id": f["id"], "name": f["name"], "parent_id": f["parent_id"], "file_type": f["file_type"],
-                "created_at": f["created_at"], "size": f["size"] + (4 if f["id"] in self.world.wrong_size else 0)}
+                "created_at": f["created_at"],
+                "screenshot": self.world.url + "/picture/%d" % f["id"] if f["id"] in self.world.pictures else None,
+                "size": f["size"] + (4 if f["id"] in self.world.wrong_size else 0)}
 
     def do_GET(self):
         w, path = self.world, self.path.split("?")[0]
+        if path.startswith("/picture/"):
+            return self.send_file(w.pictures[int(path.split("/")[2])])
         if path.startswith("/file/putio/"):
             return self.send_file(w.putio[int(path.split("/")[3])]["data"])
         if path.startswith("/file/offcloud/"):
