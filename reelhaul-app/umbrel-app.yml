@@ -30,7 +30,7 @@ website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
 repo: https://github.com/tmumbra/umbrel-reelhaul
 support: https://github.com/tmumbra/umbrel-reelhaul/issues
-port: 8791
+port: 7335
 icon: https://raw.githubusercontent.com/tmumbra/umbrel-reelhaul/main/icon.png
 gallery: []
 path: ""
