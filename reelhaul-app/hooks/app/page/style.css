@@ -68,7 +68,7 @@ header h1, .searching #clouds, .one-cloud #clouds { display: none; }
 .side { display: flex; gap: 10px; }
 .side:last-child { justify-content: flex-end; }
 .round { position: relative; display: grid; place-items: center; flex: none; width: 44px; padding: 0; border-radius: 50%; }
-.round svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.round svg, #appearance svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .round .dot { fill: currentColor; }
 #open-search[aria-expanded=true] { background: var(--main); color: var(--main-text); }
 #layout[data-now=grid] .to-grid, #layout[data-now=rows] .to-rows { display: none; }
@@ -196,7 +196,7 @@ progress::-moz-progress-bar { background: var(--rainbow); border-radius: 4px; }
 /* ---------- windows ---------- */
 dialog {
   /* The top stays in one place, so a window only ever grows downward. */
-  width: min(560px, calc(100vw - 24px)); max-height: 80vh; margin: 12vh auto auto; padding: 0 24px 24px; overflow: auto;
+  width: min(560px, calc(100vw - 24px)); max-height: 84vh; margin: 12vh auto auto; padding: 0 24px 24px; overflow: auto;
   color: var(--text); background: var(--card); border: 0; border-radius: 22px;
 }
 dialog::backdrop { background: rgb(40 32 24 / .4); }
@@ -215,8 +215,10 @@ dialog[open], dialog[open]::backdrop { opacity: 1; transform: none; }
 #add-link { display: grid; gap: 12px; text-align: center; }
 
 /* ---------- settings: one line for each account ---------- */
+#appearance { width: 192px; margin: 0 auto 14px; }
+#appearance button { display: grid; place-items: center; padding: 0; }
 #settings h3 { margin: 10px 0 8px 18px; color: var(--dim); font-size: 14px; font-weight: 500; }
-#settings > .dim { margin: 10px 18px 26px; font-size: 13px; }
+#settings > .dim { margin: 10px 18px 0; font-size: 13px; }
 .group { overflow: hidden; background: var(--fill); border-radius: 18px; }
 details + details { border-top: 1px solid var(--line); }
 summary {
