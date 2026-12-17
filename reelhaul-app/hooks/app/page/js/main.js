@@ -5,21 +5,11 @@ import {drawDownloads, startDownloads} from './downloads.js';
 import {refresh, startLibrary} from './library.js';
 import {drawSettings, openSettings, startSettings} from './settings.js';
 import {reload, store} from './store.js';
+import {startTheme} from './theme.js';
 import {startTray} from './tray.js';
 
 const CHECK_EVERY = 2000;
-let place = 'library';
-let connected = false;
 let started = false;
-
-function showPlace(name) {
-  place = name;
-  byId('library').hidden = place !== 'library' || !connected;
-  byId('tray').hidden = place !== 'library' || !connected;
-  byId('downloads').hidden = place !== 'downloads';
-  byId('show-library').setAttribute('aria-pressed', place === 'library');
-  byId('show-downloads').setAttribute('aria-pressed', place === 'downloads');
-}
 
 function drawWarnings(texts) {
   byId('warnings').replaceChildren(...texts.filter(Boolean).map(text => make('p', '', text)));
@@ -27,16 +17,22 @@ function drawWarnings(texts) {
 
 async function draw(status) {
   const {services, disk, jobs, version} = status;
-  connected = services.putio.set || services.offcloud.set;
+  const connected = services.putio.set || services.offcloud.set;
+  byId('library').hidden = !connected;
+  byId('welcome').hidden = connected;
+  byId('open-search').hidden = byId('layout').hidden = !connected;
+  document.body.classList.toggle('one-cloud', !(services.putio.set && services.offcloud.set));
   drawWarnings([disk.problem, ...Object.values(services).map(service => service.problem)]);
-  byId('free').textContent = disk.free ? readable(disk.free) + ' free on your disk' : '';
+  byId('free').textContent = disk.free ? readable(disk.free) + ' free' : '';
   drawSettings(status);
   drawDownloads(jobs);
-  showPlace(place);
+  byId('no-emby').hidden = !connected || services.emby.set;
+  byId('open-menu').classList.toggle('attention', connected && !services.emby.set);
+  byId('show-settings').classList.toggle('attention', connected && !services.emby.set);
   if (version !== store.version) await reload();
   if (!started) {
     started = true;
-    if (connected) refresh(); else openSettings();
+    if (connected) refresh();
   }
 }
 
@@ -48,14 +44,28 @@ async function check() {
   }
 }
 
+startTheme();
 onStatus(draw);
 startLibrary();
-startTray(() => showPlace('downloads'));
+startTray(() => byId('downloads').showModal());
 startDownloads();
 startSettings();
-byId('show-library').onclick = () => showPlace('library');
-byId('show-downloads').onclick = () => showPlace('downloads');
-byId('search').addEventListener('input', () => showPlace('library'));
+
+function openFromMenu(id, open) {
+  byId(id).onclick = () => {
+    byId('menu').hidePopover();
+    open();
+  };
+}
+openFromMenu('refresh', refresh);
+openFromMenu('open-link', () => byId('link').showModal());
+openFromMenu('show-settings', () => openSettings());
+byId('show-downloads').onclick = () => byId('downloads').showModal();
+byId('connect-cloud').onclick = () => openSettings('putio');
+byId('connect-emby').onclick = () => {
+  byId('downloads').close();
+  openSettings('emby');
+};
 for (const dialog of all('dialog')) {
   dialog.querySelector('[data-close]').onclick = () => dialog.close();
   dialog.onclick = event => {

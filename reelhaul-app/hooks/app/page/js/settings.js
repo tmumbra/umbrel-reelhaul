@@ -1,52 +1,54 @@
-// The window where accounts are connected.
+// Settings: one line for each account. Only one is open at a time.
 import {send} from './api.js';
 import {all, byId} from './dom.js';
 
-const forms = () => all('#settings form');
+const accounts = () => all('#settings details');
 
-export function openSettings() {
+/** Open Settings, with one account open if it is named. */
+export function openSettings(service) {
+  for (const account of accounts()) account.open = account.dataset.service === service;
   if (!byId('settings').open) byId('settings').showModal();
 }
 
 export function drawSettings({services, emby_url: embyUrl}) {
-  for (const form of forms()) {
-    const connected = services[form.dataset.service].set;
-    const {key, url} = form.elements;
-    key.placeholder = connected ? 'Saved. Paste a new key to change it' : 'Paste your key';
+  for (const account of accounts()) {
+    const connected = services[account.dataset.service].set;
+    const {key, url} = account.querySelector('form').elements;
+    const state = account.querySelector('.state');
+    state.textContent = connected ? 'Connected' : 'Not connected';
+    state.classList.toggle('on', connected);
+    key.placeholder = connected ? 'Paste a new key to change it' : 'Paste your key';
     if (url && !url.value && document.activeElement !== url) url.value = embyUrl;
-    if (!form.dataset.busy) showResult(form, 'ok', connected ? 'Connected' : '');
   }
 }
 
-function showResult(form, className, text) {
-  const result = form.querySelector('[role=status]');
-  result.className = className;
-  result.textContent = text;
-}
-
-async function connect(form) {
+async function connect(account) {
+  const form = account.querySelector('form');
   const {key, url} = form.elements;
   const button = form.querySelector('button');
-  form.dataset.busy = 'yes';  // keeps an error on screen until the next try
+  const result = form.querySelector('[role=status]');
+  const show = (className, text) => {
+    result.className = className;
+    result.textContent = text;
+  };
   button.disabled = true;
-  showResult(form, 'dim', 'Checking…');
+  show('dim', 'Checking…');
   try {
-    await send('connect', {service: form.dataset.service, key: key.value, url: url?.value});
+    await send('connect', {service: account.dataset.service, key: key.value, url: url?.value});
     key.value = '';
-    delete form.dataset.busy;
-    showResult(form, 'ok', 'Connected');
+    show('', '');
+    account.open = false;  // its line now says Connected
   } catch (error) {
-    showResult(form, 'bad', error.message);
+    show('bad', error.message);
   }
   button.disabled = false;
 }
 
 export function startSettings() {
-  byId('show-settings').onclick = openSettings;
-  for (const form of forms()) {
-    form.onsubmit = event => {
+  for (const account of accounts()) {
+    account.querySelector('form').onsubmit = event => {
       event.preventDefault();
-      connect(form);
+      connect(account);
     };
   }
 }

@@ -3,17 +3,25 @@ import {send} from './api.js';
 import {all, byId, count, make, readable} from './dom.js';
 import {changed, destination, NEW_FOLDER, onChange, pickedFiles, store} from './store.js';
 
-export function showError(text) {
+let pulling = false;
+
+/** The panel slides up when something is selected, and away when nothing is. */
+function showTray(on) {
+  byId('tray').classList.toggle('up', on);
+  byId('tray').inert = !on;
+}
+
+function showError(text) {
   byId('error').textContent = text;
 }
 
 function draw() {
   const files = pickedFiles();
+  showTray(files.length > 0);
+  if (!files.length) return;  // the text stays while the panel slides away
   const size = readable(files.reduce((sum, file) => sum + file.size, 0));
-  byId('summary').textContent = files.length
-    ? [count(files.length, 'video') + ' selected', size].filter(Boolean).join(', ')
-    : 'Select what you want to pull';
-  byId('clear').hidden = byId('choose-folders').hidden = !files.length;
+  byId('summary').textContent = [count(files.length, 'video'), size].filter(Boolean).join(', ');
+  for (const button of [byId('clear'), byId('choose-folders'), ...all('.pull')]) button.disabled = pulling;
   showError('');
 }
 
@@ -64,20 +72,21 @@ function folderRow(file) {
 
 // ---------- pulling ----------
 async function pull(deleteAfter, onPulled) {
-  const buttons = all('.pull');
-  buttons.forEach(button => { button.disabled = true; });
+  const files = pickedFiles();
+  let problem = '';
+  pulling = true;
+  draw();
   try {
-    const files = pickedFiles();
-    if (!files.length) throw new Error('Select a video first');
     const items = files.map(file => ({key: file.key, dest: destination(file)}));
     await send('pull', {items, delete: deleteAfter});
     store.picked.clear();
-    changed();
     onPulled();
   } catch (error) {
-    showError(error.message);
+    problem = error.message;
   }
-  buttons.forEach(button => { button.disabled = false; });
+  pulling = false;
+  changed();
+  showError(problem);
 }
 
 export function startTray(onPulled) {

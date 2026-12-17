@@ -19,3 +19,10 @@ export function readable(bytes) {
 }
 
 export const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
+
+/** Fade from how the page looks now to how it looks after `change`. */
+export function smoothly(change) {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still || !document.startViewTransition) change();
+  else document.startViewTransition(change).ready.catch(() => {});  // a newer fade may replace this one
+}

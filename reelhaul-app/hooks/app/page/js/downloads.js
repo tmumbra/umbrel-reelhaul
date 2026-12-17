@@ -1,6 +1,6 @@
-// The list of downloads, and the form that gives a cloud a new link.
+// The window with downloads, and the form that gives a cloud a new link.
 import {send} from './api.js';
-import {byId, make, readable} from './dom.js';
+import {byId, count, make, readable} from './dom.js';
 
 let shown = '';
 
@@ -9,15 +9,17 @@ export function drawDownloads(jobs) {
   if (latest === shown) return;
   shown = latest;
   const active = jobs.filter(job => job.state === 'queued' || job.state === 'downloading').length;
-  byId('show-downloads').textContent = active ? `Downloads (${active})` : 'Downloads';
+  byId('active').textContent = active;
+  byId('active').hidden = !active;
   const focused = document.activeElement?.dataset.job;
-  byId('jobs').replaceChildren(...(jobs.length ? jobs.map(row) : [make('p', 'row dim', 'Nothing pulled yet.')]));
+  const nothing = make('p', 'card dim', 'Nothing here yet. Choose a movie, then pull it.');
+  byId('jobs').replaceChildren(...(jobs.length ? jobs.map(row) : [nothing]));
   if (focused) document.querySelector(`[data-job="${focused}"]`)?.focus();
 }
 
 function row(job) {
-  const element = make('div', 'row', make('div', 'grow', make('p', 'name', job.name), ...DETAILS[job.state](job)));
-  if (job.state === 'done') element.append(make('span', 'ok', job.emby ? 'Saved, sent to Emby' : 'Saved'));
+  const element = make('div', 'card', make('p', 'name', job.name), ...DETAILS[job.state](job));
+  if (job.state === 'done') element.append(make('p', 'ok', job.emby ? 'Saved, sent to Emby' : 'Saved'));
   if (job.state === 'error' || job.note) element.append(retryButton(job));
   return element;
 }
@@ -35,8 +37,7 @@ const DETAILS = {
       bar.value = job.done;
     }
     const amount = (readable(job.done) || 'starting') + (job.total ? ' of ' + readable(job.total) : '');
-    const speed = job.speed ? `, ${readable(job.speed)} per second` : '';
-    return [bar, make('p', 'dim', `Saving to ${job.folder}, ${amount}${speed}`)];
+    return [bar, make('p', 'dim', `Saving to ${job.folder}, ${amount}${timeLeft(job)}`)];
   },
 
   done(job) {
@@ -49,6 +50,13 @@ const DETAILS = {
     return lines;
   },
 };
+
+function timeLeft({total, done, speed}) {
+  if (!total || !speed) return '';
+  const minutes = Math.ceil((total - done) / speed / 60);
+  const time = minutes > 90 ? count(Math.round(minutes / 60), 'hour') : count(minutes, 'minute');
+  return `, about ${time} left`;
+}
 
 function retryButton(job) {
   const button = make('button', '', 'Try again');
@@ -73,7 +81,7 @@ async function addLink(event) {
   try {
     await send('add', {url: url.value, source: source.value});
     url.value = '';
-    result.textContent = 'Added. Press Refresh in your library when it is ready.';
+    result.textContent = 'Added. Choose Refresh in the menu when it is ready.';
   } catch (error) {
     result.className = 'bad';
     result.textContent = error.message;
