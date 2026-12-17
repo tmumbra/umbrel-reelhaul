@@ -55,4 +55,5 @@ def _for_page(row):
     return {"key": row["key"], "source": CLOUDS[row["source"]].NAME, "name": row["name"], "parent": row["parent"],
             "size": row["size"], "ready": usable, "videos": len(inside or [1]), "to": row.get("to", ""), "why": why,
             "have": row.get("have", False), "kind": row.get("kind", "movie"), "title": row.get("title", row["name"]),
-            "year": row.get("year", ""), "season": row.get("season", 0), "episode": row.get("episode", 0)}
+            "year": row.get("year", ""), "season": row.get("season", 0), "episode": row.get("episode", 0),
+            "picture": bool(row.get("picture")), "path": row.get("path", [])}
