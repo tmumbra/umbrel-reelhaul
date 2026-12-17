@@ -1,0 +1,246 @@
+"""Local, against a pretend Transmission that has every file at once."""
+import json
+import os
+import threading
+import unittest
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from fakes import EPISODE, PICTURE, SUBTITLE, AppTest, videos_in
+
+MAGNET = "magnet:?xt=urn:btih:%s&dn=Some.Film"
+
+
+class Engine:
+    def __init__(self):
+        self.contents, self.torrents, self.limits, self.finished = {}, {}, {}, True
+        self.stopped = set()
+        engine = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                known = self.headers.get("X-Transmission-Session-Id") == "abc"
+                answer = {"result": "success", "arguments": engine.do(body)} if known else {}
+                data = json.dumps(answer).encode()
+                self.send_response(200 if known else 409)
+                self.send_header("X-Transmission-Session-Id", "abc")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def do(self, body):
+        arguments = body["arguments"]
+        if body["method"] == "session-set":
+            self.limits = arguments
+        elif body["method"] == "torrent-add":
+            identity = arguments["filename"][20:60]
+            name, files = self.contents[identity]
+            for path, data in files:
+                path = os.path.join(arguments["download-dir"], path)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(data)
+            self.torrents[identity] = (name, files)
+            return {"torrent-added": {"hashString": identity}}
+        elif body["method"] == "torrent-get":
+            return {"torrents": [self.info(i, *t) for i, t in self.torrents.items()]}
+        elif body["method"] == "torrent-stop":
+            self.stopped.update(arguments["ids"])
+        elif body["method"] == "torrent-start":
+            self.stopped.difference_update(arguments["ids"])
+        elif body["method"] == "torrent-remove":
+            del self.torrents[arguments["ids"][0]]
+        return {}
+
+    def info(self, identity, name, files):
+        size = sum(len(data) for _, data in files)
+        return {"hashString": identity, "name": name, "error": 0, "status": 0 if identity in self.stopped else 4, "errorString": "", "metadataPercentComplete": 1,
+                "sizeWhenDone": size, "leftUntilDone": 0 if self.finished else size // 2, "rateDownload": 5,
+                "percentDone": 1, "files": [{"name": path, "length": len(data)} for path, data in files]}
+
+
+class Local(AppTest):
+    def setUp(self):
+        self.engine = Engine()
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        self.engine.server.shutdown()
+        self.engine.server.server_close()
+
+    def start(self, **settings):
+        super().start(ENGINE_URL="http://127.0.0.1:%d/" % self.engine.server.server_port,
+                      SWITCH_DIR=os.path.join(self.temp.name, "switch"),
+                      VPN_DIR=os.path.join(self.temp.name, "vpn"), HOME_SECONDS="0.1", **settings)
+
+    def add(self, name, *files, number=1):
+        identity = "%040x" % number
+        self.engine.contents[identity] = (name, files)
+        return self.post("/api/add", {"url": MAGNET % identity, "source": "local"})
+
+    def item(self, state):
+        return self.until(lambda: next((i for i in self.get("/api/status")["home"]["items"] if i["state"] == state), 0))
+
+    def on(self):
+        self.assertEqual(self.post("/api/home", {"on": True})[0], 200)
+
+    def switched_on(self):
+        return os.path.exists(os.path.join(self.temp.name, "switch", "run"))
+
+    def test_off_until_the_user_turns_it_on(self):
+        self.assertEqual(self.add("Some.Film.2011", ("Some.Film.2011.mkv", EPISODE))[0], 400)
+        self.assertFalse(self.switched_on())
+
+    def test_saves_the_film_and_forgets_the_magnet(self):
+        self.on()
+        self.connect("emby")
+        self.add("Some.Film.2011", ("Some.Film.2011/Some.Film.2011.mkv", EPISODE),
+                 ("Some.Film.2011/Some.Film.2011.en.srt", SUBTITLE), ("Some.Film.2011/virus.exe", b"x"))
+        item = self.item("done")
+        self.assertEqual((item["emby"], item["name"]), (True, "Some Film"))
+        self.assertIn("Movies/Some Film (2011)/Some.Film.2011.mkv", item["files"])
+        self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011.mkv"), EPISODE)
+        self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011.en.srt"), SUBTITLE)
+        self.assertFalse([name for name in videos_in(self.library) if name.startswith("Movies") and "exe" in name])
+        self.assertEqual(self.engine.torrents, {})
+        self.until(lambda: not self.switched_on())
+        with open(os.path.join(self.state, "home.json")) as f:
+            self.assertNotIn("magnet:?", f.read())
+
+    def test_a_season_gets_its_folders(self):
+        self.on()
+        self.add("Cool.Show.S02", ("Cool.Show.S02/Cool.Show.S02E01.mkv", EPISODE),
+                 ("Cool.Show.S02/Cool.Show.S02E02.mkv", EPISODE))
+        self.item("done")
+        for number in (1, 2):
+            self.assertEqual(self.read("TV/Cool Show/Season 02/Cool.Show.S02E0%d.mkv" % number), EPISODE)
+
+    def test_asks_when_it_is_unsure(self):
+        self.on()
+        self.add("Odd Thing Episode 5", ("Odd Thing Episode 5.mkv", EPISODE))
+        item = self.item("asking")
+        self.assertEqual(len(self.engine.torrents), 1)
+        self.post("/api/home/answer", {"id": item["id"], "kind": "tv"})
+        self.item("done")
+        self.assertEqual(self.read("TV/Odd Thing/Season 01/Odd Thing Episode 5.mkv"), EPISODE)
+
+    def test_never_overwrites(self):
+        self.put("Movies/Some Film (2011)/Some.Film.2011.mkv", b"mine")
+        self.on()
+        self.add("Some.Film.2011", ("Some.Film.2011.mkv", EPISODE))
+        self.item("done")
+        self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011.mkv"), b"mine")
+        self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011 (2).mkv"), EPISODE)
+
+    def test_refuses_what_is_not_a_video_or_not_a_magnet(self):
+        self.on()
+        self.add("Stuff", ("stuff.exe", b"x"))
+        self.assertIn("No video files", self.item("error")["error"])
+        for link in ("http://example.com/a.torrent", "magnet:?dn=nothing", ""):
+            self.assertEqual(self.post("/api/add", {"url": link, "source": "local"})[0], 400)
+
+    def test_continues_after_a_restart(self):
+        self.on()
+        self.engine.finished = False
+        self.add("Some.Film.2011", ("Some.Film.2011.mkv", EPISODE))
+        self.item("downloading")
+        self.stop()
+        self.engine.finished = True
+        self.start()
+        self.item("done")
+        self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011.mkv"), EPISODE)
+
+    def test_pause_and_remove(self):
+        self.on()
+        self.engine.finished = False
+        for number in (1, 2):
+            self.add("Film.%d.2011" % number, ("Film.%d.2011.mkv" % number, EPISODE), number=number)
+        self.until(lambda: len(self.engine.torrents) == 2)
+        first = self.get("/api/status")["home"]["items"][-1]
+        self.assertEqual(self.post("/api/home/pause", {"id": first["id"]})[0], 200)
+        self.until(lambda: self.engine.stopped == {"%040x" % 1})
+        self.post("/api/home/resume", {"id": first["id"]})
+        self.until(lambda: not self.engine.stopped)
+        self.post("/api/home/remove", {"id": first["id"]})
+        self.until(lambda: list(self.engine.torrents) == ["%040x" % 2])
+        self.until(lambda: not any("Film.1" in name for name in videos_in(self.library)))
+
+    def test_local_shows_the_disk(self):
+        self.put("Movies/My Film (2020)/My.Film.2020.mkv", b"mine")
+        self.put("TV/Cool Show/Season 01/Cool.Show.S01E01.mkv", b"a")
+        self.put("Movies/.reelhaul-incoming/x.mkv", b"a")
+        self.connect("putio")
+        local = {f["name"]: f for f in self.files().values() if f["source"] == "Local"}
+        self.assertEqual(set(local), {"My.Film.2020.mkv", "Cool.Show.S01E01.mkv"})
+        film, show = local["My.Film.2020.mkv"], local["Cool.Show.S01E01.mkv"]
+        self.assertEqual((film["title"], film["year"], film["in_cloud"], film["picture_of"]),
+                         ("My Film", "2020", True, "putio:1"))
+        self.assertEqual((show["kind"], show["season"], show["in_cloud"]), ("tv", 1, False))
+
+    def test_posters_and_playing_come_from_emby(self):
+        self.put("Movies/My Film (2020)/My.Film.2020.mkv", b"mine")
+        self.put("TV/Cool Show/Season 01/Cool.Show.S01E01.mkv", b"a")
+        self.put("Movies/New (2024)/New.2024.mkv", b"a")
+        self.services.emby_items = [
+            {"Id": 7, "Path": "/media/disk/Movies/My Film (2020)/My.Film.2020.mkv"},
+            {"Id": 9, "SeriesId": 90, "Path": "/media/disk/TV/Other Show/Season 01/Cool.Show.S01E01.mkv"},
+            {"Id": 8, "SeriesId": 80, "Path": "/media/disk/TV/Cool Show/Season 01/Cool.Show.S01E01.mkv"}]
+        self.services.emby_items.append(dict(self.services.emby_items[1], Id=10))
+        self.connect("emby")
+        key = "local:Movies/My Film (2020)/My.Film.2020.mkv"
+        self.post("/api/refresh", {})
+        self.until(lambda: self.files()[key]["play"] == {"id": "7", "server": "server1"})
+        self.assertIsNone(self.files()["local:Movies/New (2024)/New.2024.mkv"]["play"])
+        for name, poster in ((key, "7"), ("local:TV/Cool Show/Season 01/Cool.Show.S01E01.mkv", "80")):
+            with urllib.request.urlopen(self.url + "/api/picture?" + urllib.parse.urlencode({"key": name})) as answer:
+                self.assertEqual(answer.read(), PICTURE)
+            self.assertEqual(self.services.posters[-1], poster)
+
+    def test_vpn(self):
+        key = "A" * 43 + "="
+
+        def read(*path):
+            with open(os.path.join(self.temp.name, *path)) as f:
+                return f.read()
+        self.until(lambda: os.path.exists(os.path.join(self.temp.name, "switch", "password")))
+        self.assertEqual(read("switch", "vpn"), "off")
+        for provider, pasted in (("proton", "nonsense"), ("mullvad", key), ("what", key), ("other", "[Interface]\nx=1")):
+            self.assertEqual(self.post("/api/home", {"vpn": provider, "key": pasted})[0], 400, provider)
+        self.assertEqual(read("switch", "vpn"), "off")
+        code, answer = self.post("/api/home", {"vpn": "proton", "key": key})
+        self.assertEqual((code, answer["home"]["vpn"], read("switch", "vpn")), (200, "proton", "on"))
+        self.assertNotIn(key, json.dumps(answer))
+        self.assertIn("WIREGUARD_PRIVATE_KEY=" + key, read("vpn", "settings"))
+        self.assertEqual(os.stat(os.path.join(self.temp.name, "vpn", "settings")).st_mode & 0o77, 0)
+        file = ("[Interface]\nPrivateKey = %s\nAddress = 10.1.2.3/32, fc00::1/128\nPostUp = rm -rf /\n"
+                "[Peer]\nPublicKey = %s\nEndpoint = 192.0.2.7:51820\n" % (key, key))
+        self.assertEqual(self.post("/api/home", {"vpn": "mullvad", "key": file})[0], 200)
+        self.assertIn("WIREGUARD_ENDPOINT_IP=192.0.2.7", read("vpn", "settings"))
+        self.assertNotIn("rm -rf", read("vpn", "settings"))
+        self.stop()
+        self.start()
+        self.assertEqual(self.get("/api/status")["home"]["vpn"], "mullvad")
+        self.post("/api/home", {"vpn": ""})
+        self.assertEqual(read("switch", "vpn"), "off")
+
+    def test_speed(self):
+        self.on()
+        self.engine.finished = False
+        self.add("Some.Film.2011", ("Some.Film.2011.mkv", EPISODE))
+        for speed, limited in (("slow", True), ("fast", False)):
+            self.post("/api/home", {"speed": speed})
+            self.until(lambda: self.engine.limits.get("speed-limit-down-enabled") is limited)
+        self.assertEqual(self.engine.limits["download-queue-size"], 3)
+        self.assertEqual(self.post("/api/home", {"speed": "warp"})[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

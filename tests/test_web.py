@@ -36,7 +36,7 @@ class Web(AppTest):
         other = self.services.url.replace("127.0.0.1", "localhost")
         code, _ = self.post("/api/connect", {"service": "emby", "key": "", "url": other})
         self.assertEqual(code, 400)
-        self.assertEqual(self.services.emby_keys, [])
+        self.assertFalse([host for host, _ in self.services.emby_keys if host.startswith("localhost")])
 
     def test_keys_stay_private(self):
         self.connect()

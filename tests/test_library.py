@@ -15,6 +15,23 @@ class Library(AppTest):
         self.assertEqual(files["offcloud:film"]["to"], "Movies/Pack Film (2011)")
         self.assertEqual(files["putio:5"]["why"], "Already on your disk")
 
+    def test_a_show_keeps_one_folder(self):
+        self.put("TV/Cool Show/Season 01/Cool.Show.S01E01.mkv", b"a")
+        self.put("TV/Twin Show (2004)/Season 01/Twin.Show.S01E01.mkv", b"a")
+        names = {30: ("Cool.Show.2019.S01E04.mkv", "TV/Cool Show/Season 01"),
+                 31: ("Twin.Show.S01E02.mkv", "TV/Twin Show (2004)/Season 01"),
+                 32: ("Twin.Show.2021.S01E02.mkv", "TV/Twin Show 2021/Season 01"),
+                 33: ("Cool Show Episode 5.mkv", "TV/Cool Show/Season 01"),
+                 34: ("Some Saga Episode 5 (1980).mkv", "Movies/Some Saga Episode 5 (1980)"),
+                 35: ("Unknown Thing Episode 2.mkv", "Movies/Unknown Thing Episode 2")}
+        self.services.putio = {i: putio_file(i, name, EPISODE) for i, (name, _) in names.items()}
+        self.connect("putio")
+        files = self.files()
+        for i, (name, folder) in names.items():
+            self.assertEqual(files["putio:%d" % i]["to"], folder, name)
+        self.assertIn("Movie or TV show?", files["putio:35"]["why"])
+        self.assertNotIn("Movie or TV show?", files["putio:34"]["why"])
+
     def test_videos_are_sorted_for_browsing(self):
         self.connect()
         files = self.files()

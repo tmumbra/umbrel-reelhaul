@@ -52,7 +52,8 @@ class Services:
         self.not_listed = {}  # Offcloud item -> (HTTP status of its contents, fields added to its history entry)
         self.without_link = set()  # Offcloud paths that come without a download link
         self.pictures = {1: PICTURE, 3: b"<script>not a picture</script>"}  # Put.io file -> its picture
-        self.emby_keys = []  # every key the pretend Emby received
+        self.emby_items, self.posters = [], []  # what the pretend Emby knows, and which posters were asked for
+        self.emby_keys = []  # (address, key) for every key the pretend Emby received
         self.wrong_size = set()  # Put.io files that claim to be bigger than they are
         self.library = None
         services = self
@@ -119,12 +120,17 @@ class FakeHandler(BaseHTTPRequestHandler):
         if path.startswith("/file/offcloud/"):
             _, _, _, item, number = path.split("/")
             return self.send_file(w.offcloud[item][1][int(number)][1])
+        if path == "/emby/Items":
+            return self.answer({"Items": w.emby_items})
+        if path.startswith("/emby/Items/") and path.endswith("/Images/Primary"):
+            w.posters.append(path.split("/")[3])
+            return self.send_file(PICTURE)
         if path == "/elsewhere":
             w.redirected += 1
             return self.answer({})
         if path == "/emby/System/Info":
-            w.emby_keys.append(self.headers.get("X-Emby-Token"))
-            return self.answer({}, 200 if self.headers.get("X-Emby-Token") == "emby-key" else 401)
+            w.emby_keys.append((self.headers.get("Host"), self.headers.get("X-Emby-Token")))
+            return self.answer({"Id": "server1"}, 200 if self.headers.get("X-Emby-Token") == "emby-key" else 401)
         w.calls.append(path)
         if w.down:
             return self.answer({"error": "down"}, 503)
