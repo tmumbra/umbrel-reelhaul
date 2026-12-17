@@ -22,3 +22,47 @@ services:
       # The code lives in hooks/ because that is a folder Umbrel copies again on every app update.
       - ${APP_DATA_DIR}/hooks/app:/app:ro
       - ${APP_DATA_DIR}/data/state:/data
+      - ${APP_DATA_DIR}/data/switch:/switch
+      - ${APP_DATA_DIR}/data/vpn:/vpn
+
+  # The two helpers of Local. Both only wait, using almost nothing, until there is something to download.
+  # The engine has no network of its own: it can only use the one of the VPN helper.
+  vpn:
+    image: qmcgaw/gluetun:v3.41.3@sha256:fa19cc76b2af13d57a8d3dc3066f2ada061b1c761b8aecf989b3877c0486e027
+    entrypoint: ["/bin/sh", "/scripts/vpn.sh"]
+    restart: on-failure
+    init: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, CHOWN, DAC_OVERRIDE]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    healthcheck:
+      disable: true  # Gluetun's own check would call the helper unhealthy whenever it rests
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+    volumes:
+      - ${APP_DATA_DIR}/hooks/engine:/scripts:ro
+      - ${APP_DATA_DIR}/data/switch:/switch:ro
+      - ${APP_DATA_DIR}/data/vpn:/vpn:ro
+
+  engine:
+    image: linuxserver/transmission:4.1.5@sha256:1e4550fd5a2ad828a77b80f7ebdebf1d28d1b442f6047a9dd4c307e4a3666a2a
+    entrypoint: ["/bin/sh", "/scripts/engine.sh"]
+    restart: on-failure
+    init: true
+    network_mode: service:vpn
+    depends_on: [vpn]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 1
+    pids_limit: 100
+    volumes:
+      - ${APP_DATA_DIR}/hooks/engine:/scripts:ro
+      - ${APP_DATA_DIR}/data/switch:/switch:ro
+      - ${APP_DATA_DIR}/data/engine:/config

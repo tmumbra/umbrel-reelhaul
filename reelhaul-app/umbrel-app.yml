@@ -9,22 +9,24 @@ folderAccess:
     mounts:
       - service: server
         targetPath: /library
+      - service: engine
+        targetPath: /library
 category: media
 name: Umbrel Reelhaul
-version: "1.1.2"
+version: "1.2.0"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
-  Reelhaul brings your Put.io and Offcloud media down from the cloud and home to your own disk.
+  Reelhaul brings your Put.io and Offcloud media down from the cloud and home to your own disk. It can also download magnet links at home, with or without a VPN.
 
 
   After installing, open this app's settings on Umbrel and select your Media folder. Then open the app and paste your Put.io, Offcloud, and Emby keys.
 
 
-  Pull only keeps the files in the cloud. Pull and delete removes them from the cloud after the full copy is on your disk. Reelhaul never deletes or overwrites files on your disk.
+  Pull only keeps the files in the cloud. Pull and delete removes them from the cloud after the full copy is on your disk. Reelhaul never deletes or overwrites your saved videos.
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: Day, night and device buttons at the top of Settings. No more black pictures, and short, clean folder names. New in 1.1, a softer look with a picture from each Put.io video, one cloud at a time, your Put.io folders, simpler settings, time left for downloads, and a clear message when Emby is not connected.
+releaseNotes: New, Local. Paste a magnet link and your Umbrel downloads it, sorts it into Movies or TV, and forgets the link. Turn it on in Settings, where you can also choose a VPN and a speed. Everything on your disk now shows its Emby poster, and a press opens it in Emby.
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
