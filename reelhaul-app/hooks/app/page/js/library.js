@@ -1,9 +1,10 @@
 // The shelves of videos, and the window with the episodes of one show.
 import {send} from './api.js';
 import {all, byId, count, make, readable, smoothly} from './dom.js';
+import {cover} from './pictures.js';
 import {folderShown, onChange, pick, store} from './store.js';
 
-const PAINTS = 7;  // .paint-0 to .paint-6 in style.css
+const KINDS = {'': 'videos', movie: 'movies', tv: 'TV shows', folders: 'folders'};
 const ORDER = {
   newest: () => 0,  // the app already sends the newest first
   title: (a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}),
@@ -57,15 +58,16 @@ function shelfOfFolder() {
   const files = store.files.filter(matches).filter(isInside(openFolder));
   const folders = new Map();
   for (const file of files.filter(each => each.path.length > depth)) {
-    const title = file.path[depth];
-    if (!folders.has(title)) folders.set(title, {kind: 'folder', title, size: 0, files: []});
-    folders.get(title).files.push(file);
-    folders.get(title).size += file.size;
+    const name = file.path[depth];
+    if (!folders.has(name)) folders.set(name, {kind: 'folder', title: file.path_names[depth], name, size: 0, files: []});
+    folders.get(name).files.push(file);
+    folders.get(name).size += file.size;
   }
   const videos = files.filter(file => file.path.length === depth)
     .map(file => ({kind: 'movie', title: episodeTitle(file), year: file.year, size: file.size, files: [file]}));
   const tiles = [...[...folders.values()].sort(ORDER[filter.order]), ...videos.sort(ORDER[filter.order])].map(drawTile);
-  return {name: openFolder.at(-1) || 'Folders', tiles, files, inFolder: depth > 0};
+  const name = depth ? store.files.find(isInside(openFolder)).path_names[depth - 1] : 'Folders';
+  return {name, tiles, files, inFolder: depth > 0};
 }
 
 function episodeTitle({title, season, episode}) {
@@ -87,14 +89,19 @@ function draw() {
     .filter(shelf => shelf.tiles.length || shelf.inFolder);
   // Selecting something only changes its tile. Everything else stays untouched, so nothing can move.
   const ids = shelves.map(shelf => shelf.tiles.map(tile => tile.dataset.tile));
-  const wanted = JSON.stringify([layout, store.files.length > 0, openFolder, ids]);
+  const nothing = whyNothing();
+  const wanted = JSON.stringify([layout, nothing, openFolder, ids]);
   if (wanted !== drawn) {
     drawn = wanted;
-    const nothing = store.files.length ? 'Nothing found. Try another word.' : 'No videos in your clouds yet.';
     byId('shelves').replaceChildren(...shelves.length ? shelves.map(drawShelf) : [make('p', 'empty', nothing)]);
   }
   if (shelves[0]?.inFolder) drawSelectAll(shelves[0].files);
   if (byId('show').open) drawShow();
+}
+
+function whyNothing() {
+  if (filter.words.length) return 'Nothing found. Try another word.';
+  return `No ${KINDS[filter.kind]} ${filter.cloud ? 'on ' + filter.cloud : 'in your clouds'} yet.`;
 }
 
 function drawShelf(shelf) {
@@ -124,9 +131,14 @@ function drawSelectAll(files) {
 
 // ---------- one movie, show or folder ----------
 function drawTile(entry) {
-  const id = {tv: 'show:' + entry.title, folder: 'folder:' + [...openFolder, entry.title].join('/')}[entry.kind]
+  const id = {tv: 'show:' + entry.title, folder: 'folder:' + [...openFolder, entry.name].join('/')}[entry.kind]
     || entry.files[0].key;
-  if (!tiles.has(id)) tiles.set(id, makeTile(id, entry));
+  const pictured = entry.files.some(each => each.picture);
+  if (!tiles.has(id) || (pictured && !tiles.get(id).dataset.pictured)) {
+    tiles.set(id, makeTile(id, entry));
+    if (pictured) tiles.get(id).dataset.pictured = 'yes';
+    drawn = '';  // show the new tile
+  }
   const tile = tiles.get(id);
   const [file] = entry.files;
   const picked = entry.files.filter(each => store.picked.has(each.key)).length;
@@ -136,7 +148,7 @@ function drawTile(entry) {
   };
   tile.classList.toggle('picked', picked > 0);
   if (entry.kind === 'folder') {
-    const path = [...openFolder, entry.title];
+    const path = [...openFolder, entry.name];
     if (picked) set('.mark', String(picked));
     set('.details', count(entry.files.reduce((sum, each) => sum + each.videos, 0), 'video'));
     set('.folder-name', readable(entry.size));
@@ -164,35 +176,17 @@ function drawTile(entry) {
 function makeTile(id, entry) {
   const icon = entry.kind === 'folder' ? make('span', 'icon holder') : cover('icon', entry.title, entry.files);
   if (entry.kind === 'folder') {
-    icon.append(make('span', 'minis', ...entry.files.slice(0, 4).map(file => cover('mini', file.title, [file]))));
+    // Each of the four small pictures has its own videos to choose from.
+    const minis = entry.files.slice(0, 4).map((file, place) =>
+      cover('mini', file.title, entry.files.filter((each, i) => i % 4 === place)));
+    icon.append(make('span', 'minis', ...minis));
   }
   icon.append(make('span', 'mark'));
   const tile = make('button', 'tile', icon, make('b', '', entry.title), make('span', 'dim details'),
     make('span', 'dim folder-name'));
   tile.dataset.tile = id;
-  tile.title = entry.year ? `${entry.title} (${entry.year})` : entry.title;
+  tile.title = entry.name ? entry.name : entry.year ? `${entry.title} (${entry.year})` : entry.title;
   return tile;
-}
-
-/** The first letter of the title, with a picture over it if the cloud has one. */
-function cover(className, title, files) {
-  let paint = 0;
-  for (const letter of title) paint = (paint * 31 + letter.codePointAt(0)) % 9973;
-  const [first] = title.replace(/^(the|an?) (?=\S)/i, '');
-  const element = make('span', `${className} paint-${paint % PAINTS}`, make('span', 'letter', first.toUpperCase()));
-  const pictured = files.find(file => file.picture);
-  if (pictured) element.append(picture(pictured.key));
-  return element;
-}
-
-function picture(key) {
-  const image = make('img');
-  image.alt = '';
-  image.loading = 'lazy';
-  image.onload = () => image.classList.add('loaded');
-  image.onerror = () => image.remove();  // the letter behind it stays
-  image.src = 'api/picture?key=' + encodeURIComponent(key);
-  return image;
 }
 
 // ---------- the episodes of one show ----------
