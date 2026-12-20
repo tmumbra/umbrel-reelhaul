@@ -8,33 +8,47 @@ The app lives in `reelhaul-app/hooks/app`. Umbrel copies `hooks` again on every 
 
 | File | Job |
 | --- | --- |
-| `main.py` | Starts the download worker and the web server |
+| `main.py` | Starts the workers and the web server |
 | `reelhaul/web.py` | The page and the API behind its buttons |
-| `reelhaul/catalog.py` | The list of videos in your clouds |
+| `reelhaul/catalog.py` | The list of everything in your clouds and on the disk |
 | `reelhaul/clouds/` | One file for each cloud |
-| `reelhaul/names.py` | Reads titles, years, and episodes from file names |
-| `reelhaul/library.py` | Looks at the disk and suggests folders |
-| `reelhaul/downloads.py` | Saves files, then deletes from the cloud if asked |
-| `reelhaul/home.py` | Local: follows each magnet, then sorts the videos |
+| `reelhaul/names.py` | Reads titles, years, episodes and quality from file names |
+| `reelhaul/identify.py` | Works out what a video is: a movie, an episode, or an extra |
+| `reelhaul/library.py` | Looks at the disk and knows the right folder |
+| `reelhaul/downloads.py` | Saves files from a cloud, then deletes them there if asked |
+| `reelhaul/home.py` | Follows each magnet, then sorts its files |
+| `reelhaul/torrent.py` | Turns a torrent file into a magnet link |
 | `reelhaul/engine.py` | Talks to Transmission, and starts and stops it |
 | `reelhaul/vpn.py` | Turns a WireGuard key into settings for Gluetun |
-| `reelhaul/emby.py` | Asks Emby to scan, and finds posters |
+| `reelhaul/finder.py` | Talks to Prowlarr, and starts and stops it |
+| `reelhaul/search.py` | Turns many messy results into a short, clean list |
+| `reelhaul/schedule.py` | Looks for titles that were not available yet |
+| `reelhaul/missing.py` | Finds gaps in shows with the lists of TVmaze |
+| `reelhaul/cleanup.py` | Marks duplicates, watched titles and low quality |
+| `reelhaul/subtitles.py` | Finds the video of a subtitle, and the name Emby needs |
+| `reelhaul/captions.py` | Lets Emby find missing subtitles |
+| `reelhaul/emby.py` | Asks Emby to scan, for posters, and for what was watched |
+| `reelhaul/pictures.py` | Passes pictures on to the page |
+| `reelhaul/news.py` | Notifications, when the server itself runs on a Mac |
 | `reelhaul/net.py` | Web requests that protect account keys |
+| `reelhaul/paths.py` | Where things are kept, on Umbrel and on a Mac |
 | `reelhaul/state.py` | Everything the app remembers |
 | `page/js/` | One file for each part of the screen |
 
-`reelhaul-app/hooks/engine` holds the two small scripts that run Transmission and Gluetun only while there is work.
+`reelhaul-app/hooks/engine` holds the three small scripts that run Transmission, Prowlarr and Gluetun only while there is work.
+
+`mac/` holds the Mac app, one Swift file. `sh mac/build.sh` builds it with Apple's free command line tools.
 
 ## Rules that must stay true
 
 These are also in `reelhaul/__init__.py`. A change that breaks one will not be merged.
 
-- Download and delete only what the user picked, after they press a button.
-- Never delete or overwrite a saved file on the user's disk. Only unfinished downloads may be removed.
+- Download only what the user picked or scheduled.
+- Delete a saved file only when the user selects it and confirms. Never overwrite one.
 - Delete from a cloud only after every copied file is on the disk at its full size.
 - Never count a file that was already on the disk as a safe copy, unless Reelhaul saved it.
 - Never write anything unless the media folder is a separate, mounted disk.
-- With a VPN chosen, the engine must never reach the internet outside it.
+- With a VPN chosen, the engine and the search must never reach the internet outside it.
 - Send cloud keys only over HTTPS, and never to a file link or through a redirect.
 
 ## Run it on your computer
@@ -54,14 +68,14 @@ Then open <http://localhost:8080>.
 python3 -m unittest discover tests
 ```
 
-The tests run the real app against a pretend Put.io, Offcloud, and Emby (`tests/fakes.py`), and a pretend Transmission (`tests/test_home.py`). They need no accounts and no internet. Add a test with every fix or feature.
+The tests run the real app against a pretend Put.io, Offcloud, and Emby (`tests/fakes.py`), and a pretend Transmission, Prowlarr and TVmaze. They need no accounts and no internet. Add a test with every fix or feature.
 
 ## Add a cloud
 
 1. Copy `reelhaul/clouds/putio.py` and change it. `reelhaul/clouds/__init__.py` explains each function.
 2. Add the module to `CLOUDS` in that file.
 3. Add its key to `config` and its name to `problems` in `reelhaul/state.py`.
-4. Add it to the settings, the filter, and the link form in `page/index.html`.
+4. Add its name to `CLOUDS` in `page/js/store.js`, and its key to `page/js/settings.js`.
 5. Add a pretend version to `tests/fakes.py`, and tests.
 
 ## Release
@@ -69,3 +83,4 @@ The tests run the real app against a pretend Put.io, Offcloud, and Emby (`tests/
 1. Change `version` in `reelhaul-app/umbrel-app.yml`.
 2. Describe the change in `CHANGELOG.md`.
 3. Merge to `main`. Umbrel then offers the update.
+4. For the Mac app, change the version in `mac/Info.plist`, run `sh mac/build.sh`, and attach `Reelhaul-Mac.zip` to a new release.

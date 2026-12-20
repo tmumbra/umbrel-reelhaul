@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.0
+
+A new app for managing the media on your server.
+
+- New design, with one menu: Overview, Downloads, Movies, TV shows, Music, Other media, Put.io, Offcloud and Settings
+- Search online in the sources you choose, see one clean list, and download with one press
+- Schedule a title that is not available yet
+- Missing episodes: Reelhaul compares your shows with their episode lists and finds a download for each gap
+- See duplicates, watched titles and low quality, and get a better version
+- Select files on your server and delete them, after a confirmation
+- Automatic subtitles in your languages, through Emby
+- Music, books and everything else have their own folders, and you choose each folder
+- A finished download leaves the list by itself, and its magnet link is forgotten
+- Reelhaul for Mac: its own window, magnet links from any website, and notifications
+
+Better than before:
+
+- Every show is one box with its seasons, wherever its files are, and extras stay with their show or movie
+- Subtitles in a Subs folder, or with a name such as English.srt, come along and get the name Emby needs
+- Subtitles saved by older versions are renamed once, so Emby finds them
+- If a name says too little, Reelhaul asks once, and remembers
+
 ## 1.2.0
 
 - Local: paste a magnet link, and your Umbrel downloads it, sorts it into Movies or TV, and forgets the link. It is off until you turn it on

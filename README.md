@@ -4,35 +4,39 @@
 
 **Plato had shadows on a cave wall. You have Emby.**
 
-Reelhaul brings your Put.io and Offcloud media down from the cloud and home to your own disk. It can also download magnet links at home.
+Reelhaul manages the media on your home server: what you have, what is missing, and what is on its way. You watch in Emby.
 
-![The library, with example media](docs/screenshot.png)
+![The overview, with example media](docs/screenshot.png)
+
+## Download
+
+| | |
+| --- | --- |
+| **Umbrel** | In the App Store menu, open **Community App Stores** and add `https://github.com/tmumbra/umbrel-reelhaul` |
+| **Mac** | [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) |
+
+The Mac app is a window to the Reelhaul on your Umbrel, so install that first.
 
 ## What it does
 
-- Shows your Put.io and Offcloud media in one library, as icons or a list, with a picture from each Put.io video
-- Shows all your data together, or one cloud at a time
-- Lets you browse your Put.io folders
-- Suggests the right folder for each item, and lets you choose another
-- Saves what you pick to your disk, then tells Emby to scan
-- Downloads magnet links on your Umbrel and sorts them into movies and shows, with or without a VPN
-- Shows what is on your disk, with posters from Emby, and opens it there
-- Continues where it stopped if the connection drops
+- **One library:** movies, TV shows, music and other media on your server, next to your Put.io and Offcloud
+- **Downloads:** search the sources you choose, or paste a magnet link. Everything goes into the right folder
+- **Schedule:** choose a title that is not available yet, and Reelhaul downloads it when it is
+- **Missing episodes:** see the gaps in your shows, each with a download that is ready to add
+- **Cleanup:** see duplicates, watched titles and low quality, and get a better version
+- **Subtitles:** the ones in a download come along, and Emby finds the rest in your languages
+- **VPN:** optional. If it stops, downloads stop
 
-Nothing is downloaded or deleted until you press a button.
+![Missing episodes, with example media](docs/missing.png)
 
-## What you need
+## Install on Umbrel
 
-- An Umbrel with an external disk that has a media folder
-- A Put.io or Offcloud account, or both
-- Emby on the same Umbrel, if you want new media to appear there automatically
-
-## Install
+You need an external disk with a media folder. Emby on the same Umbrel, Put.io and Offcloud are optional.
 
 1. In Umbrel, open the App Store, open its menu, and choose **Community App Stores**.
 2. Add `https://github.com/tmumbra/umbrel-reelhaul`, then install **Umbrel Reelhaul**.
 3. In the app's settings on Umbrel, select your media folder.
-4. Open Reelhaul and connect your accounts:
+4. Open Reelhaul and connect your accounts in **Settings**:
 
 | Account | Where to find the key |
 | --- | --- |
@@ -40,50 +44,39 @@ Nothing is downloaded or deleted until you press a button.
 | Offcloud | [Your account page](https://offcloud.com/#/account), under API Key |
 | Emby | Emby settings, Advanced, API Keys |
 
-## Use
+5. To download at home, turn on **Local downloads** in **Settings**, and choose your search sources.
 
-1. Select the media you want.
-2. To change where something goes, press **Save to**.
-3. Press one of the two buttons:
-   - **Pull only** saves your media and keeps it in the cloud.
-   - **Pull and delete** saves it, checks the copies, and then deletes it from the cloud.
+## Install on your Mac
 
-By default, everything goes into named folders that Emby understands. Reelhaul copies video files and their subtitles.
+It runs on macOS 14 or newer, with an Apple or an Intel chip.
 
-## Local: download at home
+1. [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip), and move **Reelhaul** to your Applications folder.
+2. Open it. The app has no paid Apple certificate, so macOS stops it the first time. Open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
+3. Confirm the address of your Umbrel, and allow notifications.
 
-1. In **Settings**, turn on **Download at home**.
-2. Choose a VPN if you want one, and paste its WireGuard key or file. Without a VPN, others in the download can see your home address.
-3. Open **Local** and paste a magnet link. You can paste anywhere on the page.
+In the Reelhaul menu, **Open Magnet Links with Reelhaul** sends every magnet link you click to your Umbrel. The link only opens there: you press **Download**. You can also build the app yourself with `sh mac/build.sh`.
 
-A movie goes into its own folder in Movies, and an episode into its show and season in TV. If the name does not say which it is, Reelhaul asks. When everything is in place, it removes the link and stops sharing.
+## Good to know
 
-| Speed | What it does |
-| --- | --- |
-| Fast at night | Full speed from midnight to 7, and at most 3 MB per second during the day |
-| Always fast | Full speed |
-| Always slow | At most 3 MB per second |
+**Folders.** A movie goes into its own folder, and an episode into its show and season. If a name says too little, Reelhaul asks once. You choose the four folders in **Settings**.
 
-Up to three downloads run at once. The engine ([Transmission](https://transmissionbt.com)) and the VPN ([Gluetun](https://github.com/qdm12/gluetun)) run only while there is something to download, and have fixed limits for memory and processor.
+**Search sources.** Reelhaul comes without any. You choose them from the list of [Prowlarr](https://prowlarr.com), which is part of the app. Download only what you have the right to.
 
-Subtitles inside a download are saved with the video. For missing ones, set up Open Subtitles in Emby.
+**Speed.** Scheduled means full speed from midnight to 7, and at most 3 MB per second during the day. Up to three downloads run at once.
 
-Download only what you have the right to.
+**Resources.** The engine ([Transmission](https://transmissionbt.com)), the search and the VPN ([Gluetun](https://github.com/qdm12/gluetun)) run only while there is work, and have fixed limits for memory and processor.
 
-## Update and uninstall
+**Automatic subtitles.** They use the Open Subtitles account you sign in to in Emby.
 
-New versions appear in the Umbrel App Store. Updating keeps your settings.
-
-Uninstalling removes the app and its saved keys. Your media stays in your media folder, outside the app. You can also cancel the keys in each account.
+**Updates.** New versions appear in the Umbrel App Store and keep your settings. Uninstalling removes the app and its keys, and your media stays.
 
 ## Safety and privacy
 
-- **Your disk:** Reelhaul never deletes or overwrites your saved files. It removes only its own unfinished downloads. If a different file has the same name, it adds a number to the new one. If a file with the same name and size is already there, it does not download it again.
-- **Your clouds:** it deletes an item only when you ask, and only after every copied file is on your disk at its full size. If an Offcloud item also holds something Reelhaul did not copy, other than short sample videos, text, and pictures, it keeps the item and tells you.
-- **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. The Emby key goes to the Emby address you set, normally inside your Umbrel. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
-- **Pictures:** Put.io makes them from your videos. The app fetches them, so your browser contacts only your Umbrel.
-- **Your VPN:** with a VPN chosen, the engine has no other way out, so a stopped VPN stops the download. The key is stored like the others.
-- **No tracking:** the app contacts only Put.io, Offcloud, their download servers, and your Emby. Local also contacts your VPN, and the trackers and other people of each download.
+- **Your disk:** a saved file is deleted only when you select it and confirm, and it is never overwritten. If a different file has the same name, the new one gets a number.
+- **Your clouds:** an item is deleted only when you ask. After a download, that happens only when every copied file is on your disk at its full size.
+- **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
+- **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. There is no tracking.
 
 ## Troubleshooting
 
@@ -93,6 +86,9 @@ Uninstalling removes the app and its saved keys. Your media stays in your media 
 | "The external disk is not mounted" | Reconnect the disk, then restart the app |
 | "did not accept the key" | Create a new key and paste it in **Settings** |
 | "Kept on Offcloud" | Your copy is saved. The message says why the item was not deleted |
+| "Not available yet" | No source has it now. Press **Schedule**, and Reelhaul keeps looking |
+| A source is named as silent | It did not answer in time. The results of the others are complete |
+| "Emby could not download subtitles" | Sign in to Open Subtitles in Emby. A free account has a daily limit |
 | "Waiting for VPN" | Check the key in **Settings**. A new key from your VPN often helps |
 | The disk is fuller than expected | Unfinished downloads are kept in the hidden folder `.reelhaul-incoming`. When nothing is downloading, you can delete it |
 | Something is missing in Emby | Check that its folder belongs to a library in Emby |
@@ -104,5 +100,7 @@ Something else? [Open an issue](https://github.com/tmumbra/umbrel-reelhaul/issue
 - [Contributing](CONTRIBUTING.md): how the code is organized, tested, and released
 - [Security](SECURITY.md): how to report a security problem
 - [Changelog](CHANGELOG.md)
+
+Episode lists come from [TVmaze](https://www.tvmaze.com) (CC BY-SA).
 
 [MIT license](LICENSE). Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
