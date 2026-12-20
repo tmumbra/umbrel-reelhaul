@@ -1,11 +1,32 @@
 """Starts Reelhaul: one download worker and the web page."""
 import os
 import threading
+import traceback
 
 from reelhaul import catalog, downloads, emby, home, library, state, web
 
 
+def repair_subtitles():
+    """Once per start: subtitles saved by older versions get a name that Emby understands."""
+    with state.lock:
+        records = [item["files"] for item in state.home.values() if item["state"] == "done"]
+        saved = [list(job["saved"].values()) for job in state.jobs.values() if job["state"] == "done"]
+        records += [[{"from": file["path"], "path": file["path"]} for file in job] for job in saved]
+        renamed = library.repair_subtitles(records)
+        for file in [file for group in [item["files"] for item in state.home.values()] + saved for file in group]:
+            file["path"] = renamed.get(file["path"], file["path"])
+        if renamed:
+            state.save_home()
+            state.save_jobs()
+    if renamed and state.config["emby_key"]:
+        emby.scan()
+
+
 def look_at_disk():
+    try:
+        repair_subtitles()
+    except Exception:  # it is an extra, so the app must start without it
+        traceback.print_exc()
     library.read()
     catalog.suggest_all()
 
