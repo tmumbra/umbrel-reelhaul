@@ -22,11 +22,11 @@ function chosen(only) {
   return `Season ${seasons[0]}, Episode${only.length > 1 ? 's' : ''} ${ranges(only.map(([, number]) => number).sort((a, b) => a - b))}`;
 }
 
-function about({kind, year, checked, last, problem, only, better}) {
+function about({kind, year, checked, last, problem, only, better, other}) {
   if (problem) return problem;
   const when = checked ? 'checked ' + new Date(checked * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}) : 'first check in a moment';
   const what = only.length ? chosen(only) : kind === 'movie' ? 'Movie' : last?.[0] ? `New episodes after Season ${last[0]}${last[1] ? `, Episode ${last[1]}` : ''}` : 'New episodes';
-  return [what, year, better && `better than ${better}`, when].filter(Boolean).join(', ');
+  return [what, year, better && `better than ${better}`, other && 'another version', when].filter(Boolean).join(', ');
 }
 
 export function drawSchedule({schedule}) {
@@ -38,7 +38,7 @@ export function drawSchedule({schedule}) {
     const remove = button('round', icon('close'), () => attempt(() => send('schedule/remove', {id: wish.id})));
     remove.title = 'Remove';
     remove.setAttribute('aria-label', 'Remove ' + wish.title);
-    return make('div', 'job', cover('mini', wish.title, []), make('div', 'grow', make('b', '', wish.title), make('p', 'dim', about(wish))), make('div', 'buttons', remove));
+    return make('div', 'job', cover('mini', wish.title, [], wish), make('div', 'grow', make('b', '', wish.title), make('p', 'dim', about(wish))), make('div', 'buttons', remove));
   }));
 }
 

@@ -10,19 +10,22 @@ const canvas = make('canvas');
 canvas.width = canvas.height = SIDE;
 const copy = canvas.getContext('2d', {willReadFrequently: true});
 
-/** A sunset made from the title, with a real picture over it if there is a good one. */
-export function cover(className, title, files = []) {
+/** A sunset made from the title, with a real picture over it if there is a good one. `wanted` is a title whose poster can be looked for. */
+export function cover(className, title, files = [], wanted = null) {
   const element = make('span', 'cover ' + className, sunset(title));
-  const keys = files.filter(file => file.picture).slice(0, TRIES).map(file => file.picture_of || file.key);
-  if (keys.length) element.append(picture(keys));
+  const addresses = files.filter(file => file.picture).slice(0, TRIES).map(file => 'api/picture?' + new URLSearchParams({key: file.picture_of || file.key}));
+  if (['movie', 'tv'].includes(wanted?.kind)) addresses.push(posterOf(wanted));
+  if (addresses.length) element.append(picture(addresses));
   return element;
 }
 
+const posterOf = ({kind, title, year}) => 'api/poster?' + new URLSearchParams({kind, title, year: year || ''});
+
 /** Shows the first good picture. If there is none, the sunset behind it stays. */
-function picture(keys) {
+function picture(addresses) {
   const image = make('img');
   const tryNext = () => {
-    if (keys.length) image.src = 'api/picture?key=' + encodeURIComponent(keys.shift());
+    if (addresses.length) image.src = addresses.shift();
     else image.remove();
   };
   image.alt = '';

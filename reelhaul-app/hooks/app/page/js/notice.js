@@ -3,9 +3,9 @@ import {button, byId, make} from './dom.js';
 
 let hide = 0;
 
-export function notice(text) {
+export function notice(text, picture) {
   const element = byId('notice');
-  element.textContent = text;
+  element.replaceChildren(...(picture ? [picture] : []), make('span', '', text));
   element.classList.add('up');
   clearTimeout(hide);
   hide = setTimeout(() => element.classList.remove('up'), 5000);

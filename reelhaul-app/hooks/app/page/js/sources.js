@@ -1,6 +1,6 @@
 // The window where the user chooses which sources are searched.
 import {send} from './api.js';
-import {button, byId, checkbox, count, make} from './dom.js';
+import {button, byId, checkbox, count, make, toggle} from './dom.js';
 import {ask, notice} from './notice.js';
 import {store} from './store.js';
 
@@ -29,18 +29,32 @@ export async function chooseSources(done = () => {}) {
 
 function showList(list, done) {
   const picked = new Set(Object.keys(store.status.search.sources));
-  const rows = [...list].sort((a, b) => picked.has(b.id) - picked.has(a.id) || a.name.localeCompare(b.name, 'en', {numeric: true})).map(source => {
-    const row = make('label', 'source', checkbox(source.name, picked.has(source.id), on => {
+  let all = false;
+  const rows = [...list].sort((a, b) => picked.has(b.id) - picked.has(a.id) || a.account - b.account || a.name.localeCompare(b.name, 'en', {numeric: true})).map(source => {
+    const box = checkbox(source.name, picked.has(source.id), on => {
       picked[on ? 'add' : 'delete'](source.id);
       label();
-    }), make('span', 'grow', source.name), make('span', 'dim', languageOf(source.language)));
-    row.dataset.name = source.name.toLowerCase();
-    return row;
+    });
+    box.disabled = source.account;
+    const row = make('label', source.account ? 'source off' : 'source', box, make('span', 'grow', source.name),
+      make('span', 'dim', source.account ? 'Account needed' : languageOf(source.language)));
+    return {row, name: source.name.toLowerCase(), account: source.account};
   });
   const filter = make('input', 'field');
   Object.assign(filter, {type: 'search', placeholder: 'Filter by name', autocomplete: 'off', spellcheck: false});
   filter.setAttribute('aria-label', 'Filter sources by name');
-  filter.oninput = () => rows.forEach(row => (row.hidden = !row.dataset.name.includes(filter.value.trim().toLowerCase())));
+  const show = () => {
+    const name = filter.value.trim().toLowerCase();
+    for (const each of rows) each.row.hidden = (each.account && !all) || !each.name.includes(name);
+    total.textContent = count(rows.filter(each => !each.row.hidden).length, 'source');
+  };
+  const total = make('span', 'dim');
+  const advanced = make('div', 'source all', make('b', '', 'Show all sources'), make('span', 'grow'), total, toggle('Show all sources', all, on => {
+    all = on;
+    show();
+  }));
+  filter.oninput = show;
+  show();
   const said = make('p', 'bad');
   const no = button('', 'Cancel', () => byId('dialog').close());
   const save = button('main', '', async () => {
@@ -63,5 +77,5 @@ function showList(list, done) {
   };
   label();
   ask('Search sources', make('p', 'dim', 'You decide where Reelhaul searches. Two or three are enough. Download only what you have the right to.'),
-    filter, make('div', 'folder-list', ...rows), said, make('div', 'pair', no, save));
+    filter, advanced, make('div', 'folder-list', ...rows.map(each => each.row)), said, make('div', 'pair', no, save));
 }

@@ -18,7 +18,7 @@ const later = (query, kind) => make('div', 'result later', make('div', 'grow', m
   make('div', 'pair', button('', 'Schedule', () => askSchedule(query, kind))));
 
 function titleLine({title, year, kind, parts}) {
-  const picture = cover('mini', title, []);
+  const picture = cover('mini', title, [], {kind, title, year});
   if (parts.length === 1) return offerLine([title, parts[0].label].filter(Boolean).join(', '), year, kind, parts[0], picture);
   const line = make('div', 'result', picture, words(title, [year, `${parts.length} seasons and episodes`]));
   const inside = make('div', 'inside');

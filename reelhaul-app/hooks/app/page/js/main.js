@@ -1,12 +1,12 @@
 // Starts the page, shows the right part of it, and keeps it up to date.
 import {getStatus, onStatus, send} from './api.js';
+import {announce, drawArrived} from './arrived.js';
 import {icon, sunset} from './art.js';
-import {all, byId, count, make} from './dom.js';
+import {all, byId, make} from './dom.js';
 import {openMagnet, showDownload, startPaste} from './download.js';
 import {drawDownloads} from './downloads.js';
 import {field, leaveLibrary, refreshLibrary, showCloud, searchHere, showShelf, showTitle, soft} from './library.js';
 import {tellMac} from './mac.js';
-import {notice} from './notice.js';
 import {showManual} from './manual.js';
 import {refreshOverview, showOverview} from './overview.js';
 import {refreshSettings, showSettings} from './settings.js';
@@ -34,7 +34,10 @@ function drawMenu() {
   const menu = byId('menu');
   let group;
   for (const [id, each] of Object.entries(PAGES).filter(([, {hidden}]) => !hidden)) {
-    if (each.group && each.group !== group) menu.append(make('p', 'dim', each.group));
+    if (each.group && each.group !== group) {
+      menu.append(make('p', 'dim', each.group));
+      menu.lastChild.dataset.group = each.group;
+    }
     group = each.group;
     const link = make('a', '', icon(each.picture || id), make('span', 'name', each.name));
     if (each.shelf) link.append(make('span', 'dim count'));
@@ -42,6 +45,14 @@ function drawMenu() {
     link.dataset.page = id;
     menu.append(link);
   }
+}
+
+const isConnected = service => store.status.services[service].set;
+
+/** A cloud is in the menu only when it is connected. */
+function drawSources() {
+  for (const service of Object.keys(CLOUDS)) document.querySelector(`[data-page="${service}"]`).hidden = !isConnected(service);
+  document.querySelector('[data-group="Sources"]').hidden = !Object.keys(CLOUDS).some(isConnected);
 }
 
 /** On a phone the menu slides in from the left. */
@@ -78,7 +89,7 @@ function open() {
   }
   const [name, id] = location.hash.slice(1).split('/');
   const title = name === 'open' && id;
-  if (!title && !PAGES[name]) return history.replaceState(null, '', '#overview'), open();
+  if (!title && (!PAGES[name] || (CLOUDS[name] && !isConnected(name)))) return history.replaceState(null, '', '#overview'), open();
   if (byId('dialog').open) byId('dialog').close();
   if (title) {
     const entry = showTitle(decodeURIComponent(id));
@@ -105,14 +116,14 @@ function nameTab() {
 }
 
 /** Tells what is ready once, and then clears it from the list. */
-async function tellReady({jobs, home, notify}) {
-  const ready = [...jobs.filter(job => job.state === 'done' && !job.note).map(job => job.title), ...home.items.filter(item => item.state === 'done').map(item => item.name)];
-  waiting = notify ? new Set(ready).size : 0;
+async function tellReady({jobs, home, arrived, notify}) {
+  const fresh = arrived.filter(each => !each.told && ['ready', 'saved'].includes(each.state));
+  const finished = jobs.some(job => job.state === 'done' && !job.note) || home.items.some(item => item.state === 'done');
+  waiting = notify ? new Set(fresh.map(each => each.title)).size : 0;
   nameTab();
-  if (!ready.length || document.hidden || seeing) return;
+  if (!(fresh.length || finished) || document.hidden || seeing) return;
   seeing = true;
-  const titles = [...new Set(ready)];
-  if (notify) notice(titles.length > 2 ? count(titles.length, 'title') + ' are ready' : titles.join(' and ') + (titles.length > 1 ? ' are ready' : ' is ready'));
+  if (notify && fresh.length) announce(fresh);
   await send('seen').catch(() => {});  // the next check tries again
   seeing = false;
 }
@@ -123,7 +134,9 @@ async function draw(status) {
   const changed = status.version !== store.version;
   if (changed) await reload();
   byId('lost').hidden = true;
+  drawSources();
   drawCounts();
+  drawArrived(status);
   drawDownloads(status);
   drawSchedule(status);
   if (first) {

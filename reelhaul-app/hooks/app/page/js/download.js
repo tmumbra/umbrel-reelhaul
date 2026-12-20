@@ -1,6 +1,7 @@
 // The page that finds a title or takes a magnet link, and shows what is on its way.
 import {send} from './api.js';
 import {icon} from './art.js';
+import {arrivedCard} from './arrived.js';
 import {button, byId, make, segmented} from './dom.js';
 import {downloadsCard} from './downloads.js';
 import {attempt, notice} from './notice.js';
@@ -32,7 +33,7 @@ export function showDownload() {
   const found = make('div');
   found.id = 'found';
   byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), make('p', 'dim', 'Everything is saved on this server')),
-    form, found, downloadsCard('In progress'), scheduleCard());
+    form, found, downloadsCard('In progress'), arrivedCard(), scheduleCard());
   drawSchedule(store.status);
   if (last) {
     field.value = last.query;

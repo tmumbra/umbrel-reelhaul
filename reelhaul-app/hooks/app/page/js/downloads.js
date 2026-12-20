@@ -13,11 +13,11 @@ const heading = make('h2');
 const card = make('section', 'card', make('div', 'top', heading, speed), list);
 
 /** Episodes of one season that come from one cloud are one line. */
-function lines({jobs, home}) {
+function lines({jobs, home, arrived}) {
   const found = new Map();
   for (const job of jobs.filter(each => each.state === 'queued' || each.state === 'downloading').reverse()) {
     const id = job.kind === 'tv' ? [job.source, job.title, job.season].join('|') : job.id;
-    const line = found.get(id) || {id, title: job.title, name: job.title + (job.kind === 'tv' && job.season ? `, Season ${job.season}` : ''),
+    const line = found.get(id) || {id, title: job.title, kind: job.kind, name: job.title + (job.kind === 'tv' && job.season ? `, Season ${job.season}` : ''),
       folder: job.folder, keys: [], jobs: [], done: 0, total: 0, speed: 0, said: ''};
     line.jobs.push(job);
     line.keys.push(job.key);
@@ -28,12 +28,14 @@ function lines({jobs, home}) {
     found.set(id, line);
   }
   const local = home.items.filter(each => ['waiting', 'downloading', 'paused'].includes(each.state)).reverse()
-    .map(item => ({...item, title: item.name, item, keys: [], jobs: [],
+    .map(item => ({...item, item, keys: [], jobs: [],
       said: item.state === 'paused' ? 'Paused' : home.waiting ? (home.vpn ? 'Waiting for VPN' : 'Starting') : !home.on ? 'Off' : item.total ? '' : 'Searching'}));
-  return [...found.values(), ...local];
+  const checking = arrived.filter(each => each.state === 'checking')
+    .map(each => ({...each, name: each.title, check: each.id, folder: '', keys: ['local:' + each.file], jobs: [], done: 1, total: 1, speed: 0, said: 'Checking'}));
+  return [...found.values(), ...local, ...checking];
 }
 
-export const activeDownloads = status => lines(status).length;
+export const activeDownloads = status => lines(status).filter(line => !line.check).length;
 
 export function timeLeft({total, done, speed: pace, said}) {
   if (said && !pace) return said;
@@ -47,7 +49,7 @@ function makeRow(line) {
   const bar = make('div', 'line', make('i'));
   bar.setAttribute('role', 'progressbar');
   bar.setAttribute('aria-label', 'Progress of ' + line.name);
-  const row = make('div', 'job', cover('mini', line.title, files),
+  const row = make('div', 'job', cover('mini', line.title, files, line),
     make('div', 'grow', make('div', 'ends', make('b'), make('span', 'dim time')), bar, make('div', 'ends dim', make('span', 'to'), make('span', 'part'))),
     make('div', 'buttons'));
   rows.set(line.id, row);
@@ -58,7 +60,8 @@ function fillRow(line) {
   const row = rows.get(line.id) || makeRow(line);
   const part = line.total ? Math.min(100, 100 * line.done / line.total) : 0;
   row.querySelector('b').textContent = line.name;
-  row.querySelector('.to').textContent = [line.jobs.length > 1 && count(line.jobs.length, 'episode'), 'Saving to ' + shelfOf(line.folder)].filter(Boolean).join(', ');
+  row.querySelector('.to').textContent = line.check ? 'Making sure it can be watched'
+    : [line.jobs.length > 1 && count(line.jobs.length, 'episode'), 'Saving to ' + shelfOf(line.folder)].filter(Boolean).join(', ');
   row.querySelector('.to').title = line.folder;
   row.querySelector('.part').textContent = line.total ? Math.round(part) + '%' : '';
   row.querySelector('.line').style.setProperty('--done', part + '%');
@@ -69,7 +72,7 @@ function fillRow(line) {
   if (buttons.dataset.state !== state) {
     buttons.dataset.state = state;
     buttons.replaceChildren(...(line.item ? [act(state, state === 'pause' ? 'Pause' : 'Continue', () => send('home/' + state, {id: line.item.id}))] : []),
-      act('close', 'Remove', () => remove(row.line)));
+      act('close', line.check ? 'Skip the check' : 'Remove', () => remove(row.line)));
   }
   row.line = line;
   return row;
@@ -81,6 +84,7 @@ function shelfOf(folder) {
 }
 
 async function remove(line) {
+  if (line.check) return send('keep', {id: line.check});
   if (line.item) return send('home/remove', {id: line.item.id});
   for (const job of line.jobs) await send('remove', {id: job.id});
 }

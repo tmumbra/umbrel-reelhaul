@@ -1,16 +1,31 @@
 // Talks to the small Mac app, when the page is shown inside it.
 
+import {posterFor} from './arrived.js';
+
 const app = window.webkit?.messageHandlers?.reelhaul;
 const told = new Set(JSON.parse(localStorage.getItem('told') || '[]'));
 
 /** Every title that is ready or stopped becomes one Mac notification. Reelhaul on this same Mac already does that itself. */
-export function tellMac({jobs, home, notify, mac}) {
+export async function tellMac({jobs, home, arrived, notify, mac}) {
   if (!app) return;
   const news = [...jobs.map(job => [job.id, job.title, job.state, job.error || job.note]), ...home.items.map(item => [item.id, item.name, item.state, item.error])]
-    .filter(([, , state]) => state === 'done' || state === 'error').map(([id, title, state, problem]) => [id + state, title, problem || 'Ready']);
+    .filter(([, , , problem]) => problem).filter(([, , state]) => state === 'done' || state === 'error').map(([id, title, state, problem]) => [id + state, title, problem])
+    .concat(arrived.filter(each => each.state !== 'checking').map(each => [each.id + each.state, each.title, each.text, each]));
   const fresh = news.filter(([id]) => !told.has(id));
-  if (notify && !mac) fresh.slice(0, 5).forEach(([, title, text]) => app.postMessage({title, text}));
   if (!fresh.length) return;
   fresh.forEach(([id]) => told.add(id));
   localStorage.setItem('told', JSON.stringify([...told].slice(-200)));
+  if (!notify || mac) return;
+  for (const [, title, text, arrival] of fresh.slice(0, 5)) app.postMessage({title, text, picture: arrival ? await asText(posterFor(arrival)) : ''});
+}
+
+/** The picture as text, because the Mac app has no way to the server of its own. Empty without a picture. */
+async function asText(address) {
+  try {
+    const response = await fetch(address);
+    if (!response.ok) return '';
+    return btoa(Array.from(new Uint8Array(await response.arrayBuffer()), byte => String.fromCharCode(byte)).join(''));
+  } catch {
+    return '';
+  }
 }

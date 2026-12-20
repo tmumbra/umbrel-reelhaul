@@ -55,11 +55,11 @@ export function showSettings() {
       row('', 'Local downloads', 'Download links directly to this server', toggle('Local downloads', home.on, on => attempt(() => send('home', {on})))),
       row('', 'Speed', speedText, speeds),
       row('', 'VPN', vpnText, vpns),
-      row('', 'Delete from cloud after download', 'Only when the copy on this server is complete', option('clean_cloud', 'Delete from cloud after download'))),
+      ...(services.putio.set || services.offcloud.set ? [row('', 'Delete from cloud after download', 'Only when the copy on this server is complete', option('clean_cloud', 'Delete from cloud after download'))] : [])),
     ...group('Library',
       row('', 'Missing episodes', 'Compares your shows with the episode lists of TVmaze', option('missing', 'Missing episodes')),
-      row('', 'Automatic subtitles', status.subtitles.languages.map(languageName).join(', ') || 'None selected', button('', 'Choose', chooseLanguages))),
-    ...group('Notifications', row('', 'Download finished', 'Notify when a title is ready', option('notify', 'Download finished'))),
+      ...(services.emby.set ? [row('', 'Automatic subtitles', status.subtitles.languages.map(languageName).join(', ') || 'None selected', button('', 'Choose', chooseLanguages))] : [])),
+    ...group('Notifications', row('', 'Download finished', 'Notify when a title can be watched', option('notify', 'Download finished'))),
     ...group('Appearance', row('', 'Theme', 'Interface color theme', segmented('Theme', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme)))));
 }
 
@@ -93,11 +93,11 @@ function input(type, name, label, value = '') {
 }
 
 /** A window with steps, fields and one button. `save` gets the fields. */
-function form(title, list, fields, save, closed = () => {}) {
+function form(title, list, fields, save, closed = () => {}, leave = null) {
   const said = make('p', 'bad');
   said.setAttribute('role', 'status');
   const go = make('button', 'main', 'Connect');
-  const element = make('form', '', steps(list), ...fields, said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), go));
+  const element = make('form', '', steps(list), ...fields, said, make('div', 'pair', leave || button('', 'Cancel', () => byId('dialog').close()), go));
   const dialog = ask(title, element);
   dialog.addEventListener('close', closed, {once: true});
   fields.at(-1).focus();
@@ -120,8 +120,12 @@ function form(title, list, fields, save, closed = () => {}) {
 function connect(service) {
   const {name, steps: list} = SERVICES[service];
   const address = service === 'emby' ? [input('text', 'url', 'Emby address', store.status.emby_url)] : [];
+  const leave = store.status.services[service].set && button('', 'Disconnect', () => attempt(async () => {
+    await send('disconnect', {service});
+    byId('dialog').close();
+  }));
   form(name, list, [...address, input('password', 'key', store.status.services[service].set ? 'Paste a new key to change it' : 'Paste your key')],
-    fields => send('connect', {service, key: fields.key.value, url: fields.url?.value}));
+    fields => send('connect', {service, key: fields.key.value, url: fields.url?.value}), undefined, leave);
 }
 
 function connectVpn(vpn, closed) {
@@ -134,7 +138,7 @@ const names = new Intl.DisplayNames(['en'], {type: 'language'});
 const languageName = code => names.of(code);
 
 function chooseLanguages() {
-  const {services, subtitles: {languages, all}} = store.status;
+  const {languages, all} = store.status.subtitles;
   const picked = new Set(languages);
   const rows = [...all].sort((a, b) => picked.has(b) - picked.has(a) || languageName(a).localeCompare(languageName(b)))
     .map(code => make('label', 'source', checkbox(languageName(code), picked.has(code), on => picked[on ? 'add' : 'delete'](code)), make('span', 'grow', languageName(code))));
@@ -147,7 +151,7 @@ function chooseLanguages() {
       said.textContent = error.message;
     }
   });
-  ask('Automatic subtitles', make('p', 'dim', services.emby.set ? 'Emby finds and saves missing subtitles in these languages. Sign in to Open Subtitles in Emby once.' : 'This works through Emby. Connect Emby first.'),
+  ask('Automatic subtitles', make('p', 'dim', 'Emby finds and saves missing subtitles in these languages. Sign in to Open Subtitles in Emby once.'),
     make('div', 'folder-list', ...rows), said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), save));
 }
 
