@@ -1,4 +1,5 @@
 import os
+import socket
 import unittest
 import urllib.error
 import urllib.request
@@ -68,6 +69,15 @@ class Web(AppTest):
         self.assertEqual(code, 400)
         self.assertIn("not be encrypted", answer["error"])
         self.assertEqual(self.services.calls, [])
+
+    def test_a_rush_of_requests_is_answered(self):
+        port = int(self.url.rsplit(":", 1)[1])
+        rush = [socket.create_connection(("127.0.0.1", port), 5) for _ in range(60)]
+        for connection in rush:
+            connection.sendall(b"GET /js/dom.js HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n" % port)
+        for connection in rush:
+            with connection:
+                self.assertTrue(connection.recv(100).startswith(b"HTTP/1"))
 
 
 if __name__ == "__main__":

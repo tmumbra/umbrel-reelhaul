@@ -130,7 +130,7 @@ class Local(AppTest):
         self.assertEqual(len(self.engine.torrents), 1)
         self.post("/api/home/answer", {"id": item["id"], "kind": "tv"})
         self.item("done")
-        self.assertEqual(self.read("TV/Odd Thing/Season 01/Odd Thing Episode 5.mkv"), EPISODE)
+        self.assertEqual(self.read("TV/Odd Thing/Season 01/S01E05 - Odd Thing Episode 5.mkv"), EPISODE)
 
     def test_never_overwrites(self):
         self.put("Movies/Some Film (2011)/Some.Film.2011.mkv", b"mine")
@@ -240,6 +240,38 @@ class Local(AppTest):
             self.until(lambda: self.engine.limits.get("speed-limit-down-enabled") is limited)
         self.assertEqual(self.engine.limits["download-queue-size"], 3)
         self.assertEqual(self.post("/api/home", {"speed": "warp"})[0], 400)
+
+    def test_subtitles_get_the_name_of_the_film(self):
+        film = "Some.Film.2011.1080p.mkv"
+        self.on()
+        self.add("Some.Film.2011", ("Some.Film.2011/" + film, EPISODE), ("Some.Film.2011/Subs/English.srt", SUBTITLE),
+                 ("Some.Film.2011/Subs/SDH.eng.HI.srt", SUBTITLE + b"2"))
+        folder = "Movies/Some Film (2011)/Some.Film.2011.1080p"
+        self.assertEqual(sorted(self.item("done")["files"]), [folder + end for end in (".en.sdh.srt", ".en.srt", ".mkv")])
+
+    def test_older_subtitles_are_repaired_once(self):
+        film, folder = "Some.Film.2011.1080p.mkv", "Movies/Some Film (2011)/"
+        names = [film, "English.srt", "fre.srt", "Some.Film.2011.1080p.it.srt", "ita.srt"]
+        for name in names + ["mine.srt", "Spanish.srt"]:
+            self.put(folder + name, name.encode())
+        self.stop()
+        record = {"id": "a", "link": "", "magnet": "", "engine": "", "name": "x", "state": "done", "created": 1, "done": 1, "total": 1,
+                  "speed": 0, "error": "", "kind": "", "emby": True,
+                  "files": [{"from": "Some.Film/" + name, "path": folder + name} for name in names]}
+        with open(os.path.join(self.state, "home.json"), "w") as f:
+            json.dump({"a": record}, f)
+        expected = sorted([film, "Some.Film.2011.1080p.en.srt", "Some.Film.2011.1080p.fr.srt", "Some.Film.2011.1080p.it.srt",
+                           "mine.srt", "Spanish.srt"])
+        for _ in range(2):
+            self.start()
+            self.until(lambda: "English.srt" not in os.listdir(os.path.join(self.library, folder)))
+            now = sorted(name for name in os.listdir(os.path.join(self.library, folder)) if name != "ita.srt"
+                         and name != "Some.Film.2011.1080p.Italian(2).srt")
+            self.assertEqual(now, expected)
+            self.assertEqual(self.read(folder + "Some.Film.2011.1080p.en.srt"), b"English.srt")
+            self.assertEqual(len(os.listdir(os.path.join(self.library, folder))), 7, "nothing may disappear")
+            self.stop()
+        self.start()
 
 
 if __name__ == "__main__":

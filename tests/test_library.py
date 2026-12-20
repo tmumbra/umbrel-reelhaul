@@ -20,7 +20,7 @@ class Library(AppTest):
         self.put("TV/Twin Show (2004)/Season 01/Twin.Show.S01E01.mkv", b"a")
         names = {30: ("Cool.Show.2019.S01E04.mkv", "TV/Cool Show/Season 01"),
                  31: ("Twin.Show.S01E02.mkv", "TV/Twin Show (2004)/Season 01"),
-                 32: ("Twin.Show.2021.S01E02.mkv", "TV/Twin Show 2021/Season 01"),
+                 32: ("Twin.Show.2021.S01E02.mkv", "TV/Twin Show (2021)/Season 01"),
                  33: ("Cool Show Episode 5.mkv", "TV/Cool Show/Season 01"),
                  34: ("Some Saga Episode 5 (1980).mkv", "Movies/Some Saga Episode 5 (1980)"),
                  35: ("Unknown Thing Episode 2.mkv", "Movies/Unknown Thing Episode 2")}
