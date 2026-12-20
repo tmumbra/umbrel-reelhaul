@@ -8,8 +8,9 @@ import traceback
 import urllib.parse
 import uuid
 
-from . import catalog, downloads, emby, engine, library
-from .names import SUBTITLES, VIDEO, ext_of, is_sample, stem, title_of
+from . import catalog, downloads, emby, engine, library, news, paths
+from .names import (AUDIO, KNOWN_JUNK, PROGRAMS, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
+                    title_of)
 from .net import Problem
 from .state import config, home, lock, save_home
 
@@ -17,30 +18,71 @@ ACTIVE = ("waiting", "downloading")
 CHECK_EVERY = float(os.environ.get("HOME_SECONDS", "2"))
 DAY_LIMIT = 3000  # kilobytes a second, so films keep playing smoothly
 ENGINE_LIBRARY = os.environ.get("ENGINE_LIBRARY", library.ROOT)  # the same folder, as the engine sees it
+_BOOKS = {".epub", ".mobi", ".azw3", ".pdf", ".cbz", ".cbr", ".m4b"}
+_BOOK_NAME = re.compile(r"(?i)\b(?:epub|mobi|azw3|pdf|cbz|cbr|m4b|e-?books?|audio ?books?|comics?|magazine)\b")
+_MUSIC_NAME = re.compile(r"(?i)\b(?:flac|mp3|320 ?kbps|discography|album|soundtrack|ost)\b")
+QUALITY_LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
 _IDENTITY = re.compile(r"(?i)^magnet:\?(?:.*&)?xt=urn:btih:([0-9a-f]{40}|[a-z2-7]{32})(?:&|$)")
 
 _wake = threading.Event()
 _silent_since = [0.0]  # when the engine stopped answering, or 0
 
 
+class Already(Problem):
+    """The same download is on its way."""
+
+
 # ---------- what the buttons do ----------
-def add(link):
+def _read(link):
+    """(its identity, its name) from a magnet link."""
     link = str(link or "").strip()
     found = _IDENTITY.match(link)
-    if not config["home_on"]:
-        raise Problem("Turn on Download at home in Settings first")
     if not found:
         raise Problem("Paste a link that starts with magnet")
+    return found[1].lower(), (dict(urllib.parse.parse_qsl(link.partition("?")[2])).get("dn") or "New download")[:300]
+
+
+def guess(name):
+    """What a download is, from its name alone. "Some.Show.S01" holds a whole season."""
+    season = season_of(name)
+    if not season or episode(name):
+        return library.identify_files([{"name": name, "path": []}], "home")[0]
+    what = library.identify_files([{"name": "S%02dE01.mkv" % season, "path": [name]}], "home")[0]
+    return dict(what, episode=0)
+
+
+def kind_of(name, what):
+    return _MUSIC_NAME.search(name) and "music" or _BOOK_NAME.search(name) and "other" or what["kind"]
+
+
+def preview(link):
+    """What a magnet seems to be, before anything is downloaded."""
+    name = _read(link)[1]
+    what = guess(name)
+    details = ["Season %d" % what["season"] if what["season"] else "", "Episode %d" % what["episode"] if what["episode"] else "",
+               what["year"], (QUALITY_LINES.search(name) or [""])[0].lower()]
+    kind = kind_of(name, what)
+    return {"title": title_of(name) if kind in ("music", "other") else what["title"],
+            "details": ", ".join(filter(None, details if kind in ("movie", "tv") else [])), "kind": kind}
+
+
+def add(link, kind=""):
+    """`kind` is the user's choice, or empty to let Reelhaul find out what it is."""
+    link = str(link or "").strip()
+    if kind not in ("", "movie", "tv", "music", "other"):
+        raise Problem("Unknown media type")
+    if not config["home_on"]:
+        raise Problem("Turn on Local downloads in Settings first")
+    identity, name = _read(link)
     problem = library.problem()
     if problem:
         raise Problem(problem)
-    name = dict(urllib.parse.parse_qsl(link.partition("?")[2])).get("dn") or "New video"
     with lock:
-        if any(item["magnet"] == found[1].lower() and item["state"] != "done" for item in home.values()):
-            raise Problem("Already in your downloads")
-        item = {"id": uuid.uuid4().hex, "link": link, "magnet": found[1].lower(), "engine": "", "name": name[:300],
+        if any(item["magnet"] == identity and item["state"] != "done" for item in home.values()):
+            raise Already("Already in your downloads")
+        item = {"id": uuid.uuid4().hex, "link": link, "magnet": identity, "engine": "", "name": name,
                 "state": "waiting", "created": time.time(), "done": 0, "total": 0, "speed": 0, "error": "",
-                "kind": "", "files": [], "emby": False}
+                "kind": "", "chosen": kind, "files": [], "emby": False}
         home[item["id"]] = item
         _save_or_undo(lambda: home.pop(item["id"]))
     _wake.set()
@@ -87,6 +129,15 @@ def remove(item_id):
     _wake.set()
 
 
+def forget_finished():
+    """Finished downloads leave the list, and nothing about their magnet is kept. The films stay."""
+    with lock:
+        finished = [item_id for item_id, item in home.items() if item["state"] == "done"]
+        if finished:
+            gone = {item_id: home.pop(item_id) for item_id in finished}
+            _save_or_undo(lambda: home.update(gone))
+
+
 def _folder(item):
     return os.path.join(library.ROOT, downloads.INCOMING, "home", item["id"])
 
@@ -111,7 +162,18 @@ def for_page():
     with lock:
         newest = sorted(home.values(), key=lambda item: -item["created"])
         return [dict({k: item[k] for k in ("id", "state", "done", "total", "speed", "error", "emby")},
-                     name=title_of(item["name"]), files=[done["path"] for done in item["files"]]) for item in newest[:50]]
+                     name=title_of(item["name"]), folder=_shown_folder(item), files=[done["path"] for done in item["files"]]) for item in newest[:50]]
+
+
+def _shown_folder(item):
+    """Where it is being saved, as far as its name tells."""
+    if item["files"]:
+        return os.path.dirname(item["files"][0]["path"])
+    kind = item.get("chosen") or item["kind"]
+    if kind in ("music", "other"):
+        return library.shelf(kind)
+    what = guess(item["name"])
+    return library.folder_of(dict(what, kind=kind or what["kind"]))
 
 
 def waiting_for_engine():
@@ -177,6 +239,7 @@ def _fail(item, text):
     with lock:
         item.update(state="error", error=text, speed=0)
         save_home()
+    news.tell(title_of(item["name"]), text)
 
 
 def _follow(item, torrent):
@@ -197,11 +260,11 @@ def _follow(item, torrent):
     if torrent["metadataPercentComplete"] < 1 or not total:
         return  # it does not know yet what is inside
     item["name"] = torrent["name"]
-    if not any(ext_of(f["name"]) in VIDEO for f in torrent["files"]):
+    if not _plain(torrent["files"]):
         engine.remove(torrent["hashString"])
-        raise Problem("No video files in this download")
+        raise Problem("Nothing in this download can be saved")
     if torrent["leftUntilDone"]:
-        if not library.ALLOW_SAME_DISK and \
+        if not paths.SAME_DISK_IS_FINE and \
                 shutil.disk_usage(library.ROOT).free < torrent["leftUntilDone"] + downloads.SPARE:
             engine.remove(torrent["hashString"])
             raise Problem("Not enough free space on the external disk")
@@ -211,7 +274,12 @@ def _follow(item, torrent):
 
 # ---------- sorting ----------
 def _finish(item, torrent):
-    videos, others = _useful(torrent["files"])
+    kind, places = _kind(item, torrent["files"]), None
+    if kind in ("music", "other"):
+        videos, others = [], _plain(torrent["files"])
+        places = library.plain_destinations([name for name, _ in others], kind, torrent["name"])
+    else:
+        videos, others = _useful(torrent["files"])
     whats = _identify(videos, torrent["name"])
     if any(what["ask"] for what in whats.values()) and not item["kind"]:
         with lock:
@@ -219,11 +287,11 @@ def _finish(item, torrent):
             save_home()
         return
     whats = _identify(videos, torrent["name"], {what["ask"]: item["kind"] for what in whats.values() if what["ask"]})
-    if not videos:
-        raise Problem("No video files in this download")
+    if kind:
+        whats = {name: dict(what, kind=kind, season=what["season"] or int(kind == "tv")) for name, what in whats.items()}
     base = os.path.realpath(_folder(item))
     files = [{"name": os.path.basename(name), "path": name.split("/")[:-1]} for name, _ in videos + others]
-    places = library.destinations(files, dict(enumerate(whats[name] for name, _ in videos)))
+    places = places or library.destinations(files, dict(enumerate(whats[name] for name, _ in videos)))
     for (name, size), place in zip(videos + others, places):
         path = os.path.realpath(os.path.join(base, name))
         if not path.startswith(base + os.sep):
@@ -244,6 +312,7 @@ def _finish(item, torrent):
     with lock:
         item.update(state="done", speed=0, link="", emby=bool(config["emby_key"]) and emby.scan())
         save_home()
+    news.tell(title_of(item["name"]), "Ready")
     library.read()
     catalog.suggest_all()
 
@@ -252,6 +321,21 @@ def _identify(videos, download_name, answers=None):
     """What each video is, by its name inside the download."""
     files = [{"name": name.split("/")[-1], "path": name.split("/")[:-1] or [stem(download_name)]} for name, _ in videos]
     return dict(zip([name for name, _ in videos], library.identify_files(files, "home", answers)))
+
+
+def _kind(item, files):
+    """The user's choice. Without one, "music" or "other" for a download without a film, or else an empty text."""
+    chosen, kinds = item.get("chosen", ""), {ext_of(f["name"]) for f in files}
+    if kinds & VIDEO:
+        return chosen
+    return chosen if chosen in ("music", "other") else "music" if kinds & AUDIO and not kinds & _BOOKS else "other"
+
+
+def _plain(files):
+    """Everything that may be saved as music or other media: no programs, and not only texts and pictures around them."""
+    safe = [(f["name"], f["length"]) for f in files if ext_of(f["name"]) not in PROGRAMS]
+    programs = len(safe) < len(files)
+    return [] if programs and all(ext_of(name) in KNOWN_JUNK for name, _ in safe) else safe
 
 
 def _useful(files):

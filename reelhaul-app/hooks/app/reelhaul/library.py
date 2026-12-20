@@ -1,25 +1,38 @@
 """The media disk: what is on it, and which folder suits a new file."""
 import errno
 import os
+import re
 import time
 
-from . import subtitles
+from . import paths, subtitles
 from .identify import identify_all
-from .names import VIDEO, clean, episode, ext_of, is_sample, movie_key, norm, show_name, stem
+from .names import AUDIO, KNOWN_JUNK, VIDEO, clean, episode, ext_of, is_sample, movie_key, norm, show_name, stem
 from .net import Problem
-from .state import STATE_DIR, config, lock
+from .state import STATE_DIR, config, lock, save_config
 
-ROOT = os.environ.get("LIBRARY_DIR", "/library")
-ALLOW_SAME_DISK = os.environ.get("ALLOW_SAME_DISK") == "1"  # tests only
+ROOT = paths.LIBRARY
 
-found = {"folders": [], "shows": {}, "movies": {}, "episodes": set(), "files": set(), "videos": []}
+_DISC = re.compile(r"(?i)^(?:cd|dis[ck])[ ._-]?\d+$")  # "CD1" is a part of an album, not its name
+
+found = {"folders": [], "shows": {}, "movies": {}, "episodes": set(), "files": set(), "videos": [], "others": []}
+
+
+def shelf(kind):
+    """The folder the user chose for "movie", "tv", "music" or "other"."""
+    return config["folders"][kind]
+
+
+def _on_shelf(parts, kind):
+    """The folders inside this shelf, or None if `parts` lies elsewhere."""
+    top = shelf(kind).split("/")
+    return parts[len(top):] if parts[:len(top)] == top else None
 
 
 def problem():
     """Why nothing can be saved right now, or an empty text."""
     if not os.path.isdir(ROOT):
         return "No media folder connected. In Umbrel, open this app's settings and choose your Media folder."
-    if not ALLOW_SAME_DISK and os.stat(ROOT).st_dev == os.stat(STATE_DIR).st_dev:
+    if not paths.SAME_DISK_IS_FINE and os.stat(ROOT).st_dev == os.stat(STATE_DIR).st_dev:
         return "The external disk is not mounted, so nothing will be saved. Reconnect it and restart this app."
     if not os.access(ROOT, os.W_OK):
         return "The media folder is read-only for this app."
@@ -28,7 +41,8 @@ def problem():
 
 def read():
     """Look at what is already on the disk, so suggestions can be smart."""
-    new = {"folders": {"Movies"}, "shows": {}, "movies": {}, "episodes": set(), "files": set(), "videos": []}
+    new = {"folders": set(config["folders"].values()), "shows": {}, "movies": {}, "episodes": set(), "files": set(),
+           "videos": [], "others": []}
     if not problem():
         for folder, subfolders, files in os.walk(ROOT):
             subfolders[:] = [s for s in subfolders if not s.startswith(".") and s != "lost+found"]
@@ -36,7 +50,10 @@ def read():
             parts = [] if path == "." else path.split(os.sep)
             _note_folder(new, parts)
             for name in files:
-                if ext_of(name) in VIDEO:
+                kind = _kind_by_place(parts, name)
+                if kind:
+                    _note_other(new, kind, parts, folder, name)
+                elif ext_of(name) in VIDEO:
                     _note_video(new, parts, folder, name)
     new["folders"] = sorted(new["folders"], key=str.lower)
     with lock:
@@ -44,13 +61,42 @@ def read():
 
 
 def _note_folder(new, parts):
+    in_tv, in_movies = _on_shelf(parts, "tv"), _on_shelf(parts, "movie")
     if len(parts) == 1:
         new["folders"].add(parts[0])
-    elif len(parts) == 2 and parts[0] == "TV":
-        new["shows"][norm(parts[1])] = parts[1]
+    if in_tv and len(in_tv) == 1:
+        new["shows"][norm(in_tv[0])] = in_tv[0]
         new["folders"].add("/".join(parts))
-    elif len(parts) == 2 and parts[0] == "Movies":
-        new["movies"].setdefault(movie_key(parts[1]), parts[1])
+    elif in_movies and len(in_movies) == 1:
+        new["movies"].setdefault(movie_key(in_movies[0]), in_movies[0])
+
+
+def _kind_by_place(parts, name):
+    """"music" or "other" for what is not a movie or a show, or an empty text."""
+    if name.startswith("."):
+        return ""
+    if _on_shelf(parts, "other") is not None:
+        return "other"
+    if ext_of(name) in AUDIO:  # a soundtrack beside a film belongs to the film
+        return "" if _on_shelf(parts, "movie") is not None or _on_shelf(parts, "tv") is not None else "music"
+    return "music" if ext_of(name) in VIDEO and _on_shelf(parts, "music") is not None else ""
+
+
+def _note_other(new, kind, parts, folder, name):
+    try:
+        info = os.stat(os.path.join(folder, name))
+    except OSError:
+        return
+    inside = _on_shelf(parts, kind)
+    around = [part for part in (parts if inside is None else inside) if not _DISC.match(part)]
+    title = around[0] if around and kind == "other" else around[-1] if around else os.path.splitext(name)[0]
+    new["others"].append({"file": "/".join(parts + [name]), "path": parts, "name": name, "size": info.st_size,
+                          "kind": kind, "title": title, "extra": name if kind == "other" else os.path.splitext(name)[0],
+                          "created": _date(info)})
+
+
+def _date(info):
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(info.st_mtime))
 
 
 def _note_video(new, parts, folder, name):
@@ -61,12 +107,13 @@ def _note_video(new, parts, folder, name):
     new["files"].add((name, info.st_size))
     if not is_sample(name, info.st_size):
         new["videos"].append({"file": "/".join(parts + [name]), "path": parts, "name": name, "size": info.st_size,
-                              "created": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(info.st_mtime))})
+                              "created": _date(info)})
     ep = episode(name)
     if ep:
-        show = parts[1] if len(parts) > 1 and parts[0] == "TV" else ep[0]
+        in_tv = _on_shelf(parts, "tv")
+        show = in_tv[0] if in_tv else ep[0]
         new["episodes"].add((norm(show), ep[1], ep[2]))
-    elif parts and parts[0] == "Movies":
+    elif _on_shelf(parts, "movie") is not None:
         new["movies"].setdefault(movie_key(name), "")
 
 
@@ -81,13 +128,18 @@ def _show_folder(show):
     return same[0] if len(same) == 1 else clean(show)
 
 
-def folder_of(what):
-    """The folder Emby understands: Movies/Name (Year) or TV/Show/Season 01, with Extras inside it."""
+def title_folder(what):
+    """The folder of one movie or show, without the folders around it."""
     named = "%s (%s)" % (what["title"], what["year"]) if what["year"] else what["title"]
     if what["kind"] == "movie":
-        parts = ["Movies", found["movies"].get(norm(what["title"]) + what["year"]) or clean(named)]
-    else:
-        parts = ["TV", _show_folder(named)]
+        return found["movies"].get(norm(what["title"]) + what["year"]) or clean(named)
+    return _show_folder(named)
+
+
+def folder_of(what):
+    """The folder Emby understands: Movies/Name (Year) or TV/Show/Season 01, with Extras inside it."""
+    parts = [shelf(what["kind"]), title_folder(what)]
+    if what["kind"] == "tv":
         if what["season"] or not what["extra"]:
             parts.append("Season %02d" % what["season"])
     return os.path.join(*parts, *(["Extras"] if what["extra"] else []))
@@ -95,13 +147,13 @@ def folder_of(what):
 
 def folder_for(filename, what, choice):
     """Where one file goes. `choice` is the user's folder, or empty for the suggestion."""
-    if not choice or (choice == "Movies" and what["kind"] == "movie"):
+    if not choice or (choice == shelf("movie") and what["kind"] == "movie"):
         return folder_of(what)
-    if choice == "Movies":
-        return os.path.join("Movies", clean(stem(filename)))
+    if choice == shelf("movie"):
+        return os.path.join(choice, clean(stem(filename)))
     if what["extra"]:
         return os.path.join(choice, "Extras")
-    if what["kind"] == "tv" and choice.startswith("TV/") and choice.count("/") == 1:
+    if what["kind"] == "tv" and len(_on_shelf(choice.split("/"), "tv") or []) == 1:
         return os.path.join(choice, "Season %02d" % what["season"])
     return choice
 
@@ -111,6 +163,19 @@ def saved_name(name, what):
     if what["kind"] == "tv" and what["episode"] and not what["extra"] and not episode(name):
         return clean("S%02dE%02d - %s" % (what["season"], what["episode"], name))
     return clean(name)
+
+
+def plain_destinations(names, kind, download):
+    """(folder, name) for every file of music or other media. Its own folders stay as they are."""
+    result = []
+    for name in names:
+        parts = [clean(part) for part in name.split("/")]
+        if len(parts) == 1 and len(names) > 1:
+            parts.insert(0, clean(download))
+        elif len(parts) == 1 and kind == "music":
+            parts.insert(0, clean(stem(download)))
+        result.append((os.path.join(shelf(kind), *parts[:-1]), parts[-1]))
+    return result
 
 
 def destinations(files, whats, choice=""):
@@ -158,6 +223,82 @@ def repair_subtitles(records):
                 os.rename(old, new)
                 renamed[f["path"]] = path
     return renamed
+
+
+def choose_folder(kind, value):
+    """The user says where movies, shows, music or other media are saved from now on. Nothing is moved."""
+    if kind not in config["folders"]:
+        raise Problem("Unknown media type")
+    folder = safe_choice(value)
+    if not folder:
+        raise Problem("Choose a folder first")
+    for other, taken in config["folders"].items():
+        one, two = folder.lower() + "/", taken.lower() + "/"
+        if other != kind and (one.startswith(two) or two.startswith(one)):
+            raise Problem("Another media type already uses the folder %s" % taken)
+    with lock:
+        before = config["folders"]
+        config["folders"] = dict(before, **{kind: folder})
+        try:
+            save_config()
+        except Problem:
+            config["folders"] = before
+            raise
+    read()
+
+
+def delete(paths):
+    """Delete files the user picked from the list, with their subtitles and the folders that are empty then."""
+    if problem():
+        raise Problem(problem())
+    known = {row["file"]: row for row in found["videos"] + found["others"]}
+    if not paths or any(path not in known for path in paths):
+        raise Problem("The library has changed. Select the items again.")
+    root = os.path.realpath(ROOT)
+    for path in paths:  # check everything first, so nothing is deleted when something is wrong
+        if not (os.path.realpath(os.path.join(ROOT, os.path.dirname(path))) + os.sep).startswith(root + os.sep):
+            raise Problem("That file is outside the media folder")
+    for path in paths:
+        folder, name = os.path.split(os.path.join(ROOT, path))
+        try:
+            for subtitle in _subtitles_of(folder, name):
+                os.remove(os.path.join(folder, subtitle))
+            os.remove(os.path.join(folder, name))
+        except FileNotFoundError:
+            pass  # somebody was faster
+        except OSError as error:
+            raise Problem("Could not delete %s (%s)" % (name, error.strerror))
+        _tidy(os.path.dirname(path))
+
+
+def _subtitles_of(folder, name):
+    """The subtitles named exactly after this video. A doubtful one stays."""
+    if ext_of(name) not in VIDEO:
+        return []
+    names = os.listdir(folder)
+    stems = [stem(each).lower() for each in names if ext_of(each) in VIDEO]
+    return [each for each in names if subtitles.is_subtitle(each)
+            and max((own for own in stems if each.lower().startswith(own + ".")), key=len, default="") == stem(name).lower()]
+
+
+def _tidy(folder):
+    """Remove a folder that holds nothing but pictures and notes about what was deleted, and then the one around it."""
+    while folder:
+        inside = next((left for left in (_on_shelf(folder.split("/"), kind) for kind in config["folders"]) if left is not None), [])
+        if not inside:
+            return  # a folder the user chose, or one of their own, always stays
+        full = os.path.join(ROOT, folder)
+        junk = set() if _on_shelf(folder.split("/"), "other") is not None else KNOWN_JUNK  # there, a text may be a book
+        try:
+            names = os.listdir(full)
+            if any(os.path.isdir(os.path.join(full, name)) or not (ext_of(name) in junk or name == ".DS_Store") for name in names):
+                return
+            for name in names:
+                os.remove(os.path.join(full, name))
+            os.rmdir(full)
+        except OSError:
+            return  # an empty folder that stays does no harm
+        folder = os.path.dirname(folder)
 
 
 def safe_choice(value):
@@ -215,7 +356,7 @@ def suggest(row, whats):
     if len(set(folders)) == 1:
         to = folders[0]
     else:
-        to = shared.pop() if len(shared) == 1 else "Movies and TV"
+        to = shared.pop() if len(shared) == 1 else "%s and %s" % (shelf("movie"), shelf("tv"))
     have = sum(_have(video, what) for video, what in zip(videos, whats))
     if have == len(videos):
         why = "Already on your disk"
@@ -225,7 +366,7 @@ def suggest(row, whats):
         why = "Movie or TV show?"
     elif main[0]["kind"] == "movie":
         why = "Suggested: looks like a movie"
-    elif norm(folders[0].split(os.sep)[1]) in found["shows"]:
+    elif norm(title_folder(main[0])) in found["shows"]:
         why = "Suggested: you already have this show"
     else:
         why = "Suggested: new show, makes a new folder"
@@ -251,7 +392,7 @@ def _have(video, what):
         return True
     if what["extra"]:
         return False
-    title = folder_of(what).split(os.sep)[1]
+    title = title_folder(what)
     if what["kind"] == "tv":
         return (norm(title), what["season"], what["episode"]) in found["episodes"]
     return movie_key(title) in found["movies"]

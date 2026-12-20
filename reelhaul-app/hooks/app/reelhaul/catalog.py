@@ -2,17 +2,17 @@
 import threading
 import time
 
-from . import emby, library
+from . import cleanup, emby, library
 from .clouds import CLOUDS
 from .identify import agree
 from .names import folder_name, norm
 from .net import Problem
-from .state import config, lock, problems, save_config, save_videos, videos, view
+from .state import config, jobs, lock, problems, save_config, save_videos, videos, view
 
 SHOWN = ("kind", "title", "year", "season", "episode", "extra", "ask")  # what a video is, for the page
 
 _refreshing = threading.Lock()
-_local = []  # every video on the disk, identified
+_local = []  # everything on the disk, identified
 
 
 def refresh(only=None):
@@ -54,6 +54,7 @@ def suggest_all():
             library.suggest(row, whats[row["key"]])
         _note_copies(rows)
         _local[:] = [dict(video, **library.shown_as([what])) for video, what in zip(at_home, local)]
+        _local.extend(dict(row, year="", season=0, episode=0, ask="") for row in library.found["others"])
         view["version"] += 1
         save_videos()
 
@@ -87,12 +88,57 @@ def answer(key, kind):
     suggest_all()
 
 
+def delete(keys):
+    """Delete what the user picked, on the disk and in the clouds."""
+    if not isinstance(keys, list) or not keys or not all(isinstance(key, str) for key in keys):
+        raise Problem("Select something first")
+    paths = [key[6:] for key in keys if key.startswith("local:")]
+    with lock:
+        rows = [videos.get(key) for key in keys if not key.startswith("local:")]
+        if None in rows:
+            raise Problem("The list has changed. Select the items again.")
+        busy = {job["row"]["key"] for job in jobs.values() if job["state"] in ("queued", "downloading")}
+        if any(row["key"] in busy for row in rows):
+            raise Problem("It is downloading right now. Remove the download first.")
+    try:
+        if paths:
+            library.delete(paths)
+        for row in rows:
+            _delete_from_cloud(row)
+    finally:
+        library.read()
+        suggest_all()
+        if paths and config["emby_key"]:
+            emby.scan()
+
+
+def _delete_from_cloud(row):
+    cloud = CLOUDS[row["source"]]
+    reason = cloud.delete(row, [{"id": file_id} for file_id in [row["id"]] + row.get("subtitles", [])])
+    if reason:
+        raise Problem("%s did not delete %s (%s)" % (cloud.NAME, row["name"], reason))
+    with lock:
+        videos.pop(row["key"], None)
+
+
 def for_page():
     with lock:
         rows = [(str(row["created"]), _for_page(row)) for row in videos.values()]
         rows += _at_home([row for _, row in rows])
         rows.sort(key=lambda pair: pair[0], reverse=True)
         return {"version": view["version"], "folders": library.found["folders"], "files": [row for _, row in rows]}
+
+
+def at_home():
+    """Every video on the disk, with what it is."""
+    with lock:
+        return [dict(row) for row in _local]
+
+
+def marked():
+    rows = at_home()
+    cleanup.mark(rows)
+    return rows
 
 
 def _same(row):
@@ -102,10 +148,10 @@ def _same(row):
 def _at_home(in_clouds):
     """What is on the disk. A video that is in a cloud too borrows its picture from there."""
     cloud = {_same(row): row for row in in_clouds}
-    for row in _local:
+    for row in marked():
         twin, known = cloud.get(_same(row)), emby.find(row["file"])
         yield row["created"], dict(
-            {name: row[name] for name in SHOWN}, key="local:" + row["file"], source="Local", name=row["name"], parent="",
+            {name: row[name] for name in SHOWN + ("quality", "low", "worse", "watched")}, key="local:" + row["file"], source="Local", name=row["name"], parent="",
             size=row["size"], ready=False, videos=1, to="/".join(row["path"]), why="", have=True, copies=1, copy=False,
             picture=bool(known or twin and twin["picture"]), picture_of="" if known or not twin else twin["key"],
             play={"id": known["id"], "server": known["server"]} if known else None, in_cloud=bool(twin),

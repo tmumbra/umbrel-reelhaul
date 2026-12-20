@@ -1,0 +1,312 @@
+"""Titles the user wants as soon as they can be downloaded. Only these are looked for without a press on a button."""
+import os
+import threading
+import time
+import traceback
+import uuid
+
+from . import catalog, home, library, search
+from .names import QUALITIES, norm, spaced
+from .net import Problem
+from .state import config, lock, save_wishes, wishes
+
+EVERY = float(os.environ.get("SCHEDULE_SECONDS", str(6 * 3600)))
+_AT_ONCE = 5  # new episodes of one show in one look
+_LOOKS = 10  # chosen episodes that are searched one by one in one look
+_SOON = 600  # until the next look for the rest of them
+
+_wake = threading.Event()
+
+
+def add(title, kind, year=""):
+    """For a show this means every new episode from now on."""
+    title, year = spaced(str(title or ""))[:200], str(year or "").strip()
+    if len(norm(title)) < 2:
+        raise Problem("Type a title first")
+    if kind not in ("movie", "tv"):
+        raise Problem("Choose movie or TV show")
+    if year and not (year.isdigit() and len(year) == 4):
+        raise Problem("A year has four digits")
+    if not config["sources"]:
+        raise Problem("Choose your sources in Settings first")
+    with lock:
+        if any(_same(wish, title, kind, year) and not wish.get("only") for wish in wishes.values()):
+            raise Problem("Already scheduled")
+        _save(_wish(title, kind, year))
+    _wake.set()
+
+
+def add_episodes(title, episodes, better=""):
+    """Chosen episodes of a show, each of them once. `better` is the quality the user has, and wants to replace."""
+    title, pairs = str(title or ""), _pairs(episodes)
+    if not config["sources"]:
+        raise Problem("Choose your sources in Settings first")
+    with lock:
+        wish = next((wish for wish in wishes.values() if _same(wish, title, "tv", "", better) and wish.get("only")), None)
+        if wish:
+            pairs = sorted(pairs | {tuple(pair) for pair in wish["only"]})
+            _save(dict(wish, only=[list(pair) for pair in pairs], checked=0))
+        else:
+            _save(dict(_wish(title, "tv", "", better), only=[list(pair) for pair in sorted(pairs)]))
+    _wake.set()
+
+
+def add_better(keys):
+    """Look for a better version of videos on the disk. The old ones stay until the user deletes them."""
+    rows = [row for row in catalog.marked() if "local:" + row["file"] in (keys if isinstance(keys, list) else []) and row["low"]]
+    if not rows:
+        raise Problem("Select something in low quality first")
+    if not config["sources"]:
+        raise Problem("Choose your sources in Settings first")
+    shows = {}
+    for row in rows:
+        if row["kind"] == "tv":
+            if row["season"] and row["episode"]:
+                shows.setdefault((row["title"], row["quality"]), []).append([row["season"], row["episode"]])
+            continue
+        with lock:
+            if not any(_same(wish, row["title"], "movie", row["year"], row["quality"]) for wish in wishes.values()):
+                _save(_wish(row["title"], "movie", row["year"], row["quality"]))
+    for (title, quality), episodes in shows.items():
+        add_episodes(title, episodes, quality)
+    _wake.set()
+
+
+def _pairs(episodes):
+    try:
+        pairs = {(int(season), int(number)) for season, number in episodes}
+    except (TypeError, ValueError):
+        pairs = set()
+    if not pairs or len(pairs) > 500 or any(not (0 < season < 100 and 0 < number < 1000) for season, number in pairs):
+        raise Problem("Choose an episode first")
+    return pairs
+
+
+def _wish(title, kind, year, better=""):
+    return {"id": uuid.uuid4().hex, "title": title, "kind": kind, "year": year, "created": time.time(), "checked": 0, "last": None,
+            "problem": "", "better": better}
+
+
+def _same(wish, title, kind, year, better=""):
+    return (norm(wish["title"]), wish["kind"], wish["year"], wish.get("better", "")) == (norm(title), kind, year, better)
+
+
+def _save(wish):
+    before = wishes.get(wish["id"])
+    wishes[wish["id"]] = wish
+    try:
+        save_wishes()
+    except Problem:
+        if before:
+            wishes[wish["id"]] = before
+        else:
+            del wishes[wish["id"]]
+        raise
+
+
+def remove(wish_id):
+    with lock:
+        wish = wishes.pop(str(wish_id), None)
+        if wish:
+            save_wishes()
+
+
+def for_page():
+    with lock:
+        return [dict({name: wish[name] for name in ("id", "title", "kind", "year", "checked", "last", "problem")},
+                     only=wish.get("only", []), better=wish.get("better", ""))
+                for wish in sorted(wishes.values(), key=lambda wish: wish["title"].lower())]
+
+
+# ---------- the worker ----------
+def worker():
+    while True:
+        try:
+            _look()
+        except Exception:
+            traceback.print_exc()
+        _wake.wait(min(30, EVERY))
+        _wake.clear()
+
+
+def _look():
+    for wish in list(wishes.values()):
+        if not config["home_on"] or not config["sources"] or library.problem():
+            return
+        if time.time() - wish["checked"] < EVERY:
+            continue
+        problem, only = "", wish.get("only")
+        try:
+            got = _movie(wish) if wish["kind"] == "movie" else _some(wish) if only else _show(wish)
+        except Problem as error:
+            got, problem = False, str(error)
+        with lock:
+            if wishes.get(wish["id"]) is not wish:
+                continue  # removed or changed in the meantime
+            wish.update(checked=time.time() - (max(0, EVERY - _SOON) if wish.pop("more", False) else 0), problem=problem)
+            if got:
+                del wishes[wish["id"]]
+            save_wishes()
+
+
+def _movie(wish):
+    """True once its download has started."""
+    for title in search.find(" ".join(filter(None, (wish["title"], wish["year"]))))["titles"]:
+        if title["kind"] == "movie" and _is(title, wish) and _right_year(title["year"], wish):
+            best = _good(title["parts"][0]["versions"], wish.get("better"))
+            if best:
+                return _download(best)
+    return False
+
+
+def _right_year(year, wish):
+    """Without a year the user means the new film, not an old one with the same name."""
+    if wish["year"] or not year or wish.get("better"):
+        return year == wish["year"]
+    return int(year) >= time.localtime(wish["created"]).tm_year - 1
+
+
+def _some(wish):
+    """Download the chosen episodes. True once every one of them has started."""
+    better, tried = wish.get("better"), 0
+    owned = {season for show, season, _ in library.found["episodes"] if show == norm(wish["title"])}
+    for season in sorted({season for season, _ in wish["only"]}):  # one search often finds most of a season
+        parts = _parts(wish, "%s S%02d" % (wish["title"], season))
+        whole = next((part for part in parts if part["season"] == season and not part["episode"] and part["until"] == season), None)
+        wanted = [number for each, number in wish["only"] if each == season]
+        best = _good(whole["versions"]) if whole and season not in owned and len(wanted) > 2 else None
+        if best:
+            _download(best)
+            _got(wish, {(season, number) for number in wanted})
+            continue
+        for number in wanted:
+            _take(wish, parts, season, number, better)
+    for season, number in list(wish["only"])[:_LOOKS]:
+        tried += 1
+        if not _take(wish, _parts(wish, "%s S%02dE%02d" % (wish["title"], season, number)), season, number, better):
+            with lock:  # to the end of the line, so the others get their turn
+                wish["only"].append(wish["only"].pop(wish["only"].index([season, number])))
+    wish["more"] = len(wish["only"]) > tried
+    return not wish["only"]
+
+
+def looked_for(title):
+    """The episodes of a show that are scheduled one by one: {(season, number)}"""
+    return {tuple(pair) for wish in list(wishes.values()) if _same(wish, title, "tv", "") for pair in wish.get("only") or []}
+
+
+def offers_for(title, seasons):
+    """What can be downloaded now for the missing part of a show: one line for a whole season, or one for each episode.
+
+    `seasons` is a list of {"season", "episodes", "whole"}. A line without a version was not found.
+    """
+    wish, lines, looks = {"title": title, "year": ""}, [], _LOOKS
+    for gap in seasons:
+        season, parts = gap["season"], _parts({"title": title, "year": ""}, "%s S%02d" % (title, gap["season"]))
+        pack = next((part for part in parts if part["season"] == season and not part["episode"] and part["until"] == season), None)
+        best = _best(pack) if gap["whole"] else None
+        if best:
+            lines.append({"season": season, "episodes": gap["episodes"], "whole": True, "version": best})
+            continue
+        for number in gap["episodes"]:
+            best = _best(_part_of(parts, season, number))
+            if not best and looks:
+                looks -= 1
+                best = _best(_part_of(_parts(wish, "%s S%02dE%02d" % (title, season, number)), season, number))
+            lines.append({"season": season, "episodes": [number], "whole": False, "version": best})
+    return lines
+
+
+def _part_of(parts, season, number):
+    return next((part for part in parts if (part["season"], part["episode"]) == (season, number)), None)
+
+
+def _best(part):
+    """The version close to the preferred quality, or else the first that is no recording from a cinema."""
+    versions = part["versions"] if part else []
+    return _good(versions) or next((version for version in versions if not version["filmed"]), None)
+
+
+def _parts(wish, query):
+    return [part for title in search.find(query)["titles"] if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
+
+
+def _take(wish, parts, season, number, better):
+    """True if this episode needs no more looking."""
+    for part in parts:
+        if (part["season"], part["episode"]) == (season, number):
+            best = _good(part["versions"], better)
+            if part["have"] and not better or best and _download(best):
+                _got(wish, {(season, number)})
+                return True
+    return False
+
+
+def _got(wish, pairs):
+    with lock:
+        wish["only"] = [pair for pair in wish["only"] if tuple(pair) not in pairs]
+        if wishes.get(wish["id"]) is wish:
+            save_wishes()
+
+
+def _show(wish):
+    """Download what comes after the last episode. Always False, because a show stays on the list."""
+    if wish["last"] is None:
+        _note(wish, _newest(wish))
+    for _ in range(_AT_ONCE):
+        season, number = wish["last"]
+        following = [(season, number + 1)] * bool(number) + [(season + 1, 1)]  # number 0: that season is complete
+        if not any(_episode(wish, *each) for each in following):
+            break
+    return False
+
+
+def _newest(wish):
+    """Where "new" begins: after the newest episode there is, or after the user's own if it is of the same season.
+
+    A season that is offered as a whole is over, so "new" begins with the next one.
+    """
+    parts = [part for title in search.find(wish["title"])["titles"] if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
+    whole = max((part["until"] for part in parts if not part["episode"]), default=0)
+    online = [(part["season"], part["episode"]) for part in parts if part["episode"] and part["season"] > whole] + [(whole, 0)]
+    mine = [(season, number) for show, season, number in library.found["episodes"] if show == norm(wish["title"])]
+    newest = max(online)
+    return max(mine) if mine and max(mine)[0] >= newest[0] else newest
+
+
+def _episode(wish, season, number):
+    for title in search.find("%s S%02dE%02d" % (wish["title"], season, number))["titles"]:
+        for part in title["parts"] if title["kind"] == "tv" and _is(title, wish) else ():
+            if (part["season"], part["episode"]) == (season, number):
+                best = None if part["have"] else _good(part["versions"])
+                if part["have"] or best and _download(best):
+                    _note(wish, (season, number))
+                    return True
+    return False
+
+
+def _note(wish, last):
+    with lock:
+        wish["last"] = list(last)
+        if wish["id"] in wishes:
+            save_wishes()
+
+
+def _is(title, wish):
+    return norm(wish["title"]) in (norm(title["title"]), norm(title["title"]) + title["year"])
+
+
+def _good(versions, better=""):
+    """A proper copy close to the preferred quality, and sharper than `better`. Anything else is worth waiting for."""
+    wanted, limit = QUALITIES.index(config["quality"]), QUALITIES.index(better) if better else len(QUALITIES)
+    return next((version for version in versions if not version["filmed"] and version["quality"] in QUALITIES
+                 and abs(QUALITIES.index(version["quality"]) - wanted) < 2 and QUALITIES.index(version["quality"]) < limit), None)
+
+
+def _download(version):
+    link, kind = search.link(version["id"])
+    try:
+        home.add(link, kind)
+    except home.Already:
+        pass
+    return True

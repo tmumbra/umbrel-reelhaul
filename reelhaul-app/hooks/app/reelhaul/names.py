@@ -3,14 +3,23 @@ import os
 import re
 
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".webm", ".mpg", ".mpeg"}
+AUDIO = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".ape"}
 SUBTITLES = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"}
 KNOWN_JUNK = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".url", ".html", ".sfv", ".md5"}
+# Never saved: programs have no place in a media library.
+PROGRAMS = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".vbs", ".js", ".ps1", ".lnk", ".jar", ".apk", ".dmg", ".pkg",
+            ".sh", ".app", ".reg", ".hta"}
 EPISODE = re.compile(r"(?i)(?:^|[ ._\-\[(])(?:s(\d{1,2})[ ._]?e(\d{1,3})|(\d{1,2})x(\d{2,3}))(?!\d)")
 _EPISODE_ONLY = re.compile(r"(?i)(?:^|[ ._\-\[(])(?:episode|ep)[ ._]?(\d{1,3})(?!\d)")
 _SHOW_YEAR = re.compile(r"(.+?)[ (\[]+((?:19|20)\d\d)[)\]]?$")
 YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?![\dp])")
 QUALITY = re.compile(r"(?i)\b(?:2160p|1080p|720p|480p|4k|uhd|web[ -]?dl|webrip|web|bluray|blu-ray|brrip|bdrip|dvdrip"
                      r"|hdtv|remux|x26[45]|h ?26[45]|hevc)\b")
+QUALITIES = ("2160p", "1080p", "720p", "480p")  # the best first
+_LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
+_FOUR_K = re.compile(r"(?i)\b(?:4k|uhd)\b")
+_FILMED = re.compile(r"(?i)\b(?:hd ?cam|cam ?rip|cam|hd ?ts|ts ?rip|telesync|telecine|hd ?tc|screener|dvd ?scr|workprint)\b|(?<=\w )TS\b")
+_TWO_EPISODES = re.compile(r"(?i)s\d{1,2}[ ._]?e(\d{1,3})(?:[ ._]?-[ ._]?e?|e)(\d{1,3})(?![\dp])")
 _SEASON = re.compile(r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,2}))?(?![\da-z])")
 _YEAR_IN_BRACKETS = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
 _SAMPLE_NAME = re.compile(r"(?i)^(sample|sample-.+|.+[-.]sample)$")
@@ -59,6 +68,25 @@ def episode(name):
     return (spaced(name[:m.start()]), int(m[1] or m[3]), int(m[2] or m[4])) if m else None
 
 
+def episodes_in(name):
+    """All episode numbers in one file name: "Show.S01E01-E02" holds two."""
+    two, one = _TWO_EPISODES.search(name), episode(name)
+    if two and int(two[1]) < int(two[2]) < int(two[1]) + 5:
+        return list(range(int(two[1]), int(two[2]) + 1))
+    return [one[2]] if one else []
+
+
+def quality_of(name):
+    """"1080p" and the like, or an empty text."""
+    found = _LINES.search(name)
+    return found[0].lower() if found else "2160p" if _FOUR_K.search(spaced(name)) else ""
+
+
+def is_filmed(name):
+    """A recording made in a cinema."""
+    return bool(_FILMED.search(spaced(name)))
+
+
 def episode_only(name):
     """(show, episode) from "Some Show Episode 5", which names no season, or None.
 
@@ -80,6 +108,13 @@ def season_of(name):
     return int(m[1] or m[2]) if m else 0
 
 
+def seasons_of(name):
+    """(first, last) season of "Some.Show.S01-S05". They are equal for one season, and 0 without any."""
+    m = _SEASON.search(spaced(name))
+    first = int(m[1] or m[2]) if m else 0
+    return first, max(first, int(m[3] or 0)) if m else 0
+
+
 def movie_name(name):
     """'Some.Film.2011.1080p' -> ('Some Film', '2011')"""
     text = spaced(stem(name))
@@ -94,7 +129,7 @@ def folder_name(name):
     """'Some.Show.S02.1080p.WEB' -> 'Some Show, Season 2'. A name without such marks stays as it is."""
     found = episode(name)
     if found and found[0]:
-        return "%s S%02dE%02d" % found
+        return "%s, Season %d, Episode %d" % found
     text = spaced(name)
     year = _YEAR_IN_BRACKETS.search(text)
     season = _SEASON.search(text)

@@ -7,7 +7,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import catalog, downloads, emby, engine, home, library, pictures, vpn
+from . import (captions, catalog, downloads, emby, engine, finder, home, library, missing, paths, pictures, schedule, search, subtitles,
+               vpn)
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, lock, problems, save_config, view
@@ -29,9 +30,13 @@ def status():
             "disk": {"problem": problem, "free": None if problem else shutil.disk_usage(library.ROOT).free},
             "services": {s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems},
             "emby_url": config["emby_url"],
+            "folders": config["folders"], "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
+            "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
+            "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
+            "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES)},
             "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
                      "waiting": home.waiting_for_engine(),
-                     "videos": len(library.found["videos"]), "items": home.for_page()}}
+                     "videos": len(library.found["videos"]) + len(library.found["others"]), "items": home.for_page()}}
 
 
 def connect(body):
@@ -86,9 +91,50 @@ def set_home(body):
             engine.prepare(config["vpn_settings"])
 
 
+def set_options(body):
+    """The settings that need nothing but their new value."""
+    allowed = {"clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "quality": search.QUALITIES[:3]}
+    new = {name: body[name] for name in allowed if name in body}
+    if not new or not all(any(value is choice or isinstance(choice, str) and value == choice for choice in allowed[name])
+                          for name, value in new.items()):
+        raise Problem("Unknown setting")
+    with lock:
+        before = {name: config[name] for name in new}
+        config.update(new)
+        try:
+            save_config()
+        except Problem:
+            config.update(before)
+            raise
+        if "quality" in new or "missing" in new:
+            view["version"] += 1  # other titles count as low quality or incomplete now
+    missing.look_now()
+
+
+def files():
+    return dict(catalog.for_page(), missing=missing.for_page())
+
+
+def choose_folder(body):
+    library.choose_folder(body.get("kind"), body.get("folder"))
+    catalog.suggest_all()
+
+
+def seen(_):
+    """The user saw what is ready, so the list clears itself."""
+    downloads.forget_finished()
+    home.forget_finished()
+
+
+def download_found(body):
+    """Download one search result."""
+    link, kind = search.link(body.get("id"))
+    home.add(link, kind)
+
+
 def add_link(body):
     if body.get("source") == "local":
-        return home.add(body.get("url"))
+        return home.add(body.get("url"), body.get("kind") or "")
     link, cloud = str(body.get("url") or "").strip(), CLOUDS.get(body.get("source"))
     if not cloud or not re.match(r"^(https?://|magnet:\?)", link):
         raise Problem("Paste a link that starts with http, https or magnet")
@@ -100,6 +146,23 @@ ACTIONS = {
     "/api/refresh": lambda body: catalog.refresh(),
     "/api/sort": lambda body: catalog.answer(body.get("key"), body.get("kind")),
     "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")),
+    "/api/delete": lambda body: catalog.delete(body.get("keys")),
+    "/api/folder": choose_folder,
+    "/api/options": set_options,
+    "/api/preview": lambda body: home.preview(body.get("url")),
+    "/api/sources": lambda body: search.sources(),
+    "/api/sources/choose": lambda body: search.choose(body.get("sources")),
+    "/api/search": lambda body: search.find(body.get("query")),
+    "/api/search/wake": lambda body: finder.wake() if config["sources"] else None,
+    "/api/search/download": download_found,
+    "/api/schedule": lambda body: schedule.add(body.get("title"), body.get("kind"), body.get("year")),
+    "/api/missing": lambda body: missing.find(body.get("title")),
+    "/api/schedule/episodes": lambda body: schedule.add_episodes(body.get("title"), body.get("episodes")),
+    "/api/schedule/better": lambda body: schedule.add_better(body.get("keys")),
+    "/api/subtitles": lambda body: captions.choose(body.get("languages")),
+    "/api/schedule/remove": lambda body: schedule.remove(body.get("id")),
+    "/api/seen": seen,
+    "/api/remove": lambda body: downloads.remove(body.get("id")),
     "/api/retry": lambda body: downloads.retry(body.get("id")),
     "/api/add": add_link,
     "/api/home": set_home,
@@ -127,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             self.reply(200, status())
         elif path == "/api/files":
-            self.reply(200, catalog.for_page())
+            self.reply(200, files())
         elif path == "/api/picture":
             picture = pictures.get(dict(urllib.parse.parse_qsl(query)).get("key"))
             if picture:
@@ -154,8 +217,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError
-            action(body)
-            self.reply(200, status())
+            result = action(body)
+            self.reply(200, dict(status(), result=result))
         except Problem as problem:
             self.reply(400, {"error": str(problem)})
         except ValueError:

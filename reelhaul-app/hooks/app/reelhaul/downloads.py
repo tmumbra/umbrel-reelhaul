@@ -8,11 +8,11 @@ import traceback
 import urllib.error
 import uuid
 
-from . import catalog, emby, library
+from . import catalog, emby, library, news, paths
 from .clouds import CLOUDS
 from .names import VIDEO, episode, ext_of
 from .net import Problem, open_file
-from .state import config, jobs, lock, save_jobs, videos
+from .state import config, copies, jobs, lock, save_copies, save_jobs, videos
 
 SPARE = 5 * 1000 ** 3  # always leave this much free on the disk
 MAX_TRIES = 8
@@ -79,12 +79,43 @@ def retry(job_id):
     _wake.set()
 
 
+def remove(job_id):
+    """Stop a download and forget it. A saved video stays, and so does the one in the cloud."""
+    with lock:
+        job = jobs.get(str(job_id))
+        if not job:
+            raise Problem("That download is already gone")
+        _forget([job])
+
+
+def forget_finished():
+    """Finished downloads leave the list. The films stay."""
+    with lock:
+        finished = [job for job in jobs.values() if job["state"] == "done" and not job["note"]]
+        if finished:
+            _forget(finished)
+
+
+def _forget(gone):
+    """Before deleting from a cloud, Reelhaul must know which copies on the disk it checked. Only that is kept."""
+    for job in gone:
+        copies.update({tag: {"path": saved["path"], "size": saved["size"]} for tag, saved in job["saved"].items() if saved["confirmed"]})
+    for tag in [tag for tag, copy in copies.items() if not os.path.isfile(os.path.join(library.ROOT, copy["path"]))]:
+        del copies[tag]
+    if copies or gone:
+        save_copies()
+    for job in gone:
+        jobs.pop(job["id"], None)
+    save_jobs()
+
+
 def for_page():
     with lock:
         newest = sorted(jobs.values(), key=lambda job: -job["created"])
         latest = [j for j in newest if j["state"] in ACTIVE] + [j for j in newest if j["state"] not in ACTIVE][:50]
         return [dict({k: job[k] for k in ("id", "state", "gone", "note", "done", "total", "speed", "error", "emby")},
-                     name=job["row"]["name"], source=CLOUDS[job["row"]["source"]].NAME,
+                     name=job["row"]["name"], key=job["row"]["key"], title=job["row"].get("title") or job["row"]["name"],
+                     season=job["row"].get("season", 0), kind=job["row"].get("kind", "movie"), source=CLOUDS[job["row"]["source"]].NAME,
                      folder=job["choice"] or job["row"].get("to", ""),
                      files=[s["path"] for s in job["saved"].values()]) for job in latest]
 
@@ -122,20 +153,28 @@ def _run(job):
             job["complete"] = True
             save_jobs()
         job.update(speed=0, tries=0, emby=bool(config["emby_key"]) and emby.scan())
-        if job["delete"] and not job["gone"]:
+        if job["delete"] and not job["gone"] and job["id"] in jobs:
             try:
                 delete_from_cloud(job)
             except Exception as error:
                 job["note"] = str(error)
         job["state"] = "done"
+        _tell(job, job["note"] or "Ready")
     except Problem as problem:
+        if job["id"] not in jobs:
+            return  # the user removed it
         if problem.temporary:
             _try_later(job, str(problem))
         else:
             job.update(state="error", error=str(problem), speed=0)
+            _tell(job, str(problem))
     except Exception as error:  # usually network trouble
         _try_later(job, "Interrupted: %s" % getattr(error, "reason", error))
     save_jobs()
+
+
+def _tell(job, what):
+    news.tell(job["row"].get("title") or job["row"]["name"], what)
 
 
 def _try_later(job, reason):
@@ -208,6 +247,8 @@ def _save_one(job, f, tag, place, before):
 def _saved_earlier(tag, path):
     with lock:
         earlier = [job["saved"].get(tag) for job in jobs.values()]
+        if tag in copies and copies[tag]["path"] == path and copies[tag]["size"] == os.path.getsize(os.path.join(library.ROOT, path)):
+            return True
     return any(saved and saved["path"] == path and saved["confirmed"] for saved in earlier)
 
 
@@ -231,9 +272,13 @@ def _fetch(job, f, part, before):
         have = have if resumed else 0
         length = int(response.headers.get("Content-Length") or 0)
         total = have + length if length else f["size"]
-        if total and shutil.disk_usage(library.ROOT).free < total - have + SPARE and not library.ALLOW_SAME_DISK:
+        if total and shutil.disk_usage(library.ROOT).free < total - have + SPARE and not paths.SAME_DISK_IS_FINE:
             raise Problem("Not enough free space on the external disk")
-        have = _copy(job, response, part, have, before)
+        try:
+            have = _copy(job, response, part, have, before)
+        except Problem:  # the user removed it
+            os.remove(part)
+            raise
     if total and have != total:
         raise OSError("connection closed early")
     if f["size"] and have != f["size"]:
@@ -259,6 +304,8 @@ def _copy(job, response, part, have, before):
             since, seen, unsynced = time.time(), 0, 0
             while True:
                 chunk = response.read(CHUNK)
+                if job["id"] not in jobs:
+                    raise Problem("Removed")
                 if not chunk:
                     break
                 out.write(chunk)

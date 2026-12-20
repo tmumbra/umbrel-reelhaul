@@ -1,8 +1,8 @@
 """Reelhaul saves chosen Put.io and Offcloud videos to a media disk, downloads magnets at home, and tells Emby.
 
 Safety rules, on purpose:
-  * downloads only what the user picked, when the user presses a button
-  * never deletes or overwrites the user's saved files, only its own unfinished downloads
+  * downloads only what the user picked or scheduled
+  * deletes a saved file only when the user selects it and confirms, and never overwrites one
   * deletes from a cloud only when asked to, and only after the files are on the disk at full size
   * never counts a file that was already on the disk as a safe copy, unless Reelhaul saved it
   * never writes unless the library folder is a separate, mounted disk

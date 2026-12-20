@@ -1,0 +1,211 @@
+"""Finds a title in the user's sources, and turns many messy names into a short, clean list."""
+import hashlib
+import re
+import threading
+import time
+
+from . import finder, home, library
+from .identify import agree
+from .names import QUALITIES, is_filmed, movie_name, norm, quality_of, seasons_of, spaced, title_of
+from .net import Problem
+from .state import config, load, lock, save, save_config
+
+_SMALLEST_VIDEO = 50 * 1000 ** 2  # anything smaller is not the film it claims to be
+_TITLES, _VERSIONS = 20, 12
+_LIST_AGE = 7 * 86400
+
+_offers = {}  # id -> one result, for as long as the page may ask for it
+_asking = threading.Lock()
+
+
+# ---------- sources ----------
+def sources():
+    """Every source the user can choose from. The list is kept, so the helper need not start each time."""
+    kept = load("sources.json")
+    if kept.get("list") and time.time() - kept["at"] < _LIST_AGE:
+        return kept["list"]
+    finder.wait_until_ready()
+    found = finder.known_sources()
+    if not found:
+        raise Problem("The list of sources is not ready yet. Try again in a minute.")
+    save("sources.json", {"at": time.time(), "list": found})
+    return found
+
+
+def choose(ids):
+    """Search these sources from now on. Returns the names of those that did not answer and are left out."""
+    names = {source["id"]: source["name"] for source in sources()}
+    if not isinstance(ids, list) or not all(isinstance(each, str) and each in names for each in ids):
+        raise Problem("Unknown source")
+    wanted = {each: names[each] for each in ids}
+    if wanted:
+        finder.wait_until_ready()
+    failed = finder.use(wanted) if wanted else []
+    if wanted:
+        finder.wake()  # the next search follows soon
+    with lock:
+        before = config["sources"]
+        config["sources"] = {each: name for each, name in wanted.items() if name not in failed}
+        try:
+            save_config()
+        except Problem:
+            config["sources"] = before
+            raise
+    return failed
+
+
+# ---------- searching ----------
+def find(query):
+    """{"titles": what was found, "silent": sources that did not answer}"""
+    query = spaced(str(query or ""))[:200]
+    if len(norm(query)) < 2:
+        raise Problem("Type a title first")
+    if not config["sources"]:
+        raise Problem("Choose your sources in Settings first")
+    with _asking:  # one search at a time, so the helper stays small
+        finder.wait_until_ready()
+        finder.use(config["sources"])
+        releases, silent = finder.search(query)
+        finder.wake()
+        return {"titles": arrange(query, releases), "silent": silent}
+
+
+def link(offer_id):
+    """(magnet link, kind) of one result."""
+    offer = _offers.get(str(offer_id))
+    if not offer:
+        raise Problem("This list is old. Search again.")
+    finder.wait_until_ready()
+    return finder.magnet(offer["release"]), offer["kind"]
+
+
+def identity(offer_id):
+    """The identity of the download behind one result, or None if the list is old."""
+    offer = _offers.get(offer_id)
+    return str(offer["release"].get("infoHash") or "").lower() if offer else None
+
+
+def arrange(query, releases):
+    """One entry for each movie or show, with its seasons and episodes, and the best version first."""
+    wanted = home.guess(query)
+    words = set(_words(wanted["title"]))
+    offers = [offer for offer in map(_offer, releases) if offer and words <= set(_words(offer["release"]["title"]))]
+    agree([offer["what"] for offer in offers])
+    _fill_years(offers)
+    titles = {}
+    for offer in offers:
+        what = offer["what"]
+        titles.setdefault((offer["kind"], norm(what["shown"]), what["year"] if offer["kind"] == "movie" else ""), []).append(offer)
+    found = [_title(same, wanted) for same in titles.values()]
+    found.sort(key=lambda title: (_distance(title, query, wanted), -title.pop("seeds")))
+    _remember(offers)
+    return found[:_TITLES]
+
+
+def _fill_years(offers):
+    """A film without a year is the one with the same name, unless two films share that name."""
+    films, years = [offer["what"] for offer in offers if offer["kind"] == "movie"], {}
+    for what in films:
+        if what["year"]:
+            years.setdefault(norm(what["shown"]), set()).add(what["year"])
+    for what in films:
+        known = years.get(norm(what["shown"]), ())
+        if not what["year"] and len(known) == 1:
+            what["year"] = next(iter(known))
+
+
+def _distance(title, query, wanted):
+    """0 for exactly what was typed. "Blade Runner 2049" is a title, and "Blade Runner 1982" a title with its year."""
+    name = norm(title["title"])
+    return 0 if norm(query) in (name, name + title["year"]) else 1 if name == norm(wanted["title"]) else 2
+
+
+def _words(text):
+    return [norm(word) for word in re.split(r"[\W_]+", text.lower().replace("'", "")) if norm(word)]
+
+
+def _offer(release):
+    """One result, understood. None for what nobody can or should download."""
+    name, size, seeds = release.get("title") or "", release.get("size") or 0, release.get("seeders")
+    if not name or seeds == 0 or release.get("protocol", "torrent") != "torrent":
+        return None
+    says = {finder.MEDIA.get(category["id"] // 1000) for category in release.get("categories") or []} - {None}
+    kind, what = _understand(name, says)
+    if kind in ("movie", "tv") and 0 < size < _SMALLEST_VIDEO:
+        return None
+    part, label = _part(name, what) if kind == "tv" else ((0, 0, 0), "")
+    identity = str(release.get("infoHash") or release.get("guid") or name).lower()
+    return {"id": hashlib.sha256(identity.encode()).hexdigest()[:16], "release": release, "kind": kind, "what": what, "part": part,
+            "label": label, "quality": quality_of(name), "filmed": is_filmed(name), "seeds": seeds or 1, "size": size}
+
+
+def _understand(name, says):
+    """(kind, what it is). An episode number in the name is stronger than what the source says."""
+    what = home.guess(name)
+    kind = home.kind_of(name, what)
+    if kind != "tv" and len(says) == 1:
+        kind = next(iter(says))
+    if kind in ("music", "other"):
+        return kind, dict(what, kind=kind, title=title_of(name), year="", season=0, episode=0)
+    if kind == "tv" and what["kind"] != "tv":  # "Some Show Complete Series"
+        what = dict(library.identify_files([{"name": "S01E01.mkv", "path": [name]}], "home")[0], season=0, episode=0)
+    return kind, what
+
+
+def _part(name, what):
+    """(order, label) of what one result holds of a show."""
+    first, last = seasons_of(name)
+    if what["episode"]:
+        return (2, what["season"], what["episode"]), "Season %d, Episode %d" % (what["season"], what["episode"])
+    if last > first:
+        return (0, first, last), "Seasons %d to %d" % (first, last)
+    return ((1, first, 0), "Season %d" % first) if first else ((0, 0, 0), "All seasons")
+
+
+def _rank(offer):
+    """Lower is better: a proper copy, that will arrive, in the quality the user likes, from many people."""
+    try:
+        steps = QUALITIES.index(offer["quality"]) - QUALITIES.index(config["quality"])
+    except ValueError:
+        steps = 9
+    return offer["filmed"], offer["seeds"] < 3, abs(steps) + (.5 if steps < 0 else 0), -offer["seeds"]
+
+
+def _title(offers, wanted):
+    what, parts = offers[0]["what"], {}
+    for offer in offers:
+        parts.setdefault(offer["part"], []).append(offer)
+    chosen = _asked_for(parts, wanted) or parts
+    return {"title": what["shown"], "year": what["year"], "kind": offers[0]["kind"], "seeds": sum(offer["seeds"] for offer in offers),
+            "parts": [{"label": same[0]["label"], "season": same[0]["what"]["season"], "episode": same[0]["what"]["episode"],
+                       "until": seasons_of(same[0]["release"]["title"])[1], "have": _have(same[0]), "versions": _versions(same)} for _, same in sorted(chosen.items())]}
+
+
+def _asked_for(parts, wanted):
+    """Only the season or episode the user typed, and what contains it."""
+    season, number = wanted["season"], wanted["episode"]
+    if not season:
+        return {}
+    return {part: offers for part, offers in parts.items()
+            if part == (2, season, number) or part[:2] == (1, season) or (part[0] == 2 and part[1] == season and not number)}
+
+
+def _have(offer):
+    what = offer["what"]
+    if offer["kind"] == "movie":
+        return norm(what["title"]) + what["year"] in library.found["movies"]
+    return bool(what["episode"]) and (norm(what["title"]), what["season"], what["episode"]) in library.found["episodes"]
+
+
+def _versions(offers):
+    seen = {}
+    for offer in sorted(offers, key=_rank):
+        seen.setdefault(offer["id"], offer)
+    return [{"id": offer["id"], "quality": offer["quality"], "size": offer["size"], "seeds": offer["seeds"], "filmed": offer["filmed"],
+             "source": offer["release"].get("indexer") or ""} for offer in list(seen.values())[:_VERSIONS]]
+
+
+def _remember(offers):
+    if len(_offers) > 3000:
+        _offers.clear()
+    _offers.update((offer["id"], offer) for offer in offers)

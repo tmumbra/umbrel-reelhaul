@@ -12,7 +12,6 @@ from .net import Problem
 URL = os.environ.get("ENGINE_URL", "http://reelhaul-app_vpn_1:9091/transmission/rpc")
 SWITCH_DIR = os.environ.get("SWITCH_DIR", "/switch")  # read by engine.sh and vpn.sh
 VPN_DIR = os.environ.get("VPN_DIR", "/vpn")  # read by vpn.sh only, because it holds the VPN key
-SWITCH = os.path.join(SWITCH_DIR, "run")  # the engine runs while this file exists
 AT_ONCE = 3
 FIELDS = ["hashString", "name", "percentDone", "leftUntilDone", "sizeWhenDone", "rateDownload", "error",
           "errorString", "status", "metadataPercentComplete", "files"]
@@ -39,12 +38,18 @@ def _write(name, text):
     os.replace(path + ".new", path)
 
 
-def switch(on):
-    """Start or stop the engine."""
-    if on and not os.path.exists(SWITCH):
-        _write("run", "")
-    elif not on and os.path.exists(SWITCH):
-        os.remove(SWITCH)
+def password():
+    """Both helpers accept only Reelhaul, with this password."""
+    return _password
+
+
+def switch(on, name="run"):
+    """Start or stop the engine, or with "search" the search helper. Each runs while its file exists."""
+    path = os.path.join(SWITCH_DIR, name)
+    if on and not os.path.exists(path):
+        _write(name, "")
+    elif not on and os.path.exists(path):
+        os.remove(path)
 
 
 def call(method, **arguments):

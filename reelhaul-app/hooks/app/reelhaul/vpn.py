@@ -13,7 +13,7 @@ NAMES = {"": "No VPN", "proton": "Proton VPN", "mullvad": "Mullvad", "airvpn": "
 # These work with a key alone. The others also need the rest of the WireGuard file.
 _KEY_ONLY = {"proton": {"VPN_SERVICE_PROVIDER": "protonvpn", "PORT_FORWARD_ONLY": "on"},
              "nord": {"VPN_SERVICE_PROVIDER": "nordvpn"}}
-_ALWAYS = {"VPN_TYPE": "wireguard", "FIREWALL_INPUT_PORTS": "9091", "VPN_INTERFACE": "tun0",
+_ALWAYS = {"VPN_TYPE": "wireguard", "FIREWALL_INPUT_PORTS": "9091,9696", "VPN_INTERFACE": "tun0",
            # Lighter, and no questions to other companies.
            "BLOCK_MALICIOUS": "off", "PUBLICIP_ENABLED": "false", "VERSION_INFORMATION": "off"}
 
@@ -81,6 +81,7 @@ def _address(host):
 
 def write(folder, values):
     """Hand the settings to the VPN, in a private file."""
+    values = dict(values, **_ALWAYS)  # settings saved by an older version may miss something
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, "settings")
     fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

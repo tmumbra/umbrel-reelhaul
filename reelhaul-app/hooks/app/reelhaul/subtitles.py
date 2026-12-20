@@ -2,6 +2,7 @@
 
 Emby's rules: https://emby.media/support/articles/Subtitles.html
 """
+import os
 import re
 
 from .names import SUBTITLES, clean, episode, ext_of, movie_name, norm, spaced, stem
@@ -18,6 +19,7 @@ _LANGUAGES = """
 _CODES = {word: words.split()[0] for words in _LANGUAGES.split("|") for word in words.split()[1:] + [words.split()[0].lower()]}
 _FULL_NAMES = {words.split()[0]: next((word for word in words.split()[1:] if len(word) > 3), "other").capitalize()
                for words in _LANGUAGES.split("|")}
+LANGUAGES = {words.split()[0]: words.split()[1] for words in _LANGUAGES.split("|") if "-" not in words.split()[0]}  # "en" -> "eng"
 _REGIONS = {("pt", "br"): "pt-BR", ("zh", "cn"): "zh-CN", ("zh", "tw"): "zh-TW", ("zh", "hk"): "zh-HK", ("zh", "sg"): "zh-SG"}
 _ROLES = {"forced": "forced", "foreign": "forced", "sdh": "sdh", "cc": "sdh"}
 _FOLDER = re.compile(r"(?i)^(?:vob ?)?(?:subs?|subtitles?|srt)$")
@@ -96,6 +98,18 @@ def saved_name(name, video, saved_video, taken):
             rest = _rest("%s(%d)" % (_FULL_NAMES.get(language, "Other"), number), role)
     taken[(saved_video, rest.lower())] = own
     return clean(stem(saved_video) + rest + ext)
+
+
+def code_of(word):
+    """"eng" and "English" become "en"."""
+    return _CODES.get(str(word or "").lower(), "").split("-")[0]
+
+
+def beside(folder, video):
+    """The languages of the subtitles that lie beside this video and carry its name."""
+    own = stem(video).lower() + "."
+    meanings = [_meaning(stem(name)[len(own) - 1:]) for name in os.listdir(folder) if is_subtitle(name) and name.lower().startswith(own)]
+    return {language.split("-")[0] for language, role, _ in meanings if language and role != "forced"}
 
 
 def _rest(language, role):

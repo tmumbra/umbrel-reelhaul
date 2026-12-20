@@ -3,17 +3,25 @@ import json
 import os
 import threading
 
+from . import paths
 from .net import Problem
 
-STATE_DIR = os.environ.get("STATE_DIR", "/data")
+STATE_DIR = paths.STATE
 
 lock = threading.RLock()
 config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://emby_server_1:8096", "emby_key": "",
           "home_on": False, "home_speed": "night", "home_vpn": "", "vpn_settings": {},
+          "folders": {"movie": "Movies", "tv": "TV", "music": "Music", "other": "Other"},  # inside the media folder
+          "clean_cloud": False, "notify": True,
+          "missing": True,  # look for episodes that are missing
+          "subtitles": [],  # languages that every video should have
+          "quality": "1080p", "sources": {},  # where a title is searched: source -> its name
           "answers": {}}  # what the user said about unclear titles: compared name -> "movie" or "tv"
 videos = {}  # key -> one row in the file list
 jobs = {}    # id -> one download
 home = {}    # id -> one magnet that is downloaded at home
+wishes = {}  # id -> one title to download as soon as it is available
+copies = {}  # a short name for one cloud file -> the checked copy on the disk, kept after its download is forgotten
 problems = {"putio": "", "offcloud": "", "emby": ""}
 view = {"version": 1, "checked": 0}  # tells the page when the file list changed
 
@@ -57,8 +65,20 @@ def save_home():
     save("home.json", home)
 
 
+def save_wishes():
+    save("wishes.json", wishes)
+
+
+def save_copies():
+    save("copies.json", copies)
+
+
 def restore():
-    config.update(load("config.json"))
+    os.makedirs(STATE_DIR, exist_ok=True)
+    saved = load("config.json")
+    config.update(saved, folders=dict(config["folders"], **saved.get("folders", {})))
+    copies.update(load("copies.json"))
+    wishes.update(load("wishes.json"))
     videos.update(load("videos.json"))
     jobs.update(load("jobs.json"))
     home.update(load("home.json"))

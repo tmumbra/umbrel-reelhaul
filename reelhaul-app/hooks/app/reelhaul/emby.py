@@ -9,12 +9,13 @@ import urllib.request
 from .net import USER_AGENT, Problem, open_keyed
 from .state import config, problems
 
+_watched = {}        # end of a path -> the names of everybody who saw it to the end
 _known = {}          # end of a path -> {"id", "poster", "server"}
 _look = threading.Event()
 _scanned = [0.0]     # when Emby was last asked to scan
 
 
-def call(method, path, url=None, key=None):
+def call(method, path, url=None, key=None, timeout=20):
     url, key = url or config["emby_url"], key or config["emby_key"]
     if not key:
         raise Problem("Connect Emby in Settings first")
@@ -22,11 +23,11 @@ def call(method, path, url=None, key=None):
                                      data=b"" if method == "POST" else None,
                                      headers={"X-Emby-Token": key, "User-Agent": USER_AGENT})
     try:
-        with open_keyed(request, 20) as response:
+        with open_keyed(request, timeout) as response:
             return response.read()
     except urllib.error.HTTPError as error:
         raise Problem("Emby did not accept the key" if error.code == 401
-                      else "Emby answered with error %d" % error.code)
+                      else "Emby answered with error %d" % error.code, code=error.code)
     except (OSError, ValueError) as error:
         raise Problem("Cannot reach Emby (%s)" % getattr(error, "reason", error))
 
@@ -67,11 +68,31 @@ def look():
     items = json.loads(call("GET", "/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path"))["Items"]
     new = {_end(item["Path"]): {"id": str(item["Id"]), "poster": str(item.get("SeriesId") or item["Id"]),
                                 "server": server} for item in items if item.get("Path")}
-    if new == _known:
+    watched = _read_watched()
+    if new == _known and watched == _watched:
         return False
-    _known.clear()
-    _known.update(new)
+    for old, now in ((_known, new), (_watched, watched)):
+        old.clear()
+        old.update(now)
     return True
+
+
+def _read_watched():
+    watched = {}
+    try:
+        users = json.loads(call("GET", "/Users"))
+        for user in users if isinstance(users, list) else users["Items"]:
+            path = "/Users/%s/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path&IsPlayed=true" % user["Id"]
+            for item in json.loads(call("GET", path))["Items"]:
+                if item.get("Path"):
+                    watched.setdefault(_end(item["Path"]), []).append(str(user["Name"]))
+    except (Problem, ValueError, KeyError, TypeError):
+        return dict(_watched)  # posters do not depend on it
+    return watched
+
+
+def watched_by(path):
+    return _watched.get(_end(path), [])
 
 
 def poster(path):
