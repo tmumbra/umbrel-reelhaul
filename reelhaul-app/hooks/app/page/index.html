@@ -3,193 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8e8cd">
-  <title>Umbrel Reelhaul</title>
+  <meta name="theme-color" content="#f6ead6">
+  <title>Reelhaul</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<header>
-  <div class="side">
-    <button class="round" id="open-menu" popovertarget="menu" aria-label="Menu" title="Menu">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle class="dot" cx="5.5" cy="12" r="1.2"/><circle class="dot" cx="12" cy="12" r="1.2"/><circle class="dot" cx="18.5" cy="12" r="1.2"/></svg>
-    </button>
-    <button class="round" id="open-search" aria-label="Search" title="Search" aria-expanded="false">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/></svg>
-    </button>
-  </div>
-  <h1>Reelhaul</h1>
-  <div class="bar" id="clouds" role="group" aria-label="Cloud">
-    <button data-cloud="" aria-pressed="true">All data</button>
-    <button data-cloud="Put.io" aria-pressed="false">Put.io</button>
-    <button data-cloud="Offcloud" aria-pressed="false">Offcloud</button>
-    <button data-cloud="Local" aria-pressed="false">Local</button>
-  </div>
-  <input type="search" id="search" aria-label="Search movies and shows" placeholder="Search" autocomplete="off" hidden>
-  <div class="side">
-    <button class="round" id="layout">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path class="to-rows" d="M5 7h14M5 12h14M5 17h14"/><path class="to-grid" d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg>
-    </button>
-    <button class="round" id="show-downloads" aria-label="Downloads" title="Downloads">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v11M7.5 11l4.5 4.5L16.5 11M5 20h14"/></svg>
-      <span class="badge" id="active" hidden></span>
-    </button>
-  </div>
+<header id="topbar">
+  <button type="button" class="round" id="open-menu" aria-label="Menu" aria-controls="menu" aria-expanded="false"></button>
+  <a href="#overview">Reelhaul</a>
 </header>
-
-<div id="menu" popover>
-  <p class="dim">Sort by</p>
-  <button data-sort="newest" aria-pressed="true">Newest</button>
-  <button data-sort="title" aria-pressed="false">Name</button>
-  <button data-sort="size" aria-pressed="false">Size</button>
-  <hr>
-  <button id="refresh">Refresh</button>
-  <button id="open-link">Add a link</button>
-  <button id="show-settings">Settings</button>
-</div>
-
+<div id="shade"></div>
+<nav id="menu" aria-label="Main">
+  <a class="logo" href="#overview"><span id="sun"></span>Reelhaul</a>
+</nav>
 <main>
-  <div id="warnings" role="status"></div>
-  <section id="library" hidden>
-    <div class="tabs" role="group" aria-label="Show">
-      <button data-kind="" aria-pressed="true">All</button>
-      <button data-kind="movie" aria-pressed="false">Movies</button>
-      <button data-kind="tv" aria-pressed="false">TV shows</button>
-      <button data-kind="folders" aria-pressed="false">Folders</button>
-    </div>
-    <form id="magnet-form" hidden>
-      <input type="text" id="magnet" aria-label="Magnet link" placeholder="Paste a link" autocomplete="off">
-      <p class="dim" id="magnet-said" role="status"></p>
-    </form>
-    <div id="shelves"></div>
-  </section>
-  <section class="empty" id="welcome" hidden>
-    <h2>Welcome to Reelhaul</h2>
-    <p>Connect Put.io or Offcloud to see your movies and shows.</p>
-    <button class="main" id="connect-cloud">Connect a cloud</button>
-  </section>
+  <p class="card bad" id="lost" role="status" hidden>No connection to the server. Trying again.</p>
+  <input type="search" id="search" class="field" autocomplete="off" hidden>
+  <div id="content"></div>
 </main>
-
-<footer id="tray" inert>
-  <button class="quiet" id="clear">Clear</button>
-  <div class="tray-text">
-    <p id="summary" role="status"></p>
-    <p class="dim" id="free"></p>
-  </div>
-  <button class="quiet" id="choose-folders">Save to</button>
-  <p class="bad" id="error" role="alert"></p>
-  <button class="pull main" data-delete="no">Pull only</button>
-  <button class="pull" data-delete="yes">Pull and delete</button>
-</footer>
-
-<dialog id="downloads" aria-labelledby="downloads-title">
-  <div class="dialog-head"><h2 id="downloads-title">Downloads</h2><button data-close>Done</button></div>
-  <div class="card" id="no-emby" hidden>
-    <p><b>Emby is not connected.</b> Your media is saved, but Emby can take hours to show it.</p>
-    <button id="connect-emby">Connect Emby</button>
-  </div>
-  <div id="jobs"></div>
-</dialog>
-
-<dialog id="link" aria-labelledby="link-title">
-  <div class="dialog-head"><h2 id="link-title">Add a link</h2><button data-close>Done</button></div>
-  <form id="add-link">
-    <p class="dim">Your cloud downloads it. Then it appears in your library.</p>
-    <input type="text" name="url" aria-label="Link or magnet" placeholder="Paste a link or magnet" autocomplete="off">
-    <fieldset class="bar" aria-label="Send to">
-      <label><input type="radio" name="source" value="putio" checked>Put.io</label>
-      <label><input type="radio" name="source" value="offcloud">Offcloud</label>
-    </fieldset>
-    <button class="main">Send to my cloud</button>
-    <p class="dim" id="link-result" role="status"></p>
-  </form>
-</dialog>
-
-<dialog id="show" aria-labelledby="show-title">
-  <div class="dialog-head"><h2 id="show-title"></h2><button data-close>Done</button></div>
-  <div id="show-episodes"></div>
-</dialog>
-
-<dialog id="folders" aria-labelledby="folders-title">
-  <div class="dialog-head"><h2 id="folders-title">Where to save</h2><button data-close>Done</button></div>
-  <div class="list" id="folder-list"></div>
-</dialog>
-
-<dialog id="settings" aria-labelledby="settings-title">
-  <div class="dialog-head"><h2 id="settings-title">Settings</h2><button data-close>Done</button></div>
-  <div class="bar" id="appearance" role="group" aria-label="Appearance">
-    <button data-theme="day" aria-label="Day" title="Day" aria-pressed="true">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>
-    </button>
-    <button data-theme="night" aria-label="Night" title="Night" aria-pressed="false">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/></svg>
-    </button>
-    <button data-theme="auto" aria-label="Same as this device" title="Same as this device" aria-pressed="false">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H4zM12 16v4M8.5 20h7"/></svg>
-    </button>
-  </div>
-  <h3>Accounts</h3>
-  <div class="group">
-  <details name="account" data-service="putio">
-    <summary>Put.io<span class="state"></span></summary>
-    <form>
-      <ol>
-        <li>Open <a href="https://app.put.io/oauth" target="_blank" rel="noreferrer">app.put.io/oauth</a> and create an app.</li>
-        <li>Click its key icon and copy the OAuth token.</li>
-        <li>Paste it here.</li>
-      </ol>
-      <div class="line"><input type="password" name="key" aria-label="Put.io key" autocomplete="off"><button class="main">Connect</button></div>
-      <p role="status"></p>
-    </form>
-  </details>
-  <details name="account" data-service="offcloud">
-    <summary>Offcloud<span class="state"></span></summary>
-    <form>
-      <ol>
-        <li>Open <a href="https://offcloud.com/#/account" target="_blank" rel="noreferrer">your Offcloud account</a>.</li>
-        <li>Copy the API Key.</li>
-        <li>Paste it here.</li>
-      </ol>
-      <div class="line"><input type="password" name="key" aria-label="Offcloud key" autocomplete="off"><button class="main">Connect</button></div>
-      <p role="status"></p>
-    </form>
-  </details>
-  <details name="account" data-service="emby">
-    <summary>Emby<span class="state"></span></summary>
-    <form>
-      <ol>
-        <li>In Emby, open Settings, Advanced, API Keys.</li>
-        <li>Copy the key for Reelhaul, or make a new one.</li>
-        <li>Paste it here. Leave the address as it is.</li>
-      </ol>
-      <input type="text" name="url" aria-label="Emby address" autocomplete="off">
-      <div class="line"><input type="password" name="key" aria-label="Emby key" autocomplete="off"><button class="main">Connect</button></div>
-      <p role="status"></p>
-    </form>
-  </details>
-  </div>
-  <p class="dim">Your keys stay on this Umbrel and are never shown again.</p>
-  <h3>Local</h3>
-  <div class="group">
-    <label class="one">Download at home<input type="checkbox" role="switch" id="home-on"></label>
-    <div class="more shut" id="home-more">
-      <details class="choice" id="vpn"><summary>VPN<span class="state on"></span></summary><div class="options"></div></details>
-      <div class="more shut" id="vpn-key">
-        <form id="vpn-form">
-          <ol>
-            <li>Open your <span id="vpn-name"></span> account.</li>
-            <li>Make a WireGuard file there, and open it.</li>
-            <li>Copy everything in it, and paste it here.</li>
-          </ol>
-          <div class="line"><textarea name="key" aria-label="WireGuard file" placeholder="Paste it here" rows="1" autocomplete="off" spellcheck="false"></textarea><button class="main">Connect</button></div>
-          <p class="bad" role="status"></p>
-        </form>
-      </div>
-      <details class="choice" id="speed"><summary>Speed<span class="state on"></span></summary><div class="options"></div></details>
-    </div>
-  </div>
-  <p class="dim" id="home-said"></p>
-</dialog>
+<p id="notice" role="status"></p>
+<dialog id="dialog" tabindex="-1" aria-labelledby="dialog-title"></dialog>
 </body>
 </html>
