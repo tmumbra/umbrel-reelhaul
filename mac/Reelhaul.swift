@@ -154,7 +154,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         content.title = String(title.prefix(100))
         content.body = String((news["text"] ?? "").prefix(200))
         content.sound = .default
+        if let poster = picture(from: news["picture"] ?? "") { content.attachments = [poster] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    /// The poster that comes with the news. macOS moves the file into its own store.
+    private func picture(from text: String) -> UNNotificationAttachment? {
+        guard let data = Data(base64Encoded: text), data.count > 100 else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + (data.first == 0x89 ? ".png" : ".jpg"))
+        guard (try? data.write(to: file)) != nil else { return nil }
+        return try? UNNotificationAttachment(identifier: "poster", url: file)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
