@@ -4,7 +4,7 @@
 
 **Plato had shadows on a cave wall. You have Emby.**
 
-Reelhaul manages the media on your home server: what you have, what is missing, and what is on its way. You watch in Emby.
+Reelhaul manages the media on your home server or your Mac: what you have, what is missing, and what is on its way. You watch in Emby.
 
 ![The overview, with example media](docs/screenshot.png)
 
@@ -15,11 +15,11 @@ Reelhaul manages the media on your home server: what you have, what is missing, 
 | **Umbrel** | In the App Store menu, open **Community App Stores** and add `https://github.com/tmumbra/umbrel-reelhaul` |
 | **Mac** | [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) |
 
-The Mac app is a window to the Reelhaul on your Umbrel, so install that first.
+Both are complete, and neither needs the other.
 
 ## What it does
 
-- **One library:** movies, TV shows, music and other media on your server, next to your Put.io and Offcloud
+- **One library:** movies, TV shows, music and other media in one place, next to your Put.io and Offcloud
 - **Downloads:** search the sources you choose, or paste a magnet link. Everything goes into the right folder
 - **Ready to watch:** with Emby connected, Reelhaul checks that a new video opens and is not too short, and only then tells you. If it is faulty, it looks for another version
 - **Schedule:** choose a title that is not available yet, and Reelhaul downloads it when it is
@@ -27,7 +27,7 @@ The Mac app is a window to the Reelhaul on your Umbrel, so install that first.
 - **Cleanup:** see duplicates, watched titles and low quality, and get a better version
 - **Subtitles:** the ones in a download come along, and Emby finds the rest in your languages
 - **No upload:** nothing you download is shared with others, not even while it downloads
-- **VPN:** optional. If it stops, downloads stop
+- **VPN:** optional. On Umbrel, downloads stop if it stops. On a Mac, they use the VPN of the Mac
 
 ![Missing episodes, with example media](docs/missing.png)
 
@@ -50,13 +50,14 @@ You need an external disk with a media folder. Emby on the same Umbrel, Put.io a
 
 ## Install on your Mac
 
-It runs on macOS 14 or newer, with an Apple or an Intel chip.
+It runs on macOS 14 or newer, with an Apple or an Intel chip. Everything it needs is inside: no server, and nothing else to install.
 
 1. [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip), and move **Reelhaul** to your Applications folder.
 2. Open it. The app has no paid Apple certificate, so macOS stops it the first time. Open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
-3. Confirm the address of your Umbrel, and allow notifications.
+3. Everything is saved in your Downloads folder. To use another folder or disk, press **Choose** next to **Save to** in **Settings**.
+4. To download, turn on **Local downloads** in **Settings**, and choose your search sources. Put.io, Offcloud and Emby are optional.
 
-In the Reelhaul menu, **Open Magnet Links with Reelhaul** sends every magnet link you click to your Umbrel. The link only opens there: you press **Download**. You can also build the app yourself with `sh mac/build.sh`.
+In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet link you click to Reelhaul. Nothing starts until you press **Download**. Downloads run while the app is open. You can also build the app yourself with `sh mac/build.sh`.
 
 ## Good to know
 
@@ -70,7 +71,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** sends every magnet lin
 
 **A faulty download.** It stays on your disk until you delete it. Reelhaul tries up to three versions, then leaves the choice to you.
 
-**Resources.** The engine ([Transmission](https://transmissionbt.com)), the search and the VPN ([Gluetun](https://github.com/qdm12/gluetun)) run only while there is work, and have fixed limits for memory and processor.
+**Resources.** The engine ([Transmission](https://transmissionbt.com)), the search and the VPN ([Gluetun](https://github.com/qdm12/gluetun)) run only while there is work. On Umbrel they have fixed limits for memory and processor.
 
 **Automatic subtitles.** They use the Open Subtitles account you sign in to in Emby.
 

@@ -32,7 +32,8 @@ The app lives in `reelhaul-app/hooks/app`. Umbrel copies `hooks` again on every 
 | `reelhaul/captions.py` | Lets Emby find missing subtitles |
 | `reelhaul/emby.py` | Asks Emby to scan, for posters, and for what was watched |
 | `reelhaul/pictures.py` | Passes pictures on to the page |
-| `reelhaul/news.py` | Notifications, when the server itself runs on a Mac |
+| `reelhaul/news.py` | Notifications on a Mac |
+| `reelhaul/tools.py` | Runs Transmission and Prowlarr on a Mac, only while there is work |
 | `reelhaul/net.py` | Web requests that protect account keys |
 | `reelhaul/paths.py` | Where things are kept, on Umbrel and on a Mac |
 | `reelhaul/state.py` | Everything the app remembers |
@@ -40,7 +41,7 @@ The app lives in `reelhaul-app/hooks/app`. Umbrel copies `hooks` again on every 
 
 `reelhaul-app/hooks/engine` holds the three small scripts that run Transmission, Prowlarr and Gluetun only while there is work.
 
-`mac/` holds the Mac app, one Swift file. `sh mac/build.sh` builds it with Apple's free command line tools.
+`mac/` holds the Mac app. One Swift file shows the window and runs the same app code with its own Python. `mac/tools.sh` collects Python, Prowlarr and Transmission, and checks the fingerprint of every download. `sh mac/build.sh` does it all with Apple's free command line tools, plus CMake the first time, to build Transmission.
 
 ## Rules that must stay true
 
@@ -51,7 +52,8 @@ These are also in `reelhaul/__init__.py`. A change that breaks one will not be m
 - Delete a saved file only when the user selects it and confirms. Never overwrite one.
 - Delete from a cloud only after every copied file is on the disk at its full size.
 - Never count a file that was already on the disk as a safe copy, unless Reelhaul saved it.
-- Never write anything unless the media folder is a separate, mounted disk.
+- On Umbrel, never write anything unless the media folder is a separate, mounted disk.
+- On a Mac, answer only that Mac, and leave no program running after the app ends.
 - With a VPN chosen, the engine and the search must never reach the internet outside it.
 - Send cloud keys only over HTTPS, and never to a file link or through a redirect.
 

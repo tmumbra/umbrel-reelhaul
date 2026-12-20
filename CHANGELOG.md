@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0
+
+- Reelhaul for Mac is now a complete app. It needs no Umbrel: it searches, downloads and sorts on your Mac
+- It saves to your Downloads folder, or to a folder you choose
+- Faster search: results appear when the first source answers, and slower sources add theirs
+- New search results: equal tiles with a poster, and all versions of a title in one window
+
 ## 2.1.0
 
 - Ready to watch: with Emby connected, a new video is checked before you hear of it. If it does not open or is far too short, Reelhaul looks for another version. The faulty file stays until you delete it
