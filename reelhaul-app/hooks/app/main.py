@@ -3,7 +3,7 @@ import os
 import threading
 import traceback
 
-from reelhaul import catalog, downloads, emby, home, library, state, web
+from reelhaul import captions, catalog, downloads, emby, finder, home, library, missing, schedule, state, web
 
 
 def repair_subtitles():
@@ -29,6 +29,7 @@ def look_at_disk():
         traceback.print_exc()
     library.read()
     catalog.suggest_all()
+    missing.look_now()
 
 
 def main():
@@ -36,6 +37,10 @@ def main():
     state.restore()
     threading.Thread(target=downloads.worker, daemon=True).start()
     threading.Thread(target=home.worker, daemon=True).start()
+    threading.Thread(target=schedule.worker, daemon=True).start()
+    threading.Thread(target=finder.worker, daemon=True).start()
+    threading.Thread(target=missing.worker, daemon=True).start()
+    threading.Thread(target=captions.worker, daemon=True).start()
     threading.Thread(target=emby.watcher, args=(catalog.suggest_all,), daemon=True).start()
     threading.Thread(target=look_at_disk, daemon=True).start()
     web.serve(int(os.environ.get("PORT", "8080")))
