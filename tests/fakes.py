@@ -57,6 +57,8 @@ class Services:
         self.wrong_size = set()  # Put.io files that claim to be bigger than they are
         self.library = None
         self.shows = {}  # what the pretend TVmaze lists: name -> [[season, episode, when it was on television]]
+        self.pages, self.leads = [], {}  # of the pretend Wikipedia: its pages, and the names that lead to others
+        self.questions, self.busy = [], False  # what it was asked, and whether it needs a pause
         self.watched = {}  # person -> the Emby items they saw
         self.subtitles = {}  # Emby item -> the subtitles it can find
         self.saved_subtitles, self.no_account = [], False
@@ -118,16 +120,23 @@ class FakeHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         w, path = self.world, self.path.split("?")[0]
         if path.startswith("/picture/"):
-            return self.send_file(w.pictures[int(path.split("/")[2])])
+            return self.send_file(PICTURE if path.startswith("/picture/show") else w.pictures[int(path.split("/")[2])])
         if path.startswith("/file/putio/"):
             return self.send_file(w.putio[int(path.split("/")[3])]["data"])
         if path.startswith("/file/offcloud/"):
             _, _, _, item, number = path.split("/")
             return self.send_file(w.offcloud[item][1][int(number)][1])
         if path == "/tv/search/shows":
-            return self.answer([{"show": {"id": i, "name": name, "premiered": "2019-01-01"}} for i, name in enumerate(w.shows)])
+            return self.answer([{"show": {"id": i, "name": name, "premiered": "2019-01-01", "image": {"medium": w.url + "/picture/show"}}} for i, name in enumerate(w.shows)])
         if path.startswith("/tv/shows/"):
             return self.answer([{"season": s, "number": e, "airstamp": day + "T20:00:00+00:00"} for s, e, day in list(w.shows.values())[int(path.split("/")[3])]])
+        if path == "/wikipedia":
+            names = dict(urllib.parse.parse_qsl(self.path.partition("?")[2]))["titles"].split("|")
+            w.questions.append(names)
+            if w.busy:
+                return self.answer({}, 429)
+            return self.answer({"query": {"redirects": [{"from": a, "to": b} for a, b in w.leads.items() if a in names],
+                                          "pages": {str(i): page for i, page in enumerate(w.pages) if page["title"] in names + list(w.leads.values())}}})
         if path == "/emby/Users":
             return self.answer([{"Id": name.lower(), "Name": name} for name in w.watched])
         if path.startswith("/emby/Users/"):
@@ -137,7 +146,7 @@ class FakeHandler(BaseHTTPRequestHandler):
             return self.answer(w.subtitles.get(path.split("/")[3], []) if path.endswith("/eng") else [])
         if path == "/emby/Items":
             wanted = dict(urllib.parse.parse_qsl(self.path.partition("?")[2])).get("Ids")
-            return self.answer({"Items": [item for item in w.emby_items if wanted in (None, item["Id"])]})
+            return self.answer({"Items": [item for item in w.emby_items if not wanted or item["Id"] in wanted.split(",")]})
         if path.startswith("/emby/Items/") and path.endswith("/Images/Primary"):
             w.posters.append(path.split("/")[3])
             return self.send_file(PICTURE)
@@ -249,7 +258,8 @@ class AppTest(unittest.TestCase):
         self.url = "http://127.0.0.1:%d" % port
         env = dict(os.environ, STATE_DIR=self.state, LIBRARY_DIR=self.library, PORT=str(port), RETRY_SECONDS="0",
                    PUTIO_API=self.services.url + "/putio", OFFCLOUD_API=self.services.url + "/offcloud",
-                   ALLOW_HTTP="1", ALLOW_SAME_DISK="1", NOTIFY_COMMAND="", TVMAZE_API=self.services.url + "/tv", TVMAZE_PAUSE_SECONDS="0", SUBTITLE_SECONDS="0.1")
+                   ALLOW_HTTP="1", ALLOW_SAME_DISK="1", NOTIFY_COMMAND="", TVMAZE_API=self.services.url + "/tv", TVMAZE_PAUSE_SECONDS="0", SUBTITLE_SECONDS="0.1",
+                   WIKIPEDIA_API=self.services.url + "/wikipedia", READY_SECONDS="0.1", READY_PATIENCE_SECONDS="1")
         env.update(settings)
         self.app = subprocess.Popen([sys.executable, "-B", os.path.join(APP, "main.py")], env=env,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

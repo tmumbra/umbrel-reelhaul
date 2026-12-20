@@ -258,6 +258,7 @@ class Local(AppTest):
             self.post("/api/home", {"speed": speed})
             self.until(lambda: self.engine.limits.get("speed-limit-down-enabled") is limited)
         self.assertEqual(self.engine.limits["download-queue-size"], 3)
+        self.assertEqual((self.engine.limits["speed-limit-up-enabled"], self.engine.limits["speed-limit-up"]), (True, 0))  # nothing is shared
         self.assertEqual(self.post("/api/home", {"speed": "warp"})[0], 400)
 
     def test_subtitles_get_the_name_of_the_film(self):

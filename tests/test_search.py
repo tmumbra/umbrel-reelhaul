@@ -106,7 +106,7 @@ class Search(Local):
         self.finder.server.server_close()
 
     def start(self, **settings):
-        super().start(**dict({"FINDER_URL": self.finder.url, "FINDER_START_SECONDS": "5", "FINDER_PATIENCE_SECONDS": "2"}, **settings))
+        super().start(**dict({"FINDER_URL": self.finder.url, "FINDER_START_SECONDS": "5", "FINDER_PATIENCE_SECONDS": "2", "SOURCES_SETTLE_SECONDS": "0"}, **settings))
 
     def choose(self, *sources):
         code, answer = self.post("/api/sources/choose", {"sources": list(sources or ("alpha",))})
@@ -124,10 +124,29 @@ class Search(Local):
 
     def test_only_public_sources_are_offered_and_none_is_chosen(self):
         _, answer = self.post("/api/sources", {})
-        self.assertEqual([source["name"] for source in answer["result"]], ["Alpha", "Beta"])
+        self.assertEqual([source["name"] for source in answer["result"] if not source["account"]], ["Alpha", "Beta"])
         self.assertEqual(self.get("/api/status")["search"]["sources"], {})
         self.assertEqual(self.post("/api/search", {"query": "Some Film"})[0], 400)
         self.assertEqual(self.post("/api/sources/choose", {"sources": ["closed"]})[0], 400)
+
+    def test_sources_for_members_are_shown_and_cannot_be_chosen(self):
+        self.finder.forms.append(form("tools", "Tools", "private", capabilities={"categories": [{"id": 4000}]}))
+        self.finder.forms.append(form("macs", "Macs", "private", description="A tracker for MAC SOFTWARE"))
+        _, answer = self.post("/api/sources", {})
+        self.assertEqual([source["name"] for source in answer["result"] if source["account"]], ["Closed"])  # and no programs
+
+    def test_a_new_source_appears_by_itself(self):
+        self.post("/api/sources", {})
+        self.finder.forms.append(form("gamma", "Gamma"))
+        names = lambda: [source["name"] for source in self.post("/api/sources", {})[1]["result"]]
+        self.assertNotIn("Gamma", names())
+        path = os.path.join(self.state, "sources.json")
+        with open(path) as f:
+            kept = json.load(f)
+        with open(path, "w") as f:
+            json.dump(dict(kept, at=0), f)
+        self.assertNotIn("Gamma", names())  # the kept list comes at once
+        self.until(lambda: "Gamma" in names())
 
     def test_a_source_that_does_not_answer_is_left_out(self):
         self.finder.broken = {"beta"}
