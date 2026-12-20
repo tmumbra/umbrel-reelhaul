@@ -102,7 +102,7 @@ main { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 36px 60px; 
 .issue { gap: 16px; }
 .issue .badge { width: 56px; height: 56px; border-radius: var(--radius); }
 .issue .pair { width: 240px; margin: 0; }
-#services { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+#services { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 18px; }
 .service { display: grid; justify-items: center; color: inherit; text-decoration: none; }
 .service .badge { width: 56px; height: 56px; margin-bottom: 10px; border-radius: var(--radius); }
 .pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 14px; }
@@ -115,6 +115,7 @@ main { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 36px 60px; 
 .job .ends > :last-child { flex: none; font-variant-numeric: tabular-nums; }
 .job b { font-weight: 600; }
 .job .buttons { display: flex; margin-right: -15px; }
+.job:has(.line) .buttons { justify-content: flex-end; width: 80px; }  /* every bar has the same length */
 .job .round { background: none; color: var(--dim); }
 .job .round:hover { background: var(--fill); color: var(--text); filter: none; }
 .line { height: 6px; margin: 5px 0; overflow: hidden; border-radius: 3px; background: var(--fill); }
@@ -128,6 +129,9 @@ main { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 36px 60px; 
 .tile b, .tile .title .dim { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile b { margin-top: 10px; font-weight: 600; }
 .tile .title .dim { font-weight: 400; }
+.arrived { grid-template-columns: repeat(4, 1fr); }
+a.tile { color: inherit; text-align: center; text-decoration: none; }
+a.tile .dim { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Every picture is the same square, whatever shape it came in. */
 .poster { aspect-ratio: 1; border-radius: var(--radius); }
 .tile .holder { position: absolute; z-index: 1; top: 8px; left: 8px; }
@@ -182,6 +186,9 @@ main { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 36px 60px; 
 .inside .inside { margin-left: 0; padding-left: 24px; }
 .silent { text-align: center; }
 .source { display: flex; align-items: center; gap: 14px; height: 42px; padding: 0 4px; cursor: pointer; }
+.source.off { cursor: default; }
+.source.off > * { opacity: .55; }
+.source.all { height: 48px; margin: 10px 0 -8px; cursor: default; }
 .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .offer .badge { width: 56px; height: 56px; border-radius: var(--radius); }
 .offer .grow { flex-basis: calc(100% - 72px); }
@@ -232,10 +239,11 @@ dialog > .dim + .field { margin-top: 14px; }
 .folder { justify-content: flex-start; gap: 12px; width: 100%; height: 46px; background: none; }
 .folder[aria-pressed=true], .folder:hover { background: var(--pick); filter: none; }
 #notice {
-  position: fixed; z-index: 5; bottom: 28px; left: 50%; max-width: calc(100vw - 32px); padding: 12px 22px; border-radius: var(--radius);
+  position: fixed; z-index: 5; bottom: 28px; left: 50%; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 22px; border-radius: var(--radius);
   background: var(--card); box-shadow: 0 2px 6px rgb(43 36 29 / .1), 0 12px 40px rgb(43 36 29 / .18); font-weight: 500;
   opacity: 0; visibility: hidden; transform: translate(-50%, 12px);
 }
+#notice .mini { width: 56px; height: 56px; border-radius: var(--radius); }
 #notice.up { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 
 /* ---------- smaller screens ---------- */
@@ -264,10 +272,12 @@ dialog > .dim + .field { margin-top: 14px; }
   .issue .pair { width: 100%; }
   .job { gap: 12px; }
   .job .round { width: 32px; }
+  .job:has(.line) .buttons { width: 64px; }
   .job .buttons { margin-right: -11px; }
   .four { grid-template-columns: 1fr 1fr; gap: 0 18px; }
   .card { padding: 18px; }
   .posters { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 18px 12px; }
+  .arrived { grid-template-columns: 1fr 1fr; }
   .table-head { display: none; }
   .table-row:nth-child(2) { border: 0; }
   .table-row .title { grid-template-columns: 36px minmax(0, 1fr) auto; }
