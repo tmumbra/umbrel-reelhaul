@@ -8,7 +8,8 @@ export const KINDS = {
   other: {name: 'Other media', one: 'Other', unit: 'file'},
 };
 export const CLOUDS = {putio: 'Put.io', offcloud: 'Offcloud'};
-export const HERE = 'Local';  // the source of everything on this server
+export const HERE = 'Local';  // the source of everything on this server or Mac
+export const here = () => (store.status?.mac ? 'this Mac' : 'this server');
 
 export const store = {status: null, files: [], missing: {}, version: 0, picked: new Set()};
 

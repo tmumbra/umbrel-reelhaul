@@ -1,73 +1,107 @@
-// What a search found: one line for each movie or show, with its other versions, seasons and episodes inside.
+// What a search found: one tile for each movie or show. Its other versions, seasons and episodes open in a window.
 import {send} from './api.js';
-import {button, count, make, readable} from './dom.js';
-import {attempt, notice} from './notice.js';
+import {button, byId, count, make, readable} from './dom.js';
+import {ask, attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {askSchedule} from './schedule.js';
-import {store} from './store.js';
+import {here, store} from './store.js';
 import {turnOn} from './turnon.js';
 
-export function resultsCard(query, {titles, silent}) {
-  const lines = titles.length ? titles.map(titleLine) : [make('p', 'dim nothing', `Nothing found for “${query}”`)];
-  return make('section', 'card results', make('div', 'top', make('h2', '', 'Results'), make('span', 'dim', titles.length ? count(titles.length, 'title') : '')),
-    ...lines, later(query, titles[0]?.kind === 'tv' ? 'tv' : 'movie'), ...(silent.length ? [make('p', 'dim silent', `No answer from ${silent.join(', ')}`)] : []));
+const added = new Set();  // versions that were downloaded, so their buttons keep saying it
+
+/** The results of one search. `show` is called again when another source answers: what is there stays in its place, and new titles follow. */
+export function resultsCard(query) {
+  const total = make('span', 'dim');
+  const tiles = make('div', 'tiles');
+  const said = make('p', 'dim');
+  const later = make('div', 'later');
+  const known = new Map();  // title -> {now, tile}
+  const card = make('section', 'card results', make('div', 'top', make('h2', '', 'Results'), total), tiles, said, later);
+  const show = ({titles, silent, busy}) => {
+    const fresh = new Set();
+    for (const title of titles) {
+      const id = [title.kind, title.title, title.year].join('|');
+      const now = JSON.stringify(title.parts);
+      fresh.add(id);
+      const old = known.get(id);
+      if (old?.now === now) continue;
+      const tile = titleTile(title);
+      if (old) old.tile.replaceWith(tile);
+      else tiles.append(tile);
+      known.set(id, {now, tile});
+    }
+    for (const [id, {tile}] of known) {
+      if (fresh.has(id)) continue;
+      tile.remove();
+      known.delete(id);
+    }
+    total.textContent = known.size ? count(known.size, 'title') : '';
+    const texts = [!known.size && !busy.length && `Nothing found for “${query}”`, busy.length && `Still searching ${busy.join(', ')}`,
+      silent.length && `No answer from ${silent.join(', ')}`].filter(Boolean);
+    said.textContent = texts.join('. ');
+    said.hidden = !texts.length;
+    later.replaceChildren(make('p', 'dim', 'Not available yet? Schedule it, and it downloads as soon as it is.'),
+      button('', 'Schedule', () => askSchedule(query, titles[0]?.kind === 'tv' ? 'tv' : 'movie')));
+  };
+  return {card, show};
 }
 
-/** For what is not there yet. */
-const later = (query, kind) => make('div', 'result later', make('div', 'grow', make('b', '', 'Not available yet?'), make('p', 'dim', 'Schedule it, and it downloads as soon as it is')),
-  make('div', 'pair', button('', 'Schedule', () => askSchedule(query, kind))));
-
-function titleLine({title, year, kind, parts}) {
-  const picture = cover('mini', title, [], {kind, title, year});
-  if (parts.length === 1) return offerLine([title, parts[0].label].filter(Boolean).join(', '), year, kind, parts[0], picture);
-  const line = make('div', 'result', picture, words(title, [year, `${parts.length} seasons and episodes`]));
-  const inside = make('div', 'inside');
-  return openable(line, inside, 'Show all', () => parts.map(part => offerLine(part.label, '', kind, part)));
+/** Every tile has the same parts in the same places. */
+function titleTile(title) {
+  const {title: name, year, kind, parts} = title;
+  const [{label, versions, have}] = parts;
+  const single = parts.length === 1;
+  const open = button('title', cover('poster', name, [], {kind, title: name, year}), () => openTitle(title));
+  open.title = name;
+  open.append(make('b', '', name), make('span', 'dim', (single ? [year, ...about(versions[0])] : [year, `${parts.length} seasons and episodes`]).filter(Boolean).join(', ')),
+    make('span', 'dim', single ? have ? `On ${here()}` : label || count(versions.length, 'version') : 'Choose what you need'));
+  return make('div', 'tile', open, single ? get(versions[0]) : button('', 'Choose', () => openTitle(title)));
 }
 
-const words = (name, details) => make('div', 'grow', make('b', '', name), make('p', 'dim', details.filter(Boolean).join(', ')));
+/** Everything that can be downloaded of one title. */
+function openTitle({title, year, parts}) {
+  const single = parts.length === 1;
+  const lines = single ? parts[0].versions.map(versionLine) : parts.map(partLine);
+  ask(title, make('p', 'dim', [year, single && parts[0].label, single ? count(lines.length, 'version') : `${parts.length} seasons and episodes`].filter(Boolean).join(', ')),
+    make('div', 'versions', ...lines), button('', 'Close', () => byId('dialog').close()));
+}
 
 const about = ({quality, size, filmed}) => [quality, readable(size), filmed && 'filmed in a cinema'];
+const words = (name, details) => make('div', 'grow', make('b', '', name), make('p', 'dim', details.filter(Boolean).join(', ')));
 
-/** One thing that can be downloaded. The best version comes first, and the others are one press away. */
-function offerLine(name, year, kind, {have, versions}, picture) {
+const versionLine = version => make('div', 'result', words(about(version).filter(Boolean).join(', '), [`${version.seeds} sharing`, version.source]), make('div', 'pair', get(version)));
+
+/** A season or an episode. The best version comes first, and the others are one press away. */
+function partLine({label, have, versions}) {
   const [best, ...others] = versions;
-  const line = make('div', 'result', ...(picture ? [picture] : []), words(name, [year, ...about(best), have && 'on this server']));
+  const line = make('div', 'result', words(label, [...about(best), have && `on ${here()}`]));
   if (!others.length) {
     line.append(make('div', 'pair', get(best)));
     return line;
   }
-  return openable(line, make('div', 'inside'), 'Versions', () => others.map(version => {
-    const row = make('div', 'result', words(about(version).filter(Boolean).join(', '), [`${version.seeds} sharing`, version.source]));
-    row.append(make('div', 'pair', get(version)));
-    return row;
-  }), get(best));
-}
-
-/** A line with a button that opens what is inside it. */
-function openable(line, inside, label, fill, ...more) {
+  const inside = make('div', 'inside');
   inside.hidden = true;
-  const opener = button('', label, () => {
-    if (!inside.children.length) inside.append(...fill());
+  const opener = button('', 'Versions', () => {
+    if (!inside.children.length) inside.append(...others.map(versionLine));
     inside.hidden = !inside.hidden;
-    opener.textContent = inside.hidden ? label : 'Hide';
+    opener.textContent = inside.hidden ? 'Versions' : 'Hide';
     opener.setAttribute('aria-expanded', !inside.hidden);
   });
   opener.setAttribute('aria-expanded', false);
-  line.append(make('div', 'pair', opener, ...more));
+  line.append(make('div', 'pair', opener, get(best)));
   return make('div', '', line, inside);
 }
 
 /** The button that downloads one version. */
 export function get(version) {
-  const press = button('main', 'Download', async () => {
+  const show = text => Object.assign(press, {textContent: text, disabled: text !== 'Download'});
+  const press = button('main', '', async () => {
     if (!store.status.home.on && !await turnOn()) return;
-    press.disabled = true;
-    press.textContent = 'Starting…';
+    show('Starting…');
     const worked = await attempt(() => send('search/download', {id: version.id}));
-    press.disabled = worked;
-    press.textContent = worked ? 'Added' : 'Download';
+    if (worked) added.add(version.id);
+    show(worked ? 'Added' : 'Download');
     if (worked) notice('Added to your downloads');
   });
-  return press;
+  return show(added.has(version.id) ? 'Added' : 'Download');
 }

@@ -3,10 +3,14 @@
 import {posterFor} from './arrived.js';
 
 const app = window.webkit?.messageHandlers?.reelhaul;
+
+/** Opens the Mac's own window for choosing a folder, or is empty outside the Mac app. */
+export const chooseRoot = app && (() => app.postMessage({ask: 'folder'}));
+
 const told = new Set(JSON.parse(localStorage.getItem('told') || '[]'));
 
-/** Every title that is ready or stopped becomes one Mac notification. Reelhaul on this same Mac already does that itself. */
-export async function tellMac({jobs, home, arrived, notify, mac}) {
+/** Every title that is ready or stopped becomes one Mac notification. */
+export async function tellMac({jobs, home, arrived, notify}) {
   if (!app) return;
   const news = [...jobs.map(job => [job.id, job.title, job.state, job.error || job.note]), ...home.items.map(item => [item.id, item.name, item.state, item.error])]
     .filter(([, , , problem]) => problem).filter(([, , state]) => state === 'done' || state === 'error').map(([id, title, state, problem]) => [id + state, title, problem])
@@ -15,7 +19,7 @@ export async function tellMac({jobs, home, arrived, notify, mac}) {
   if (!fresh.length) return;
   fresh.forEach(([id]) => told.add(id));
   localStorage.setItem('told', JSON.stringify([...told].slice(-200)));
-  if (!notify || mac) return;
+  if (!notify) return;
   for (const [, title, text, arrival] of fresh.slice(0, 5)) app.postMessage({title, text, picture: arrival ? await asText(posterFor(arrival)) : ''});
 }
 

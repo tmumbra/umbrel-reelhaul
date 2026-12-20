@@ -6,7 +6,7 @@ import {searchOnline} from './download.js';
 import {lookFor, missingCard, missingIn} from './missing.js';
 import {confirmDelete, notice} from './notice.js';
 import {cover} from './pictures.js';
-import {CLOUDS, entries, HERE, KINDS, lines, onServer, reload, store, videosIn, withCopies, worthDownloading} from './store.js';
+import {CLOUDS, entries, HERE, here, KINDS, lines, onServer, reload, store, videosIn, withCopies, worthDownloading} from './store.js';
 
 /** The one search field. It belongs to the page it searches, under its title. */
 export const field = byId('search');
@@ -20,7 +20,7 @@ let words = '';     // what is typed in the search field
 let inside = '';    // the id of the open title
 const tiles = new Map();  // id -> a tile that is used again, so pictures never load twice or flash
 
-const where = source => (source === HERE ? 'On this server' : source);
+const where = source => (source === HERE ? `On ${here()}` : source);
 const pickedIn = files => files.filter(file => store.picked.has(file.key));
 const opens = entry => entry.files.length > 1 || ((entry.kind === 'tv' || entry.kind === 'music') && entry.files[0].videos === 1);
 
@@ -53,7 +53,7 @@ function filtered(list) {
 
 // ---------- the places ----------
 export function showShelf(kind) {
-  show({title: KINDS[kind].name, find: () => onServer(kind), empty: `No ${KINDS[kind].name.toLowerCase()} on this server`,
+  show({title: KINDS[kind].name, find: () => onServer(kind), empty: `No ${KINDS[kind].name.toLowerCase()} on ${here()}`,
     filters: Object.keys(FILTERS).filter(name => kind === 'tv' || (kind === 'movie' && name !== 'missing'))});
 }
 
@@ -260,7 +260,7 @@ async function download(wanted) {
 function remove(files, name) {
   const stays = only === 'worse' && !inside;
   const what = !stays ? name : files.length > 1 ? `${files.length} extra copies` : `the extra copy of ${name}`;
-  const places = [...new Set(files.map(file => (file.source === HERE ? 'this server' : file.source)))].join(' and ');
+  const places = [...new Set(files.map(file => (file.source === HERE ? here() : file.source)))].join(' and ');
   confirmDelete(what, places, async () => {
     try {
       await send('delete', {keys: withCopies(files)});
@@ -332,7 +332,7 @@ function drawInside(entry) {
       });
       box.dataset.key = file.key;
       const row = make('label', 'episode', box, make('span', 'name', nameOf(file, twice)),
-        make('span', 'dim', [file.source !== HERE && file.have && 'On this server', file.worse && 'Duplicate', file.watched?.length && `Watched by ${file.watched.join(', ')}`, file.low && file.quality, readable(file.size)].filter(Boolean).join(', ')));
+        make('span', 'dim', [file.source !== HERE && file.have && `On ${here()}`, file.worse && 'Duplicate', file.watched?.length && `Watched by ${file.watched.join(', ')}`, file.low && file.quality, readable(file.size)].filter(Boolean).join(', ')));
       row.title = file.name;
       return row;
     });

@@ -2,9 +2,11 @@
 import {send} from './api.js';
 import {icon} from './art.js';
 import {button, byId, checkbox, make, segmented, toggle} from './dom.js';
-import {ask, attempt} from './notice.js';
+import {activeDownloads} from './downloads.js';
+import {chooseRoot} from './mac.js';
+import {ask, attempt, notice} from './notice.js';
 import {chooseSources} from './sources.js';
-import {KINDS, store} from './store.js';
+import {KINDS, here, store} from './store.js';
 import {setTheme, theme} from './theme.js';
 
 const SERVICES = {
@@ -45,17 +47,17 @@ export function showSettings() {
       return row(service === 'emby' ? 'tv' : 'cloud', name, text, make('span', set ? 'state on' : 'state', set ? 'Connected' : 'Not connected'),
         button('', set ? 'Manage' : 'Connect', () => connect(service)));
     })),
-    ...group('Download folders', ...Object.entries(KINDS).map(([kind, {name}]) =>
+    ...group('Download folders', ...(chooseRoot ? [row('folder', 'Save to', root, button('', 'Choose', changeRoot))] : []), ...Object.entries(KINDS).map(([kind, {name}]) =>
       row(kind, name, root + ' / ' + folders[kind].replaceAll('/', ' / ') + (kind === 'other' ? ', for books and everything else' : ''), button('', 'Choose', () => chooseFolder(kind))))),
     ...group('Search',
       row('', 'Sources', Object.values(search.sources).join(', ') || 'None selected', button('', 'Choose', () => chooseSources())),
       row('', 'Preferred quality', 'Shown first in the results', segmented('Preferred quality',
         ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => send('options', {quality}))))),
     ...group('Downloads',
-      row('', 'Local downloads', 'Download links directly to this server', toggle('Local downloads', home.on, on => attempt(() => send('home', {on})))),
+      row('', 'Local downloads', `Download links directly to ${here()}`, toggle('Local downloads', home.on, on => attempt(() => send('home', {on})))),
       row('', 'Speed', speedText, speeds),
-      row('', 'VPN', vpnText, vpns),
-      ...(services.putio.set || services.offcloud.set ? [row('', 'Delete from cloud after download', 'Only when the copy on this server is complete', option('clean_cloud', 'Delete from cloud after download'))] : [])),
+      status.mac ? row('', 'VPN', 'Downloads use the VPN of your Mac, if it is on') : row('', 'VPN', vpnText, vpns),
+      ...(services.putio.set || services.offcloud.set ? [row('', 'Delete from cloud after download', `Only when the copy on ${here()} is complete`, option('clean_cloud', 'Delete from cloud after download'))] : [])),
     ...group('Library',
       row('', 'Missing episodes', 'Compares your shows with the episode lists of TVmaze', option('missing', 'Missing episodes')),
       ...(services.emby.set ? [row('', 'Automatic subtitles', status.subtitles.languages.map(languageName).join(', ') || 'None selected', button('', 'Choose', chooseLanguages))] : [])),
@@ -153,6 +155,12 @@ function chooseLanguages() {
   });
   ask('Automatic subtitles', make('p', 'dim', 'Emby finds and saves missing subtitles in these languages. Sign in to Open Subtitles in Emby once.'),
     make('div', 'folder-list', ...rows), said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), save));
+}
+
+/** Reelhaul starts again with the new folder, so nothing may be on its way. */
+function changeRoot() {
+  if (activeDownloads(store.status)) notice('Finish or remove your downloads first');
+  else chooseRoot();
 }
 
 function chooseFolder(kind) {

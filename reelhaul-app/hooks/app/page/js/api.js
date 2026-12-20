@@ -1,4 +1,4 @@
-// Talks to the app on the Umbrel.
+// Talks to the app on the Umbrel or the Mac.
 
 let showStatus = () => {};
 

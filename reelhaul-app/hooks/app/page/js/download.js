@@ -8,11 +8,11 @@ import {attempt, notice} from './notice.js';
 import {resultsCard} from './results.js';
 import {drawSchedule, scheduleCard} from './schedule.js';
 import {chooseSources} from './sources.js';
-import {KINDS, store} from './store.js';
+import {KINDS, here, store} from './store.js';
 
 const isMagnet = text => /^magnet:\?/i.test(text.trim());
 let asked = '';  // the link that is being read, or the title that is being searched
-let last = null;  // the last search, so it is still there after a look at another page
+let last = null;  // the last search and its results, so they are still there after a look at another page
 
 export function showDownload() {
   const field = make('input', 'get');
@@ -32,12 +32,12 @@ export function showDownload() {
   };
   const found = make('div');
   found.id = 'found';
-  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), make('p', 'dim', 'Everything is saved on this server')),
+  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), make('p', 'dim', `Everything is saved on ${here()}`)),
     form, found, downloadsCard('In progress'), arrivedCard(), scheduleCard());
   drawSchedule(store.status);
   if (last) {
     field.value = last.query;
-    found.append(resultsCard(last.query, last.result));
+    found.append(last.card);
   }
   field.focus({preventScroll: true});
 }
@@ -47,7 +47,7 @@ async function read(text) {
   asked = link;
   if (!isMagnet(link)) {
     if (!link) last = null;
-    if (!link || byId('found').querySelector('.offer')) byId('found').replaceChildren();
+    if (!link || byId('found').querySelector('.offer, .wait')) byId('found').replaceChildren();
     return;
   }
   try {
@@ -81,12 +81,19 @@ async function search(query) {
   byId('found').replaceChildren(make('section', 'card wait', make('b', '', query), said));
   const patience = setTimeout(() => (said.textContent = 'Still searching. The first search takes a little longer.'), 8000);
   try {
-    const result = await send('search', {query});
+    let result = await send('search', {query});
     if (asked !== query) return;
-    last = {query, result};
-    byId('found')?.replaceChildren(resultsCard(query, result));
+    const {card, show} = resultsCard(query);
+    show(result);
+    last = {query, card};
+    byId('found')?.replaceChildren(card);
+    while (result.busy.length) {
+      result = await send('search', {id: result.id, known: result.known});
+      if (last?.card !== card) return;  // the user searched something else
+      show(result);
+    }
   } catch (error) {
-    if (asked === query) byId('found')?.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
+    if (asked === query && !last) byId('found')?.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
   } finally {
     clearTimeout(patience);
   }
