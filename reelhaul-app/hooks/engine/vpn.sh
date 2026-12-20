@@ -1,10 +1,15 @@
 #!/bin/sh
-# Owns the network that the engine uses. With a VPN chosen, Gluetun runs only while there is something to download.
+# Owns the network that the engine and the search use. With a VPN chosen, Gluetun runs only while one of them works.
 # /vpn is written by Reelhaul: "settings" holds NAME=value lines for Gluetun.
 pid=""
 running=""
 
+names() { # who turns a website's name into its address: Docker, or with a VPN only Gluetun. The helpers share this file
+  echo "nameserver $1" > /etc/resolv.conf
+}
+
 lock() { # nothing may leave, except to Reelhaul on the local network
+  names 127.0.0.1
   iptables -P OUTPUT DROP && ip6tables -P OUTPUT DROP
 }
 
@@ -13,6 +18,7 @@ open() {
     for chain in INPUT OUTPUT FORWARD; do $tool -P $chain ACCEPT; done
     $tool -F
   done
+  names 127.0.0.11 # Gluetun leaves its own behind, and it no longer answers
 }
 
 stop() {
@@ -20,13 +26,14 @@ stop() {
   pid=""
 }
 trap 'stop; exit 0' TERM INT
+lock # until the choice is known
 
 while :; do
   vpn=$(cat /switch/vpn 2>/dev/null)
   settings=$(cat /vpn/settings 2>/dev/null)
   if [ "$vpn" = on ]; then
     [ "$running" = "$settings" ] || stop
-    if [ ! -f /switch/run ]; then
+    if [ ! -f /switch/run ] && [ ! -f /switch/search ]; then
       stop
       lock
     elif [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
