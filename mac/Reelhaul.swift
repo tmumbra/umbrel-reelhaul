@@ -1,51 +1,122 @@
-// Reelhaul for the Mac: the page of your Reelhaul server in its own window.
-// It adds what a web page cannot do: open every magnet link, and show notifications while the window is closed.
+// Reelhaul for the Mac. Everything it needs is inside the app: this file shows the window and starts the rest.
+// It adds what a web page cannot do: open every magnet link, choose a folder, and show notifications while the window is closed.
 import AppKit
 import ServiceManagement
 import UserNotifications
 import WebKit
 
-private let addressKey = "address"
-private let usualAddress = "http://umbrel.local:7335"
-
-/// An address the user typed, or nil if it is none. "umbrel.local:7335" is enough.
-func address(from text: String) -> URL? {
-    let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    let whole = typed.contains("://") ? typed : "http://" + typed
-    guard let url = URL(string: whole), ["http", "https"].contains(url.scheme), let host = url.host, !host.isEmpty else { return nil }
-    return url
-}
+private let folderKey = "folder"
+private let usualPort = 7335  // the page keeps what it remembers only at the same address
 
 /// The page that shows this magnet link. The user still decides there.
-func page(for magnet: URL, on server: URL) -> URL? {
+func page(for magnet: URL, on address: URL) -> URL? {
     guard magnet.scheme?.lowercased() == "magnet",
           let link = magnet.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
-    return URL(string: "#get/" + link, relativeTo: server)?.absoluteURL
+    return URL(string: "#get/" + link, relativeTo: address)?.absoluteURL
 }
 
-/// True for the server itself, and for Umbrel's sign-in page, which has another port.
-func belongs(_ url: URL, to server: URL) -> Bool {
-    ["http", "https"].contains(url.scheme) && url.host?.lowercased() == server.host?.lowercased()
-}
+/// The part of Reelhaul that works: it downloads, sorts and answers the page. It is the same code that runs on an Umbrel.
+final class Worker {
+    private var process: Process?
+    private var lifeline: Pipe?  // it ends itself when this pipe closes, so nothing stays behind after a crash
 
-func sameServer(_ url: URL?, _ server: URL) -> Bool {
-    url?.host?.lowercased() == server.host?.lowercased() && url?.port == server.port && url?.scheme == server.scheme
+    func start(folder: URL, ready: @escaping (URL) -> Void, stopped: @escaping () -> Void) throws {
+        let inside = Bundle.main.resourceURL!, tools = inside.appendingPathComponent("tools")
+        var chip = utsname()
+        uname(&chip)
+        let machine = withUnsafeBytes(of: &chip.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let process = Process(), output = Pipe(), lifeline = Pipe()
+        process.executableURL = tools.appendingPathComponent(machine + "/python/bin/python3")
+        process.arguments = ["-E", "-s", "-B", "-u", inside.appendingPathComponent("app/main.py").path]
+        process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "TMPDIR": NSTemporaryDirectory(),
+                               "PORT": String(usualPort), "LIBRARY_DIR": folder.path, "TOOLS_DIR": tools.path, "NOTIFY_COMMAND": ""]
+        process.standardInput = lifeline
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        var said = ""
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { return handle.readabilityHandler = nil }
+            guard said.count < 10_000 else { return }
+            said += String(decoding: data, as: UTF8.self)
+            guard let found = said.firstMatch(of: #/Reelhaul listening on (\d+)\n/#) else { return }
+            said = String(repeating: " ", count: 10_000)  // once is enough
+            DispatchQueue.main.async { ready(URL(string: "http://127.0.0.1:\(found.1)/")!) }
+        }
+        process.terminationHandler = { [weak self] ended in
+            DispatchQueue.main.async { if self?.process === ended { stopped() } }
+        }
+        try process.run()
+        (self.process, self.lifeline) = (process, lifeline)
+    }
+
+    /// Ends it, with the programs it started, and then goes on.
+    func stop(then next: @escaping () -> Void) {
+        guard let process, process.isRunning else { return next() }
+        self.process = nil
+        process.terminationHandler = { _ in DispatchQueue.main.async(execute: next) }
+        process.terminate()
+    }
 }
 
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UNUserNotificationCenterDelegate {
     private var window: NSWindow!
     private var web: WKWebView!
     private var waiting: URL?  // a magnet link that came before the page was ready
-    private var retry: Timer?
+    private var address: URL?  // where the page is, as soon as it can be shown
+    private let worker = Worker()
+    private var starts = 0
     private var colors: NSKeyValueObservation?
-    private var server: URL { address(from: UserDefaults.standard.string(forKey: addressKey) ?? "") ?? URL(string: usualAddress)! }
+    private var folder: URL {
+        UserDefaults.standard.string(forKey: folderKey).map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         makeMenu()
         makeWindow()
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        if UserDefaults.standard.string(forKey: addressKey) == nil { askAddress() } else { load() }
+        start()
+    }
+
+    // MARK: the part that works
+
+    private func start() {
+        address = nil
+        say("Starting Reelhaul", "")
+        do {
+            try worker.start(folder: folder, ready: { [weak self] address in
+                self?.address = address
+                self?.load()
+            }, stopped: { [weak self] in self?.startAgain() })
+        } catch { say("Reelhaul could not start", error.localizedDescription) }
+    }
+
+    /// It should never end by itself. If it does, it starts again, but not forever.
+    private func startAgain() {
+        starts += 1
+        guard starts <= 5 else { return say("Reelhaul stopped", "Quit and open it again.") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.start() }
+    }
+
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        worker.stop { app.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+
+    @objc private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.message = "Where should Reelhaul save your downloads?"
+        panel.prompt = "Use This Folder"
+        panel.directoryURL = folder
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: window) { [weak self] answer in
+            guard let self, answer == .OK, let chosen = panel.url, chosen != folder else { return }
+            UserDefaults.standard.set(chosen.path, forKey: folderKey)
+            worker.stop { self.start() }
+        }
     }
 
     // MARK: the window
@@ -92,8 +163,13 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
 
     @objc private func load() {
-        retry?.invalidate()
-        web.load(URLRequest(url: server))
+        if let address { web.load(URLRequest(url: address)) }
+    }
+
+    private func say(_ title: String, _ text: String) {
+        let safe = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        web.loadHTMLString("<meta name=color-scheme content='light'><body style='font:15px ui-rounded,-apple-system;background:#fbf5ea;color:#2b241d;display:grid;place-items:center;height:90vh;text-align:center'>"
+            + "<div><b>\(title)</b><p>\(safe)</div>", baseURL: nil)
     }
 
     // MARK: magnet links
@@ -106,30 +182,24 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     private func openWaiting() {
-        guard let web, !web.isLoading, sameServer(web.url, server), let magnet = waiting, let target = page(for: magnet, on: server) else { return }
+        guard let web, !web.isLoading, let address, belongs(web.url), let magnet = waiting, let target = page(for: magnet, on: address) else { return }
         waiting = nil
         web.load(URLRequest(url: target))  // only the part after # changes, so the page stays
     }
 
     func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) { openWaiting() }
 
-    func webView(_ web: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        let code = (error as NSError).code
-        guard code != NSURLErrorCancelled, code != 102 else { return }  // 102: opened somewhere else on purpose
-        let text = "<meta name=color-scheme content='light'><body style='font:15px -apple-system;background:#f6ead6;color:#2b241d;display:grid;place-items:center;height:90vh;text-align:center'>"
-            + "<div><b>Cannot reach your server</b><p>Trying again every 10 seconds.<p>The address is in the Reelhaul menu.</div>"
-        web.loadHTMLString(text, baseURL: nil)
-        retry?.invalidate()
-        retry = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in self?.load() }
-    }
-
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { load() }
 
-    // MARK: only the server lives in this window
+    // MARK: only Reelhaul lives in this window
+
+    private func belongs(_ url: URL?) -> Bool {
+        address != nil && url?.scheme == address?.scheme && url?.host == address?.host && url?.port == address?.port
+    }
 
     func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
-        if url.scheme == "about" || belongs(url, to: server) { return decisionHandler(.allow) }
+        if url.scheme == "about" || belongs(url) { return decisionHandler(.allow) }
         if action.navigationType == .linkActivated { openOutside(url) }
         decisionHandler(.cancel)
     }
@@ -148,8 +218,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
-        guard origin.host.lowercased() == server.host?.lowercased(), origin.port == (server.port ?? 0),
-              let news = message.body as? [String: String], let title = news["title"] else { return }
+        guard let address, origin.host == address.host, origin.port == address.port, let news = message.body as? [String: String] else { return }
+        if news["ask"] == "folder" { return chooseFolder() }
+        guard let title = news["title"] else { return }
         let content = UNMutableNotificationContent()
         content.title = String(title.prefix(100))
         content.body = String((news["text"] ?? "").prefix(200))
@@ -192,7 +263,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         let login = item("Open at Login", #selector(switchLogin(_:)), to: self)
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu("Reelhaul", [item("About Reelhaul", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
-                          item("Server Address…", #selector(askAddress), ",", to: self),
+                          item("Choose Download Folder…", #selector(chooseFolder), ",", to: self),
                           item("Open Magnet Links with Reelhaul", #selector(takeMagnets), to: self),
                           item("Allow Notifications…", #selector(openNotificationSettings), to: self), login, .separator(),
                           item("Hide Reelhaul", #selector(NSApplication.hide(_:)), "h"), item("Quit Reelhaul", #selector(NSApplication.terminate(_:)), "q")])
@@ -224,24 +295,6 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
                 if let error { self?.tell("That did not work", error.localizedDescription) } else { self?.tell("Done", "Magnet links open in Reelhaul now.") }
             }
         }
-    }
-
-    @objc private func askAddress() {
-        let alert = NSAlert(), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        alert.messageText = "Where is your Reelhaul?"
-        alert.informativeText = "On an Umbrel, this address is usually right."
-        field.stringValue = server.absoluteString
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Connect")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard let url = address(from: field.stringValue) else {
-            tell("That is not an address", "Example: \(usualAddress)")
-            return askAddress()
-        }
-        UserDefaults.standard.set(url.absoluteString, forKey: addressKey)
-        load()
     }
 
     private func tell(_ title: String, _ text: String) {
