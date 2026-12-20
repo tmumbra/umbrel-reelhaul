@@ -3,7 +3,7 @@ import os
 import threading
 import traceback
 
-from reelhaul import captions, catalog, downloads, emby, finder, home, library, missing, ready, schedule, state, web
+from reelhaul import captions, catalog, downloads, emby, finder, home, library, missing, ready, schedule, state, tools, web
 
 
 def repair_subtitles():
@@ -35,6 +35,8 @@ def look_at_disk():
 def main():
     os.umask(0o002)  # group members, such as Emby, may add subtitles next to the movies
     state.restore()
+    if tools.DIR:
+        tools.start()
     threading.Thread(target=downloads.worker, daemon=True).start()
     threading.Thread(target=home.worker, daemon=True).start()
     threading.Thread(target=schedule.worker, daemon=True).start()
