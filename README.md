@@ -21,10 +21,12 @@ The Mac app is a window to the Reelhaul on your Umbrel, so install that first.
 
 - **One library:** movies, TV shows, music and other media on your server, next to your Put.io and Offcloud
 - **Downloads:** search the sources you choose, or paste a magnet link. Everything goes into the right folder
+- **Ready to watch:** with Emby connected, Reelhaul checks that a new video opens and is not too short, and only then tells you. If it is faulty, it looks for another version
 - **Schedule:** choose a title that is not available yet, and Reelhaul downloads it when it is
 - **Missing episodes:** see the gaps in your shows, each with a download that is ready to add
 - **Cleanup:** see duplicates, watched titles and low quality, and get a better version
 - **Subtitles:** the ones in a download come along, and Emby finds the rest in your languages
+- **No upload:** nothing you download is shared with others, not even while it downloads
 - **VPN:** optional. If it stops, downloads stop
 
 ![Missing episodes, with example media](docs/missing.png)
@@ -60,9 +62,13 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** sends every magnet lin
 
 **Folders.** A movie goes into its own folder, and an episode into its show and season. If a name says too little, Reelhaul asks once. You choose the four folders in **Settings**.
 
+**Only what you use.** Put.io, Offcloud and Emby appear once you connect them. Without them, Reelhaul is a download manager.
+
 **Search sources.** Reelhaul comes without any. You choose them from the list of [Prowlarr](https://prowlarr.com), which is part of the app. Download only what you have the right to.
 
-**Speed.** Scheduled means full speed from midnight to 7, and at most 3 MB per second during the day. Up to three downloads run at once.
+**Speed.** Scheduled means full speed from midnight to 7, and at most 3 MB per second during the day. Up to three downloads run at once. The upload limit is 0, so some people may send to you more slowly.
+
+**A faulty download.** It stays on your disk until you delete it. Reelhaul tries up to three versions, then leaves the choice to you.
 
 **Resources.** The engine ([Transmission](https://transmissionbt.com)), the search and the VPN ([Gluetun](https://github.com/qdm12/gluetun)) run only while there is work, and have fixed limits for memory and processor.
 
@@ -76,7 +82,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** sends every magnet lin
 - **Your clouds:** an item is deleted only when you ask. After a download, that happens only when every copied file is on your disk at its full size.
 - **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
 - **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. There is no tracking.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. There is no tracking.
 
 ## Troubleshooting
 

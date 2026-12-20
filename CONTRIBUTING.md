@@ -22,6 +22,9 @@ The app lives in `reelhaul-app/hooks/app`. Umbrel copies `hooks` again on every 
 | `reelhaul/vpn.py` | Turns a WireGuard key into settings for Gluetun |
 | `reelhaul/finder.py` | Talks to Prowlarr, and starts and stops it |
 | `reelhaul/search.py` | Turns many messy results into a short, clean list |
+| `reelhaul/arrivals.py` | Remembers what was downloaded lately, and whether the user was told |
+| `reelhaul/ready.py` | Checks with Emby that a new video can be watched |
+| `reelhaul/posters.py` | Finds posters on Wikipedia and TVmaze |
 | `reelhaul/schedule.py` | Looks for titles that were not available yet |
 | `reelhaul/missing.py` | Finds gaps in shows with the lists of TVmaze |
 | `reelhaul/cleanup.py` | Marks duplicates, watched titles and low quality |
@@ -43,7 +46,8 @@ The app lives in `reelhaul-app/hooks/app`. Umbrel copies `hooks` again on every 
 
 These are also in `reelhaul/__init__.py`. A change that breaks one will not be merged.
 
-- Download only what the user picked or scheduled.
+- Download only what the user picked or scheduled, or another version of it if that one is faulty.
+- Never share anything: the upload limit of the engine is 0.
 - Delete a saved file only when the user selects it and confirms. Never overwrite one.
 - Delete from a cloud only after every copied file is on the disk at its full size.
 - Never count a file that was already on the disk as a safe copy, unless Reelhaul saved it.

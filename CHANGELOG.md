@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- Ready to watch: with Emby connected, a new video is checked before you hear of it. If it does not open or is far too short, Reelhaul looks for another version. The faulty file stays until you delete it
+- Posters in the search results, the downloads, the schedule and the notifications
+- Put.io, Offcloud and Emby appear only when they are connected, and can be disconnected
+- Nothing is uploaded any more, not even while a download is running
+- All search sources are listed, also those that need an account and cannot be used here. The list renews itself
+
 ## 2.0.0
 
 A new app for managing the media on your server.
