@@ -1,24 +1,14 @@
-// Day, night, or the same as the device. Remembered on this device.
-import {all, smoothly} from './dom.js';
+// Light or dark. Remembered on this device.
 
-const deviceIsDark = matchMedia('(prefers-color-scheme: dark)');
-let theme = localStorage.getItem('theme') || 'day';
+export const theme = () => (localStorage.getItem('theme') === 'night' ? 'night' : 'day');
 
-function draw() {
-  const night = theme === 'night' || (theme === 'auto' && deviceIsDark.matches);
-  document.documentElement.classList.toggle('night', night);
-  document.querySelector('meta[name=theme-color]').content = night ? '#33261c' : '#f8e8cd';
-  all('[data-theme]').forEach(button => button.setAttribute('aria-pressed', button.dataset.theme === theme));
+export function setTheme(name) {
+  localStorage.setItem('theme', name);
+  showTheme();
 }
 
-export function startTheme() {
-  draw();
-  deviceIsDark.onchange = draw;
-  for (const button of all('[data-theme]')) {
-    button.onclick = () => {
-      theme = button.dataset.theme;
-      localStorage.setItem('theme', theme);
-      smoothly(draw);
-    };
-  }
+export function showTheme() {
+  const night = theme() === 'night';
+  document.documentElement.classList.toggle('night', night);
+  document.querySelector('meta[name=theme-color]').content = night ? '#28231d' : '#f6ead6';
 }

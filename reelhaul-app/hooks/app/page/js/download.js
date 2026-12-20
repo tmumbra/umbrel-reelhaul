@@ -1,0 +1,144 @@
+// The page that finds a title or takes a magnet link, and shows what is on its way.
+import {send} from './api.js';
+import {icon} from './art.js';
+import {button, byId, make, segmented} from './dom.js';
+import {downloadsCard} from './downloads.js';
+import {attempt, notice} from './notice.js';
+import {resultsCard} from './results.js';
+import {drawSchedule, scheduleCard} from './schedule.js';
+import {chooseSources} from './sources.js';
+import {KINDS, store} from './store.js';
+
+const isMagnet = text => /^magnet:\?/i.test(text.trim());
+let asked = '';  // the link that is being read, or the title that is being searched
+let last = null;  // the last search, so it is still there after a look at another page
+
+export function showDownload() {
+  const field = make('input', 'get');
+  field.type = 'text';
+  field.id = 'get';
+  field.placeholder = 'Search for a title or paste a magnet link';
+  field.setAttribute('aria-label', field.placeholder);
+  field.enterKeyHint = 'search';
+  field.autocomplete = 'off';
+  field.spellcheck = false;
+  field.oninput = () => read(field.value);
+  field.onfocus = () => send('search/wake').catch(() => {});  // the search is ready when the title is typed
+  const form = make('form', 'finder', field, make('button', 'main', 'Search'));
+  form.onsubmit = event => {
+    event.preventDefault();
+    search(field.value.trim());
+  };
+  const found = make('div');
+  found.id = 'found';
+  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), make('p', 'dim', 'Everything is saved on this server')),
+    form, found, downloadsCard('In progress'), scheduleCard());
+  drawSchedule(store.status);
+  if (last) {
+    field.value = last.query;
+    found.append(resultsCard(last.query, last.result));
+  }
+  field.focus({preventScroll: true});
+}
+
+async function read(text) {
+  const link = text.trim();
+  asked = link;
+  if (!isMagnet(link)) {
+    if (!link) last = null;
+    if (!link || byId('found').querySelector('.offer')) byId('found').replaceChildren();
+    return;
+  }
+  try {
+    const what = await send('preview', {url: link});
+    if (asked === link && byId('found')) offer(link, what);
+  } catch (error) {
+    byId('found')?.replaceChildren(make('p', 'bad said', error.message));
+  }
+}
+
+/** Searches from another page. */
+export function searchOnline(query) {
+  location.hash = '#download';
+  setTimeout(() => {
+    byId('get').value = query;
+    search(query);
+  });
+}
+
+async function search(query) {
+  if (!query || isMagnet(query)) return;
+  const {sources} = store.status.search;
+  if (!Object.keys(sources).length) {
+    const choose = button('main', 'Choose sources', () => chooseSources(() => search(query)));
+    byId('found').replaceChildren(make('section', 'card wait', make('b', '', 'Where should Reelhaul search?'), choose));
+    return;
+  }
+  asked = query;
+  last = null;
+  const said = make('p', 'dim', `Searching ${Object.values(sources).join(', ')}`);
+  byId('found').replaceChildren(make('section', 'card wait', make('b', '', query), said));
+  const patience = setTimeout(() => (said.textContent = 'Still searching. The first search takes a little longer.'), 8000);
+  try {
+    const result = await send('search', {query});
+    if (asked !== query) return;
+    last = {query, result};
+    byId('found')?.replaceChildren(resultsCard(query, result));
+  } catch (error) {
+    if (asked === query) byId('found')?.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
+  } finally {
+    clearTimeout(patience);
+  }
+}
+
+function offer(link, {title, details, kind: guess}) {
+  let kind = guess;
+  const saves = make('p', 'dim');
+  const picture = make('span', 'badge');
+  const draw = () => {
+    saves.textContent = `Saves to ${store.status.root} / ${store.status.folders[kind]}`;
+    picture.replaceChildren(icon(kind));
+  };
+  const off = !store.status.home.on;
+  const go = button('main', off ? 'Turn on and download' : 'Download', async () => {
+    go.disabled = true;
+    const worked = await attempt(async () => {
+      if (off) await send('home', {on: true});
+      await send('add', {url: link, source: 'local', kind: kind === guess ? '' : kind});
+    });
+    go.disabled = false;
+    if (!worked) return;
+    byId('get').value = '';
+    byId('found').replaceChildren();
+    byId('get').focus();
+  });
+  const choice = segmented('Media type', Object.entries(KINDS).map(([value, {one}]) => [value, one]), kind, value => {
+    kind = value;
+    draw();
+  });
+  draw();
+  byId('found').replaceChildren(make('section', 'card offer', picture,
+    make('div', 'grow', make('b', '', title), ...(details ? [make('p', 'dim', details)] : []), saves), choice, go));
+}
+
+/** Shows a magnet link that comes from another page or from the Mac. The user still presses Download. */
+export function openMagnet(text) {
+  if (!isMagnet(text)) return;
+  if (byId('dialog').open) byId('dialog').close();
+  location.hash = '#download';
+  setTimeout(() => {
+    byId('get').value = text.trim();
+    read(text);
+  });
+}
+
+/** A magnet link can be pasted on any page. */
+export function startPaste() {
+  document.addEventListener('paste', event => {
+    const text = event.clipboardData.getData('text');
+    if (event.target.closest?.('input, textarea') || !isMagnet(text)) return;
+    event.preventDefault();
+    if (byId('dialog').open) return notice('Close this window first');
+    openMagnet(text);
+  });
+}

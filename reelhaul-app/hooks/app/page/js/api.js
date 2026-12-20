@@ -22,7 +22,8 @@ export async function getStatus() {
 
 export async function send(action, body = {}) {
   const headers = {'Content-Type': 'application/json', 'X-Reelhaul': '1'};
-  const status = await request('api/' + action, {method: 'POST', headers, body: JSON.stringify(body)});
+  const {result, ...status} = await request('api/' + action, {method: 'POST', headers, body: JSON.stringify(body)});
   // The action worked. If drawing the result fails, the next status check draws it again.
   await Promise.resolve(showStatus(status)).catch(console.error);
+  return result;
 }

@@ -1,46 +1,65 @@
-// The videos, and what the user has selected.
+// What the app knows: its status, every title on the server and in the clouds, and what is selected.
 import {getFiles} from './api.js';
 
-export const NEW_FOLDER = '+';
-
-export const store = {
-  files: [],
-  folders: [],
-  version: 0,
-  emby: null,          // {connected, url}
-  picked: new Set(),   // keys of selected files
-  choices: new Map(),  // key -> {folder, typed}; no entry means the suggestion
+export const KINDS = {
+  movie: {name: 'Movies', one: 'Movie', unit: 'file'},
+  tv: {name: 'TV shows', one: 'TV show', unit: 'episode'},
+  music: {name: 'Music', one: 'Music', unit: 'track'},
+  other: {name: 'Other media', one: 'Other', unit: 'file'},
 };
+export const CLOUDS = {putio: 'Put.io', offcloud: 'Offcloud'};
+export const HERE = 'Local';  // the source of everything on this server
 
-const listeners = [];
-
-export const onChange = listener => listeners.push(listener);
-export const changed = () => listeners.forEach(listener => listener());
-export const pickedFiles = () => store.files.filter(file => store.picked.has(file.key));
+export const store = {status: null, files: [], missing: {}, version: 0, picked: new Set()};
 
 export async function reload() {
-  const {files, folders, version} = await getFiles();
-  Object.assign(store, {files, folders, version});
-  const available = new Set(files.filter(file => file.ready).map(file => file.key));
-  store.picked.forEach(key => available.has(key) || store.picked.delete(key));
-  changed();
+  const {files, version, missing} = await getFiles();
+  Object.assign(store, {files, version, missing});
+  const known = new Set(files.map(file => file.key));
+  store.picked.forEach(key => known.has(key) || store.picked.delete(key));
 }
 
-export function pick(keys, on) {
-  keys.forEach(key => (on ? store.picked.add(key) : store.picked.delete(key)));
-  changed();
+const sameFile = file => [file.source, file.name, file.size, file.kind, file.title, file.season, file.episode].join('|');
+
+/** One entry for each movie, show or album in one place, with all its files. */
+export function entries(wanted) {
+  const found = new Map();
+  for (const file of store.files.filter(wanted)) {
+    const id = [file.source, file.kind, file.title, file.kind === 'movie' ? file.year : ''].join(':');
+    if (!found.has(id)) found.set(id, {id, kind: file.kind, title: file.title, year: file.year, source: file.source, size: 0, files: []});
+    if (file.copy) continue;  // the same file twice in one cloud is shown once
+    found.get(id).files.push(file);
+    found.get(id).size += file.size;
+  }
+  return [...found.values()].filter(entry => entry.files.length)
+    .sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}));
 }
 
-/** The folder to show: the user's choice, or the suggestion. */
-export function folderShown(file) {
-  const {folder, typed} = store.choices.get(file.key) || {};
-  return (folder === NEW_FOLDER ? typed.trim() : folder) || file.to;
+export const onServer = kind => entries(file => file.source === HERE && file.kind === kind);
+
+/** The keys to delete for these files. A file that is in a cloud twice is deleted there twice. */
+export function withCopies(files) {
+  const wanted = new Set(files.map(sameFile));
+  return store.files.filter(file => files.includes(file) || (file.copy && wanted.has(sameFile(file)))).map(file => file.key);
 }
 
-/** The folder to send to the app: empty for the suggestion. */
-export function destination(file) {
-  const {folder = '', typed = ''} = store.choices.get(file.key) || {};
-  if (folder !== NEW_FOLDER) return folder;
-  if (!typed.trim()) throw new Error('Enter a name for the new folder: ' + file.title);
-  return typed.trim();
+const sameEpisode = file => (file.kind === 'tv' && (file.episode || file.extra) ? [file.title, file.season, file.episode, file.extra].join('/') : file.key);
+
+/** How many different episodes or files these are. Two versions of one episode count once. */
+export function videosIn(files) {
+  const found = new Map(files.map(file => [sameEpisode(file), file.videos || 1]));
+  return [...found.values()].reduce((sum, number) => sum + number, 0);
+}
+export const lines = file => Number(file.name.match(/(2160|1080|720|480)p/i)?.[1]) || (/\b4k\b/i.test(file.name) ? 2160 : 0);
+
+/** What to download: one version of each episode, the sharpest, and nothing that is on the server already. */
+export function worthDownloading(files) {
+  const best = new Map();
+  for (const file of files.filter(each => each.ready)) {
+    const other = best.get(sameEpisode(file));
+    if (!other || lines(file) > lines(other)) best.set(sameEpisode(file), file);
+  }
+  const found = [...best.values()];
+  const missing = found.filter(file => !file.have);
+  return missing.length ? missing : found;
 }

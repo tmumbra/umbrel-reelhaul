@@ -1,54 +1,183 @@
-// Settings: one line for each account. Only one is open at a time.
+// Settings: calm rows. Every change is saved at once.
 import {send} from './api.js';
-import {all, byId} from './dom.js';
+import {icon} from './art.js';
+import {button, byId, checkbox, make, segmented, toggle} from './dom.js';
+import {ask, attempt} from './notice.js';
+import {chooseSources} from './sources.js';
+import {KINDS, store} from './store.js';
+import {setTheme, theme} from './theme.js';
 
-const accounts = () => all('#settings details[data-service]');
+const SERVICES = {
+  putio: {name: 'Put.io', text: 'Cloud storage', steps: [
+    ['Open ', ['app.put.io/oauth', 'https://app.put.io/oauth'], ' and create an app.'], ['Select its key icon and copy the OAuth token.'], ['Paste it here.']]},
+  offcloud: {name: 'Offcloud', text: 'Cloud storage', steps: [
+    ['Open ', ['your Offcloud account', 'https://offcloud.com/#/account'], '.'], ['Copy the API key.'], ['Paste it here.']]},
+  emby: {name: 'Emby', text: 'Media server', steps: [
+    ['In Emby, open Settings, Advanced, API Keys.'], ['Copy the key for Reelhaul, or create a new one.'], ['Paste it here. Leave the address as it is.']]},
+};
+const SPEEDS = {night: ['Scheduled', 'Full speed from 00:00 to 07:00'], fast: ['Unlimited', 'No speed limit'], slow: ['Limited', 'Reduced speed at all times']};
+const VPNS = {'': 'None', proton: 'Proton', mullvad: 'Mullvad', other: 'Other'};
+let drawn = '';
 
-/** Open Settings, with one account open if it is named. */
-export function openSettings(service) {
-  for (const account of accounts()) account.open = account.dataset.service === service;
-  if (!byId('settings').open) byId('settings').showModal();
+const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, home, search, missing, subtitles}) =>
+  JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, home.on, home.speed, home.vpn, search, missing, subtitles.languages]);
+
+export function showSettings() {
+  const {status} = store;
+  drawn = settingsOf(status);
+  const {home, folders, services, root, search} = status;
+  const speedText = make('p', 'dim', SPEEDS[home.speed][1]);
+  const vpn = home.vpn in VPNS ? home.vpn : 'other';
+  const vpnText = make('p', 'dim', home.vpn ? 'Your IP address is hidden' : 'Your IP address is visible');
+  const speeds = segmented('Speed', Object.entries(SPEEDS).map(([value, [name]]) => [value, name]), home.speed, speed => {
+    speedText.textContent = SPEEDS[speed][1];
+    attempt(() => send('home', {speed}));
+  });
+  const vpns = segmented('VPN', Object.entries(VPNS), vpn, value => {
+    if (value === '') attempt(() => send('home', {vpn: ''}));
+    else connectVpn(value, () => vpns.show(vpn));
+  });
+  const option = (name, label) => toggle(label, status[name], on => attempt(() => send('options', {[name]: on})));
+  byId('content').replaceChildren(make('div', 'settings',
+    make('div', 'head', make('h1', '', 'Settings'), make('p', 'dim', 'Changes are saved automatically')),
+    ...group('Connections', ...Object.entries(SERVICES).map(([service, {name, text}]) => {
+      const {set} = services[service];
+      return row(service === 'emby' ? 'tv' : 'cloud', name, text, make('span', set ? 'state on' : 'state', set ? 'Connected' : 'Not connected'),
+        button('', set ? 'Manage' : 'Connect', () => connect(service)));
+    })),
+    ...group('Download folders', ...Object.entries(KINDS).map(([kind, {name}]) =>
+      row(kind, name, root + ' / ' + folders[kind].replaceAll('/', ' / ') + (kind === 'other' ? ', for books and everything else' : ''), button('', 'Choose', () => chooseFolder(kind))))),
+    ...group('Search',
+      row('', 'Sources', Object.values(search.sources).join(', ') || 'None selected', button('', 'Choose', () => chooseSources())),
+      row('', 'Preferred quality', 'Shown first in the results', segmented('Preferred quality',
+        ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => send('options', {quality}))))),
+    ...group('Downloads',
+      row('', 'Local downloads', 'Download links directly to this server', toggle('Local downloads', home.on, on => attempt(() => send('home', {on})))),
+      row('', 'Speed', speedText, speeds),
+      row('', 'VPN', vpnText, vpns),
+      row('', 'Delete from cloud after download', 'Only when the copy on this server is complete', option('clean_cloud', 'Delete from cloud after download'))),
+    ...group('Library',
+      row('', 'Missing episodes', 'Compares your shows with the episode lists of TVmaze', option('missing', 'Missing episodes')),
+      row('', 'Automatic subtitles', status.subtitles.languages.map(languageName).join(', ') || 'None selected', button('', 'Choose', chooseLanguages))),
+    ...group('Notifications', row('', 'Download finished', 'Notify when a title is ready', option('notify', 'Download finished'))),
+    ...group('Appearance', row('', 'Theme', 'Interface color theme', segmented('Theme', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme)))));
 }
 
-export function drawSettings({services, emby_url: embyUrl}) {
-  for (const account of accounts()) {
-    const connected = services[account.dataset.service].set;
-    const {key, url} = account.querySelector('form').elements;
-    const state = account.querySelector('.state');
-    state.textContent = connected ? 'Connected' : 'Not connected';
-    state.classList.toggle('on', connected);
-    key.placeholder = connected ? 'Paste a new key to change it' : 'Paste your key';
-    if (url && !url.value && document.activeElement !== url) url.value = embyUrl;
-  }
+/** Draws the page again only if a setting changed, so nothing moves under the pointer. */
+export function refreshSettings() {
+  if (settingsOf(store.status) !== drawn) showSettings();
 }
 
-async function connect(account) {
-  const form = account.querySelector('form');
-  const {key, url} = form.elements;
-  const button = form.querySelector('button');
-  const result = form.querySelector('[role=status]');
-  const show = (className, text) => {
-    result.className = className;
-    result.textContent = text;
+const group = (name, ...rows) => [make('h2', '', name), make('section', 'card', ...rows)];
+
+function row(picture, name, text, ...end) {
+  const said = typeof text === 'string' ? make('p', 'dim', text) : text;
+  return make('div', 'row', ...(picture ? [make('span', 'badge', icon(picture))] : []), make('div', 'grow', make('b', '', name), said), ...end);
+}
+
+function steps(list) {
+  return make('ol', '', ...list.map(parts => make('li', '', ...parts.map(part => {
+    if (typeof part === 'string') return part;
+    const link = make('a', '', part[0]);
+    Object.assign(link, {href: part[1], target: '_blank', rel: 'noreferrer'});
+    return link;
+  }))));
+}
+
+function input(type, name, label, value = '') {
+  const element = make(type === 'textarea' ? 'textarea' : 'input', 'field');
+  if (type !== 'textarea') element.type = type;
+  Object.assign(element, {name, value, placeholder: label, autocomplete: 'off', spellcheck: false});
+  element.setAttribute('aria-label', label);
+  return element;
+}
+
+/** A window with steps, fields and one button. `save` gets the fields. */
+function form(title, list, fields, save, closed = () => {}) {
+  const said = make('p', 'bad');
+  said.setAttribute('role', 'status');
+  const go = make('button', 'main', 'Connect');
+  const element = make('form', '', steps(list), ...fields, said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), go));
+  const dialog = ask(title, element);
+  dialog.addEventListener('close', closed, {once: true});
+  fields.at(-1).focus();
+  element.onsubmit = async event => {
+    event.preventDefault();
+    go.disabled = true;
+    go.textContent = 'Connecting…';
+    said.textContent = '';
+    try {
+      await save(element.elements);
+      dialog.close();
+    } catch (error) {
+      said.textContent = error.message;
+    }
+    go.disabled = false;
+    go.textContent = 'Connect';
   };
-  button.disabled = true;
-  show('dim', 'Checking…');
-  try {
-    await send('connect', {service: account.dataset.service, key: key.value, url: url?.value});
-    key.value = '';
-    show('', '');
-    account.open = false;  // its line now says Connected
-  } catch (error) {
-    show('bad', error.message);
-  }
-  button.disabled = false;
 }
 
-export function startSettings() {
-  for (const account of accounts()) {
-    account.querySelector('form').onsubmit = event => {
-      event.preventDefault();
-      connect(account);
-    };
-  }
+function connect(service) {
+  const {name, steps: list} = SERVICES[service];
+  const address = service === 'emby' ? [input('text', 'url', 'Emby address', store.status.emby_url)] : [];
+  form(name, list, [...address, input('password', 'key', store.status.services[service].set ? 'Paste a new key to change it' : 'Paste your key')],
+    fields => send('connect', {service, key: fields.key.value, url: fields.url?.value}));
+}
+
+function connectVpn(vpn, closed) {
+  const name = VPNS[vpn] === 'Other' ? 'VPN' : VPNS[vpn];
+  form(name, [[`Open your ${name} account and create a WireGuard file.`], ['Open the file and copy everything in it.'], ['Paste it here.']],
+    [input('textarea', 'key', 'WireGuard file')], fields => send('home', {vpn, key: fields.key.value}), closed);
+}
+
+const names = new Intl.DisplayNames(['en'], {type: 'language'});
+const languageName = code => names.of(code);
+
+function chooseLanguages() {
+  const {services, subtitles: {languages, all}} = store.status;
+  const picked = new Set(languages);
+  const rows = [...all].sort((a, b) => picked.has(b) - picked.has(a) || languageName(a).localeCompare(languageName(b)))
+    .map(code => make('label', 'source', checkbox(languageName(code), picked.has(code), on => picked[on ? 'add' : 'delete'](code)), make('span', 'grow', languageName(code))));
+  const said = make('p', 'bad');
+  const save = button('main', 'Save', async () => {
+    try {
+      await send('subtitles', {languages: [...picked]});
+      byId('dialog').close();
+    } catch (error) {
+      said.textContent = error.message;
+    }
+  });
+  ask('Automatic subtitles', make('p', 'dim', services.emby.set ? 'Emby finds and saves missing subtitles in these languages. Sign in to Open Subtitles in Emby once.' : 'This works through Emby. Connect Emby first.'),
+    make('div', 'folder-list', ...rows), said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), save));
+}
+
+function chooseFolder(kind) {
+  const {folders, folder_list: list} = store.status;
+  let chosen = folders[kind];
+  const taken = Object.entries(folders).filter(([other]) => other !== kind).map(([, folder]) => folder);
+  const free = [...new Set([...list, chosen])].filter(folder => !taken.includes(folder)).sort();
+  const name = input('text', 'folder', 'New folder');
+  const said = make('p', 'bad');
+  const options = free.map(folder => {
+    const option = button('folder', icon('folder'), () => {
+      chosen = folder;
+      name.value = '';
+      show();
+    });
+    option.append(folder);
+    return option;
+  });
+  const show = () => options.forEach((option, i) => option.setAttribute('aria-pressed', free[i] === chosen && !name.value.trim()));
+  name.oninput = show;
+  const use = button('main', 'Use this folder', async () => {
+    try {
+      await send('folder', {kind, folder: name.value.trim() || chosen});
+      byId('dialog').close();
+    } catch (error) {
+      said.textContent = error.message;
+    }
+  });
+  show();
+  ask(`Folder for ${KINDS[kind].name.replace(/^([MO])(?=[uot])/, letter => letter.toLowerCase())}`, make('p', 'dim', 'New downloads are saved here. Existing files stay where they are.'),
+    make('div', 'folder-list', ...options), name, said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), use));
 }

@@ -1,95 +1,110 @@
-// The window with downloads, and the form that gives a cloud a new link.
+// The list of what is on its way. Its rows are kept, so a bar only grows and nothing flashes.
 import {send} from './api.js';
-import {homeCards} from './local.js';
-import {byId, count, make, readable} from './dom.js';
+import {icon} from './art.js';
+import {button, count, make, readable} from './dom.js';
+import {attempt} from './notice.js';
+import {cover} from './pictures.js';
+import {store} from './store.js';
 
-let shown = '';
+const rows = new Map();
+const speed = make('span', 'dim');
+const list = make('div', 'jobs');
+const heading = make('h2');
+const card = make('section', 'card', make('div', 'top', heading, speed), list);
 
-export function drawDownloads({jobs, home}) {
-  const latest = JSON.stringify([jobs, home]);
-  if (latest === shown) return;
-  shown = latest;
-  const active = jobs.filter(job => job.state === 'queued' || job.state === 'downloading').length
-    + home.items.filter(item => item.state !== 'done').length;
-  byId('active').textContent = active;
-  byId('active').hidden = !active;
-  const focused = document.activeElement?.dataset.job;
-  const nothing = make('p', 'card dim', 'Nothing here yet. Choose a movie, then pull it.');
-  byId('jobs').replaceChildren(...(jobs.length + home.items.length ? [...homeCards(), ...jobs.map(row)] : [nothing]));
-  if (focused) document.querySelector(`[data-job="${focused}"]`)?.focus();
+/** Episodes of one season that come from one cloud are one line. */
+function lines({jobs, home}) {
+  const found = new Map();
+  for (const job of jobs.filter(each => each.state === 'queued' || each.state === 'downloading').reverse()) {
+    const id = job.kind === 'tv' ? [job.source, job.title, job.season].join('|') : job.id;
+    const line = found.get(id) || {id, title: job.title, name: job.title + (job.kind === 'tv' && job.season ? `, Season ${job.season}` : ''),
+      folder: job.folder, keys: [], jobs: [], done: 0, total: 0, speed: 0, said: ''};
+    line.jobs.push(job);
+    line.keys.push(job.key);
+    line.done += job.done;
+    line.total += job.total;
+    line.speed += job.speed;
+    if (job.error) line.said = 'Trying again';
+    found.set(id, line);
+  }
+  const local = home.items.filter(each => ['waiting', 'downloading', 'paused'].includes(each.state)).reverse()
+    .map(item => ({...item, title: item.name, item, keys: [], jobs: [],
+      said: item.state === 'paused' ? 'Paused' : home.waiting ? (home.vpn ? 'Waiting for VPN' : 'Starting') : !home.on ? 'Off' : item.total ? '' : 'Searching'}));
+  return [...found.values(), ...local];
 }
 
-function row(job) {
-  const element = make('div', 'card', make('p', 'name', job.name), ...DETAILS[job.state](job));
-  if (job.state === 'done') element.append(make('p', 'ok', job.emby ? 'Saved, sent to Emby' : 'Saved'));
-  if (job.state === 'error' || job.note) element.append(retryButton(job));
+export const activeDownloads = status => lines(status).length;
+
+export function timeLeft({total, done, speed: pace, said}) {
+  if (said && !pace) return said;
+  if (!total || !pace) return 'Queued';
+  const minutes = Math.max(1, Math.ceil((total - done) / pace / 60));
+  return minutes > 90 ? Math.round(minutes / 60) + ' h left' : minutes + ' min left';
+}
+
+function makeRow(line) {
+  const files = store.files.filter(file => line.keys.includes(file.key));
+  const bar = make('div', 'line', make('i'));
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', 'Progress of ' + line.name);
+  const row = make('div', 'job', cover('mini', line.title, files),
+    make('div', 'grow', make('div', 'ends', make('b'), make('span', 'dim time')), bar, make('div', 'ends dim', make('span', 'to'), make('span', 'part'))),
+    make('div', 'buttons'));
+  rows.set(line.id, row);
+  return row;
+}
+
+function fillRow(line) {
+  const row = rows.get(line.id) || makeRow(line);
+  const part = line.total ? Math.min(100, 100 * line.done / line.total) : 0;
+  row.querySelector('b').textContent = line.name;
+  row.querySelector('.to').textContent = [line.jobs.length > 1 && count(line.jobs.length, 'episode'), 'Saving to ' + shelfOf(line.folder)].filter(Boolean).join(', ');
+  row.querySelector('.to').title = line.folder;
+  row.querySelector('.part').textContent = line.total ? Math.round(part) + '%' : '';
+  row.querySelector('.line').style.setProperty('--done', part + '%');
+  row.querySelector('.line').setAttribute('aria-valuenow', Math.round(part));
+  row.querySelector('.time').textContent = timeLeft(line);
+  const buttons = row.querySelector('.buttons');
+  const state = line.item?.state === 'paused' ? 'resume' : 'pause';
+  if (buttons.dataset.state !== state) {
+    buttons.dataset.state = state;
+    buttons.replaceChildren(...(line.item ? [act(state, state === 'pause' ? 'Pause' : 'Continue', () => send('home/' + state, {id: line.item.id}))] : []),
+      act('close', 'Remove', () => remove(row.line)));
+  }
+  row.line = line;
+  return row;
+}
+
+/** The folder from Settings this is saved in. The whole path shows when the pointer rests on it. */
+function shelfOf(folder) {
+  return Object.values(store.status.folders).find(shelf => (folder + '/').startsWith(shelf + '/')) || folder;
+}
+
+async function remove(line) {
+  if (line.item) return send('home/remove', {id: line.item.id});
+  for (const job of line.jobs) await send('remove', {id: job.id});
+}
+
+function act(name, label, action) {
+  const element = button('round', icon(name), () => attempt(action));
+  element.title = label;
+  element.setAttribute('aria-label', label);
   return element;
 }
 
-const DETAILS = {
-  queued: job => [make('p', 'dim', job.error ? job.error + '. Trying again soon.' : 'Waiting, from ' + job.source)],
-
-  error: job => [make('p', 'bad', job.error), make('p', 'dim', `Nothing was deleted from ${job.source}.`)],
-
-  downloading(job) {
-    const bar = make('progress');
-    bar.setAttribute('aria-label', 'Progress of ' + job.name);
-    if (job.total) {
-      bar.max = job.total;
-      bar.value = job.done;
-    }
-    const amount = (readable(job.done) || 'starting') + (job.total ? ' of ' + readable(job.total) : '');
-    return [bar, make('p', 'dim', `Saving to ${job.folder}, ${amount}${timeLeft(job)}`)];
-  },
-
-  done(job) {
-    const lines = job.files.map(file => make('p', 'dim', file));
-    const cloud = `${job.gone ? 'Deleted from' : 'Kept on'} ${job.source}.`;
-    lines.push(make('p', job.note ? 'bad' : 'dim', job.note || cloud));
-    if (!/^(Movies|TV)\//.test(job.files[0] || '')) {
-      lines.push(make('p', 'dim', 'Emby shows this folder after you add it as a library there.'));
-    }
-    return lines;
-  },
-};
-
-function timeLeft({total, done, speed}) {
-  if (!total || !speed) return '';
-  const minutes = Math.ceil((total - done) / speed / 60);
-  const time = minutes > 90 ? count(Math.round(minutes / 60), 'hour') : count(minutes, 'minute');
-  return `, about ${time} left`;
+export function drawDownloads(status) {
+  const now = lines(status);
+  const ids = now.map(line => line.id);
+  [...rows.keys()].filter(id => !ids.includes(id)).forEach(id => rows.delete(id));
+  const wanted = now.map(line => fillRow(line));
+  if (!wanted.length) wanted.push(list.querySelector('.nothing') || make('p', 'dim nothing', 'No active downloads'));
+  if (wanted.length !== list.children.length || wanted.some((row, i) => row !== list.children[i])) list.replaceChildren(...wanted);
+  const total = now.reduce((sum, line) => sum + line.speed, 0);
+  speed.textContent = total ? readable(total) + '/s' : '';
 }
 
-function retryButton(job) {
-  const button = make('button', '', 'Try again');
-  button.dataset.job = job.id;
-  button.onclick = async () => {
-    button.disabled = true;
-    try {
-      await send('retry', {id: job.id});
-    } catch (error) {
-      button.replaceWith(make('p', 'bad', error.message));
-    }
-  };
-  return button;
-}
-
-async function addLink(event) {
-  event.preventDefault();
-  const {url, source} = event.target.elements;
-  const result = byId('link-result');
-  result.className = 'dim';
-  result.textContent = 'Adding…';
-  try {
-    await send('add', {url: url.value, source: source.value});
-    url.value = '';
-    result.textContent = 'Added. Choose Refresh in the menu when it is ready.';
-  } catch (error) {
-    result.className = 'bad';
-    result.textContent = error.message;
-  }
-}
-
-export function startDownloads() {
-  byId('add-link').onsubmit = addLink;
+/** The same card on every page that shows it. */
+export function downloadsCard(name) {
+  heading.textContent = name;
+  return card;
 }

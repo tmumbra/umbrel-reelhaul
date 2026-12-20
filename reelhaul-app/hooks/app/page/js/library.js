@@ -1,469 +1,366 @@
-// The shelves of videos, and the window with the episodes of one show.
+// The titles of one place: a shelf of the library, a cloud, or what a search found. And one title from the inside.
 import {send} from './api.js';
-import {all, byId, count, make, readable, smoothly} from './dom.js';
-import {arrivingTiles, landing} from './local.js';
-import {openSettings} from './settings.js';
+import {icon} from './art.js';
+import {all, button, byId, checkbox, count, enter, make, readable, segmented} from './dom.js';
+import {searchOnline} from './download.js';
+import {lookFor, missingCard, missingIn} from './missing.js';
+import {confirmDelete, notice} from './notice.js';
 import {cover} from './pictures.js';
-import {folderShown, onChange, pick, store} from './store.js';
+import {CLOUDS, entries, HERE, KINDS, lines, onServer, reload, store, videosIn, withCopies, worthDownloading} from './store.js';
 
-const EMBY_PORT = 8103;  // where Umbrel opens its Emby app
-const KINDS = {'': 'videos', movie: 'movies', tv: 'TV shows', folders: 'folders'};
-const ORDER = {
-  newest: () => 0,  // the app already sends the newest first
-  title: (a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}),
-  size: (a, b) => b.size - a.size,
-};
-const filter = {kind: '', cloud: '', words: [], order: 'newest'};
-let layout = localStorage.getItem('layout') === 'rows' ? 'rows' : 'grid';  // remembered on this device
-let openBox = '';         // the id of the movie or show in the open window
-const unfolded = new Map();  // section of the open window -> whether the user opened or closed it
-const sharpness = new Map();  // section of the open window -> the sharpness the user chose, such as 720
-let drawnBox = '';           // what is in the open window now
-let openFolder = [];      // the names of the open cloud folder and those around it
+/** The one search field. It belongs to the page it searches, under its title. */
+export const field = byId('search');
+field.remove();
+field.hidden = false;
+
+let view = localStorage.getItem('layout') === 'rows' ? 'rows' : 'grid';  // remembered on this device
+let place = null;   // {title, find, service}: what this page shows
+let only = 'all';   // the chosen filter
+let words = '';     // what is typed in the search field
+let inside = '';    // the id of the open title
 const tiles = new Map();  // id -> a tile that is used again, so pictures never load twice or flash
-let drawn = '';           // what is on the shelves now
 
-// ---------- what to show ----------
-function matches(file) {
-  const text = `${file.title} ${file.year} ${file.name} ${file.extra} ${file.path.join(' ')}`.toLowerCase();
-  return (!filter.kind || filter.kind === 'folders' || file.kind === filter.kind)
-    && !(filter.kind && filter.kind !== 'folders' && file.ask)  // nobody knows yet what it is
-    && (filter.kind === 'folders' || !file.copy)
-    && matchesCloud(file)
-    && filter.words.every(word => text.includes(word));
+const where = source => (source === HERE ? 'On this server' : source);
+const pickedIn = files => files.filter(file => store.picked.has(file.key));
+const opens = entry => entry.files.length > 1 || ((entry.kind === 'tv' || entry.kind === 'music') && entry.files[0].videos === 1);
+
+function sizeOf({kind, files, size}) {
+  const episodes = files.filter(file => !file.extra);
+  if (kind === 'movie' || (kind === 'other' && files.length === 1)) return readable(size);
+  if (kind === 'tv' && !episodes.length) return count(videosIn(files), 'extra');
+  return count(videosIn(kind === 'tv' ? episodes : files), KINDS[kind].unit);
 }
 
-/** Without a cloud chosen, a video that is both in a cloud and on the disk is shown once. */
-const matchesCloud = file => (filter.cloud ? file.source === filter.cloud : !file.in_cloud);
+// ---------- the filters of a shelf ----------
+/** name -> [label, which files count, what an empty list says] */
+const FILTERS = {
+  all: ['All', () => true],
+  missing: ['Missing', null, 'No missing episodes'],
+  worse: ['Duplicates', file => file.worse, 'No duplicates'],
+  watched: ['Watched', file => file.watched?.length, 'Nothing watched yet'],
+  low: ['Low quality', file => file.low, 'Nothing below your preferred quality'],
+};
 
-const idOf = file => (file.ask ? 'ask:' + file.ask : `${file.kind}:${file.title}:${file.kind === 'movie' ? file.year : ''}`);
+/** In a filter an entry holds only the files that fit, so "Delete" never touches another one. */
+function filtered(list) {
+  if (only === 'all') return list;
+  if (only === 'missing') return list.filter(missingIn);
+  return list.map(entry => {
+    const files = entry.files.filter(FILTERS[only][1]);
+    return {...entry, files, size: files.reduce((sum, file) => sum + file.size, 0)};
+  }).filter(entry => entry.files.length);
+}
 
-/** One entry for each movie and each show, with all its episodes, versions and extras. */
-function entries(files) {
-  const found = new Map();
-  for (const file of files) {
-    const id = idOf(file);
-    if (!found.has(id)) {
-      const kind = file.ask ? 'ask' : file.kind;
-      found.set(id, {id, kind, title: file.title, year: file.year, size: 0, files: []});
-    }
-    found.get(id).files.push(file);
-    found.get(id).size += file.size;
+// ---------- the places ----------
+export function showShelf(kind) {
+  show({title: KINDS[kind].name, find: () => onServer(kind), empty: `No ${KINDS[kind].name.toLowerCase()} on this server`,
+    filters: Object.keys(FILTERS).filter(name => kind === 'tv' || (kind === 'movie' && name !== 'missing'))});
+}
+
+export function showCloud(service) {
+  const cloud = CLOUDS[service];
+  const connected = store.status.services[service].set;
+  show({title: cloud, service, find: () => entries(file => file.source === cloud),
+    empty: connected ? `No media on ${cloud}` : `${cloud} is not connected`});
+}
+
+function show(next) {
+  if (place?.title !== next.title) {
+    store.picked.clear();
+    words = '';
+    only = 'all';
   }
-  for (const entry of found.values()) entry.files.sort((a, b) => Boolean(a.extra) - Boolean(b.extra));  // extras last
-  for (const entry of found.values()) {  // a show with a single episode needs no box around it
-    if (entry.kind === 'tv' && entry.files.length === 1) entry.name = entry.files[0].extra || episodeTitle(entry.files[0]);
-  }
-  return [...found.values()].sort(ORDER[filter.order]);
+  place = next;
+  field.value = words;
+  field.placeholder = `Search ${/^(put|off)/i.test(next.title) ? next.title : next.title.replace(/^([MO])/, letter => letter.toLowerCase())}`;
+  field.setAttribute('aria-label', field.placeholder);
+  inside = '';
+  drawPlace();
 }
 
-function shelvesByKind() {
-  const found = entries(store.files.filter(matches));
-  if (filter.cloud === 'Local' && !filter.kind) {
-    const arriving = filter.words.length ? [] : arrivingTiles();
-    const settled = found.filter(entry => !entry.files.every(landing));  // it is shown once, while it lands
-    return [{name: 'Local', tiles: [...arriving, ...settled.map(drawTile)]}];
-  }
-  return [['Not sure', 'ask'], ['Movies', 'movie'], ['TV shows', 'tv']]
-    .map(([name, kind]) => ({name, tiles: found.filter(entry => entry.kind === kind).map(drawTile)}));
-}
-
-const isInside = folder => file => folder.every((name, depth) => file.path[depth] === name);
-
-/** What the open cloud folder holds: first its folders, then its own videos. */
-function shelfOfFolder() {
-  while (openFolder.length && !store.files.some(isInside(openFolder))) openFolder.pop();  // it is gone
-  const depth = openFolder.length;
-  const files = store.files.filter(matches).filter(isInside(openFolder));
-  const folders = new Map();
-  for (const file of files.filter(each => each.path.length > depth)) {
-    const name = file.path[depth];
-    if (!folders.has(name)) folders.set(name, {kind: 'folder', title: file.path_names[depth], name, size: 0, files: []});
-    folders.get(name).files.push(file);
-    folders.get(name).size += file.size;
-  }
-  const videos = files.filter(file => file.path.length === depth)
-    .map(file => ({id: file.key, kind: 'movie', title: file.extra || episodeTitle(file), year: file.year, size: file.size, files: [file]}));
-  const tiles = [...[...folders.values()].sort(ORDER[filter.order]), ...videos.sort(ORDER[filter.order])].map(drawTile);
-  const name = depth ? store.files.find(isInside(openFolder)).path_names[depth - 1] : 'Folders';
-  return {name, tiles, files, inFolder: depth > 0};
-}
-
-function episodeTitle({title, season, episode}) {
-  const two = number => String(number).padStart(2, '0');
-  return title + (season ? ` S${two(season)}` : '') + (episode ? `E${two(episode)}` : '');
-}
-
-function goToFolder(path) {
-  smoothly(() => {
-    openFolder = path;
-    draw();
-    scrollTo(0, 0);
-    byId('folder-back')?.focus();
+function drawPlace() {
+  const layout = segmented('Layout', [['grid', icon('grid'), 'Grid'], ['rows', icon('list'), 'List']], view, name => {
+    view = name;
+    localStorage.setItem('layout', name);
+    drawItems();
   });
+  layout.classList.add('small');
+  const number = make('p', 'dim');
+  number.id = 'number';
+  const actions = make('div', 'actions');
+  actions.id = 'actions';
+  const items = make('div');
+  items.id = 'items';
+  const filters = place.filters?.length ? [segmented('Filter', place.filters.map(name => [name, FILTERS[name][0]]), only, name => {
+    only = name;
+    store.picked.clear();
+    drawItems();
+  })] : [];
+  filters.forEach(bar => bar.classList.add('filters'));
+  byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', place.title), number), actions, layout), field, ...filters, items);
+  drawItems();
 }
 
-export const redraw = () => draw();
-
-function draw() {
-  byId('magnet-form').hidden = filter.cloud !== 'Local';
-  const shelves = (filter.kind === 'folders' ? [shelfOfFolder()] : shelvesByKind())
-    .filter(shelf => shelf.tiles.length || shelf.inFolder);
-  // Selecting something only changes its tile. Everything else stays untouched, so nothing can move.
-  const ids = shelves.map(shelf => shelf.tiles.map(tile => tile.dataset.tile));
-  const nothing = whyNothing();
-  const wanted = JSON.stringify([layout, nothing, openFolder, ids]);
-  if (wanted !== drawn) {
-    drawn = wanted;
-    byId('shelves').replaceChildren(...shelves.length ? shelves.map(drawShelf) : [make('p', 'empty', nothing)]);
-  }
-  if (shelves[0]?.inFolder) drawSelectAll(shelves[0].files);
-  if (byId('show').open) drawBox();
-}
-
-function whyNothing() {
-  if (filter.words.length) return 'Nothing found. Try another word.';
-  if (filter.cloud === 'Local') return `No ${KINDS[filter.kind]} on your disk yet.`;
-  return `No ${KINDS[filter.kind]} ${filter.cloud ? 'on ' + filter.cloud : 'in your clouds'} yet.`;
-}
-
-function drawShelf(shelf) {
-  const title = make('h2', '', shelf.name + ' ', make('span', '', String(shelf.tiles.length)));
-  const head = make('div', 'shelf-head', title);
-  if (shelf.inFolder) {
-    const back = make('button', '', 'Back');
-    back.id = 'folder-back';
-    back.onclick = () => goToFolder(openFolder.slice(0, -1));
-    const select = make('button');
-    select.id = 'folder-select';
-    head.prepend(back);
-    head.append(select);
-  }
-  return make('section', 'shelf', head, make('div', layout, ...shelf.tiles));
-}
-
-/** Everything in the open folder, with the folders inside it. */
-function drawSelectAll(files) {
-  const keys = files.filter(file => file.ready).map(file => file.key);
-  const everything = keys.length > 0 && keys.every(key => store.picked.has(key));
-  const button = byId('folder-select');
-  button.textContent = everything ? 'Select none' : 'Select all';
-  button.disabled = !keys.length;
-  button.onclick = () => pick(keys, !everything);
-}
-
-// ---------- one movie, show or folder ----------
-function drawTile(entry) {
-  let id = entry.kind === 'folder' ? 'folder:' + [...openFolder, entry.name].join('/') : entry.id;
-  if (filter.cloud === 'Local') id += ' at home';
-  if (entry.kind === 'tv' && entry.name) id += ' ' + entry.name;
-  const pictured = entry.files.some(each => each.picture);
-  if (!tiles.has(id) || (pictured && !tiles.get(id).dataset.pictured)) {
-    tiles.set(id, makeTile(id, entry));
-    if (pictured) tiles.get(id).dataset.pictured = 'yes';
-    drawn = '';  // show the new tile
-  }
-  const tile = tiles.get(id);
-  const [file] = entry.files;
-  const picked = entry.files.filter(each => store.picked.has(each.key)).length;
-  const set = (part, text) => {
-    const element = tile.querySelector(part);
-    if (element.textContent !== text) element.textContent = text;
-  };
-  tile.classList.toggle('picked', picked > 0);
-  if (entry.kind === 'folder') {
-    const path = [...openFolder, entry.name];
-    if (picked) set('.mark', String(picked));
-    set('.details', count(entry.files.reduce((sum, each) => sum + each.videos, 0), 'video'));
-    set('.folder-name', readable(entry.size));
-    tile.onclick = () => goToFolder(path);
-  } else if (entry.kind === 'ask' || entry.files.length > 1 || file.videos > 1) {
-    if (picked) set('.mark', String(picked));  // the number stays while the mark fades away
-    set('.details', describe(entry));
-    set('.folder-name', entry.kind === 'ask' ? '' : readable(entry.size));
-    tile.onclick = () => open(entry.id);
+function drawItems() {
+  const found = matching(filtered(place.find()));
+  byId('number').textContent = only === 'missing' ? `${count(found.reduce((sum, entry) => sum + missingIn(entry), 0), 'episode')} missing` : count(found.length, 'item');
+  const items = byId('items');
+  if (!found.length) {
+    const text = words.trim();
+    const nothing = make('p', 'dim nothing', text ? `“${text}” is not in ${place.title}` : FILTERS[only][2] || place.empty);
+    const service = place.service && !store.status.services[place.service].set;
+    items.replaceChildren(make('div', 'empty', nothing, ...(service ? [link('Connect', '#settings')] : text && only === 'all' ? [button('main', 'Search online', () => searchOnline(text))] : [])));
+  } else if (only === 'missing') {
+    const list = items.querySelector('.gaps') || make('div', 'gaps');
+    replace(list, found.map(entry => missingCard(entry)));
+    if (list.parentNode !== items) items.replaceChildren(list);
+  } else if (view === 'grid') {
+    const grid = items.querySelector('.posters') || make('div', 'posters');
+    replace(grid, found.map(drawTile));
+    if (grid.parentNode !== items) items.replaceChildren(grid);
   } else {
-    set('.mark', '✓');
-    const atHome = file.source === 'Local';
-    tile.classList.toggle('at-home', atHome);
-    set('.details', atHome ? readable(file.size) : (file.ready ? file.have && 'On disk' : file.why) || readable(file.size));
-    set('.folder-name', atHome ? file.to : file.ready ? folderShown(file) : '');
-    tile.disabled = !file.ready && !(atHome && canPlay(file));
-    if (atHome) {
-      tile.onclick = () => play(file);
-    } else {
-      tile.setAttribute('aria-pressed', picked > 0);
-      tile.onclick = () => pick([file.key], !picked);
+    items.replaceChildren(make('div', 'card table', make('div', 'table-head dim', ...['', '', 'Name', 'Type', 'Size'].map(name => make('span', '', name))),
+      ...found.map(drawRow)));
+  }
+  const missing = only === 'missing';
+  byId('content').querySelector('.head .bar').classList.toggle('away', missing);
+  if (missing) return byId('actions').replaceChildren();
+  if (only !== 'all' && found.length && !store.picked.size) {
+    return byId('actions').replaceChildren(button('', 'Select all', () => {
+      found.forEach(entry => pick(entry.files, true));
+      drawItems();
+    }));
+  }
+  drawActions(byId('actions'), found.flatMap(entry => pickedIn(entry.files)), found.filter(entry => pickedIn(entry.files).length).length, 'item');
+}
+
+const plain = text => text.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N} ]/gu, '');
+
+/** Titles with every typed word. Only if there are none, file names count too. "spiderman" finds "Spider-Man". */
+function matching(list) {
+  const wanted = plain(words).split(' ').filter(Boolean);
+  const having = texts => list.filter(entry => {
+    const text = texts(entry).join(' ');
+    const all = `${plain(text)} ${plain(text).replaceAll(' ', '')} ${plain(text.replace(/[._-]/g, ' '))}`;
+    return wanted.every(word => all.includes(word));
+  });
+  const titled = having(({title, year}) => [title, year]);
+  return titled.length ? titled : having(({title, files}) => [title, ...files.map(file => file.name)]);
+}
+
+export function searchHere(text) {
+  words = text;
+  drawItems();
+}
+
+function replace(parent, children) {
+  const same = children.length === parent.children.length && children.every((child, i) => child === parent.children[i]);
+  if (!same) parent.replaceChildren(...children);
+}
+
+function link(text, address) {
+  const element = make('a', 'button main', text);
+  element.href = address;
+  return element;
+}
+
+// ---------- one title in the list ----------
+/** What matters in the chosen filter. */
+function noteOn(entry) {
+  if (only === 'worse') return [entry.files.length === 1 ? '1 copy' : `${entry.files.length} copies`, readable(entry.size)].join(', ');
+  if (only === 'low') return [...new Set(entry.files.map(file => file.quality))].join(', ');
+  return sizeOf(entry);
+}
+
+const openAddress = entry => '#open/' + encodeURIComponent(entry.id);
+
+function pick(files, on) {
+  files.forEach(file => (on ? store.picked.add(file.key) : store.picked.delete(file.key)));
+}
+
+function press(entry) {
+  if (opens(entry)) location.hash = openAddress(entry);
+  else flip(entry);
+}
+
+function flip(entry) {
+  pick(entry.files, !pickedIn(entry.files).length);
+  drawItems();
+}
+
+function mark(entry) {
+  const picked = pickedIn(entry.files).length;
+  const box = checkbox('Select ' + entry.title, picked > 0, () => flip(entry));
+  box.indeterminate = picked > 0 && picked < entry.files.length;
+  return box;
+}
+
+function drawTile(entry) {
+  const pictured = entry.files.some(file => file.picture);
+  let tile = tiles.get(entry.id);
+  if (!tile || (pictured && !tile.dataset.pictured)) {
+    const open = button('title', cover('poster', entry.title, entry.files));
+    open.append(make('b', '', entry.title), make('span', 'dim'));
+    open.title = entry.year ? `${entry.title} (${entry.year})` : entry.title;
+    tile = make('div', 'tile', make('span', 'holder'), open);
+    if (pictured) tile.dataset.pictured = 'yes';
+    tiles.set(entry.id, tile);
+  }
+  const focused = tile.contains(document.activeElement) && document.activeElement.type === 'checkbox';
+  const box = mark(entry);
+  tile.firstChild.replaceChildren(box);
+  if (focused) box.focus();
+  tile.classList.toggle('picked', pickedIn(entry.files).length > 0);
+  tile.querySelector('.title .dim').textContent = noteOn(entry);
+  tile.querySelector('.title').onclick = () => press(entry);
+  return tile;
+}
+
+function drawRow(entry) {
+  const open = button('title', cover('mini', entry.title, entry.files), () => press(entry));
+  open.append(make('b', '', entry.title), make('span', 'dim', KINDS[entry.kind].one),
+    make('span', 'dim', noteOn(entry)));
+  return make('div', pickedIn(entry.files).length ? 'table-row picked' : 'table-row', mark(entry), open);
+}
+
+// ---------- download and delete ----------
+function drawActions(box, files, number, unit, everything = '') {
+  const cloud = files.filter(file => file.source !== HERE);
+  const size = readable(files.reduce((sum, file) => sum + file.size, 0));
+  const label = everything || [count(number, unit), size].filter(Boolean).join(', ');
+  const buttons = [];
+  if (cloud.length && cloud.length === files.length && cloud.some(file => file.ready)) {
+    buttons.push(button('main', 'Download ' + label, () => download(inside && !everything ? cloud : worthDownloading(cloud))));
+  }
+  if (files.length && files.every(file => file.source === HERE && file.low)) {
+    buttons.push(button('main', 'Get better version', async () => {
+      if (!await lookFor('schedule/better', {keys: files.map(file => file.key)}, 'Reelhaul is looking for a better version. The current one stays until you delete it.')) return;
+      store.picked.clear();
+      refreshLibrary();
+    }));
+  }
+  if (files.length) {
+    const titles = [...new Set(files.map(file => file.title))];
+    const name = titles.length > 1 ? count(number, unit) : inside && !everything ? `${count(number, unit)} of ${titles[0]}` : titles[0];
+    buttons.push(button('danger', buttons.length ? 'Delete' : 'Delete ' + label, () => remove(files, name)));
+  }
+  box.replaceChildren(...buttons);
+}
+
+async function download(wanted) {
+  try {
+    await send('pull', {items: wanted.map(file => ({key: file.key, dest: ''})), delete: store.status.clean_cloud});
+    store.picked.clear();
+    location.hash = '#download';
+  } catch (error) {
+    notice(error.message);
+  }
+}
+
+function remove(files, name) {
+  const stays = only === 'worse' && !inside;
+  const what = !stays ? name : files.length > 1 ? `${files.length} extra copies` : `the extra copy of ${name}`;
+  const places = [...new Set(files.map(file => (file.source === HERE ? 'this server' : file.source)))].join(' and ');
+  confirmDelete(what, places, async () => {
+    try {
+      await send('delete', {keys: withCopies(files)});
+      notice(`Deleted ${what}`);
+    } finally {  // some may be gone even if one failed
+      await reload();
+      files.forEach(file => store.picked.delete(file.key));
+      refreshLibrary();
     }
-  }
-  return tile;
+  }, stays ? ' The best copy stays.' : '');
 }
 
-function makeTile(id, entry) {
-  const icon = entry.kind === 'folder' ? make('span', 'icon holder') : cover('icon', entry.title, entry.files);
-  if (entry.kind === 'folder') {
-    // Each of the four small pictures has its own videos to choose from.
-    const minis = entry.files.slice(0, 4).map((file, place) =>
-      cover('mini', file.title, entry.files.filter((each, i) => i % 4 === place)));
-    icon.append(make('span', 'minis', ...minis));
-  }
-  icon.append(make('span', 'mark'));
-  const tile = make('button', 'tile', icon, make('b', '', entry.kind === 'tv' && entry.name || entry.title), make('span', 'dim details'),
-    make('span', 'dim folder-name'));
-  tile.dataset.tile = id;
-  tile.title = entry.name ? entry.name : entry.year ? `${entry.title} (${entry.year})` : entry.title;
-  return tile;
+// ---------- one title from the inside ----------
+export function showTitle(id) {
+  if (inside !== id) store.picked.clear();
+  inside = id;
+  const entry = entries(() => true).find(each => each.id === id);
+  if (!entry) return false;
+  const hero = make('section', 'card hero', cover('poster', entry.title, entry.files),
+    make('div', 'grow', make('h1', '', entry.title), make('p', 'dim'), make('div', 'actions')));
+  const back = button('back', icon('back'), () => history.back());
+  back.append('Back');
+  byId('content').replaceChildren(back, hero, make('div', 'sections'));
+  drawInside(entry);
+  return entry;
 }
 
-/** What is in one box: "8 episodes", "Movie and 16 extras" or "2 versions". */
-function describe({kind, files}) {
-  if (kind === 'ask') return 'Movie or show?';
-  const main = files.filter(file => !file.extra);
-  const extras = files.length - main.length;
-  if (kind === 'tv' && main.length) return count(choices(main).reduce((sum, [file]) => sum + file.videos, 0), 'episode');
-  if (!main.length) return count(extras, 'extra');
-  return main.length > 1 ? count(main.length, 'version') : `Movie, ${count(extras, 'extra')}`;
+function sections({kind, files}) {
+  const order = (a, b) => a.season - b.season || a.episode - b.episode || (a.episode && lines(b) - lines(a)) || a.path.join('/').localeCompare(b.path.join('/'), undefined, {numeric: true})
+    || a.name.localeCompare(b.name, undefined, {numeric: true});
+  const sorted = [...files].sort(order);
+  if (kind === 'music') return [['Tracks', sorted]];
+  if (kind === 'other') return [['Files', sorted]];
+  const [main, extras] = [sorted.filter(file => !file.extra), sorted.filter(file => file.extra)];
+  const found = kind === 'movie' ? [['Movie', main]]
+    : [...new Set(main.map(file => file.season))].map(season => [season ? 'Season ' + season : 'Episodes', main.filter(file => file.season === season)]);
+  return [...found, ['Extras', extras]].filter(([, inner]) => inner.length);
 }
 
-// ---------- the window with everything of one movie or show ----------
-function open(id) {
-  openBox = id;
-  unfolded.clear();
-  sharpness.clear();
-  drawnBox = '';
-  drawBox();
-  byId('show').scrollTop = 0;
-  byId('show').showModal();
-}
-
-function drawBox() {
-  const entry = entries(store.files.filter(file => matchesCloud(file) && !file.copy)).find(({id}) => id === openBox);
-  if (!entry) return byId('show').close();  // it is gone, or it has an answer now
-  // Without a change nothing is drawn again, so an open list of versions stays open.
-  const wanted = JSON.stringify([entry.id, [...unfolded], [...sharpness], Boolean(store.emby?.connected),
-    entry.files.map(file => [file.key, file.ready, file.have, file.copies, Boolean(file.play), store.picked.has(file.key)])]);
-  if (wanted === drawnBox) return;
-  drawnBox = wanted;
-  const focused = document.activeElement?.id;
-  byId('show-title').textContent = entry.title;
-  byId('show-episodes').replaceChildren(...(entry.kind === 'ask' ? drawQuestion(entry) : drawSections(entry)));
-  if (focused) byId(focused)?.focus();
-}
-
-/** The user says it once. Reelhaul remembers the answer. */
-function drawQuestion({files}) {
-  const said = make('p', 'bad');
-  const button = (text, kind) => {
-    const element = make('button', '', text);
-    element.onclick = () => send('sort', {key: files[0].key, kind}).catch(error => { said.textContent = error.message; });
-    return element;
-  };
-  const names = files.slice(0, 3).map(file => make('p', 'dim file-name', file.name));
-  return [make('div', 'card', make('p', 'name', 'Is this a movie or a TV show?'), ...names,
-    make('div', 'pair', button('Movie', 'movie'), button('TV show', 'tv')), said)];
-}
-
-function drawSections({kind, files}) {
-  const main = files.filter(file => !file.extra).sort((a, b) => a.season - b.season || a.episode - b.episode);
-  const extras = files.filter(file => file.extra)
-    .sort((a, b) => a.season - b.season || a.extra.localeCompare(b.extra, undefined, {numeric: true}));
-  const seasons = kind === 'tv' ? [...new Set(main.map(file => file.season))] : [];
-  const sections = kind === 'tv'
-    ? seasons.map(season => [season ? 'Season ' + season : 'Episodes', main.filter(file => file.season === season), 'episode'])
-    : main.length ? [[main.length > 1 ? 'Versions' : 'Movie', main, 'video']] : [];
-  if (extras.length) sections.push(['Extras', extras, 'extra']);
-  const drawn = sections.map(([name, inside, word]) =>
-    drawSection(name, inside, word, name === 'Extras' ? sections.length === 1 : seasons.length < 2));
-  const whole = seasons.length > 1 && main.some(file => file.ready);
-  const twice = files.find(file => file.copies > 1);
-  if (twice) drawn.push(make('p', 'dim note', `${files.every(file => file.copies > 1) ? 'These are' : 'Some of these are'} on ${twice.source} twice.`));
-  return whole ? [drawWhole(seasons.length, main), ...drawn] : drawn;
-}
-
-/** The whole show with one press. The extras stay a choice of their own. */
-function drawWhole(seasons, files) {
-  const text = make('p', 'name', `${count(seasons, 'season')}, ${count(choices(files).length, 'episode')}`);
-  return make('div', 'season whole', text, selectAll('whole', files));
-}
-
-const lines = file => Number(file.name.match(/(2160|1080|720|480)p/i)?.[1]) || (/\b4k\b/i.test(file.name) ? 2160 : 0);
-const sameVideo = file => (file.kind === 'tv' && (file.episode || file.extra)
-  ? [file.title, file.season, file.episode, file.extra].join('/') : file.key);
-
-const sectionOf = file => (file.extra ? 'Extras' : file.season ? 'Season ' + file.season : 'Episodes');
-
-/** The videos, with the versions of one episode together. First the one to take: selected, chosen, or the sharpest. */
-function choices(files) {
-  const found = new Map();
-  for (const file of files) found.set(sameVideo(file), [...found.get(sameVideo(file)) || [], file]);
-  const wanted = file => store.picked.has(file.key) * 2 + (lines(file) === sharpness.get(sectionOf(file)));
-  for (const group of found.values()) group.sort((a, b) => wanted(b) - wanted(a) || lines(b) - lines(a) || b.size - a.size);
-  return [...found.values()];
-}
-
-/** Takes one version of each episode, never the same one twice. */
-function selectAll(id, files) {
-  const groups = choices(files.filter(file => file.ready));
-  const isPicked = file => store.picked.has(file.key);
-  const everything = groups.length > 0 && groups.every(group => group.some(isPicked));
-  const button = make('button', '', everything ? 'Select none' : 'Select all');
-  button.id = 'select-' + id;
-  button.disabled = !groups.length;
-  button.onclick = () => (everything ? pick(files.map(file => file.key), false)
-    : pick(groups.filter(group => !group.some(isPicked)).map(([best]) => best.key), true));
-  return button;
-}
-
-function drawSection(name, files, word, openFirst) {
-  if (name === 'Movie') return make('div', 'list', episodeRow(files[0], false));  // one line needs no heading
-  const isOpen = unfolded.get(name) ?? openFirst;
-  const size = readable(choices(files).reduce((sum, [file]) => sum + file.size, 0));
-  const number = choices(files).reduce((sum, [file]) => sum + file.videos, 0);
-  const fold = make('button', 'fold', make('b', '', name), make('span', 'dim', [count(number, word), size].filter(Boolean).join(', ')));
-  fold.id = 'fold-' + name;
-  fold.setAttribute('aria-expanded', isOpen);
-  fold.onclick = () => {
-    unfolded.set(name, !isOpen);
-    drawBox();
-  };
-  const atHome = files.every(file => file.source === 'Local');
-  const mixed = new Set(files.map(file => file.source)).size > 1;
-  const head = make('div', 'season', fold, ...(atHome ? [] : [selectAll(name, files)]));
-  return make('section', '', head, ...(isOpen ? [...drawSharpness(name, files), make('div', 'list', ...choices(files).map(([file]) => episodeRow(file, mixed)))] : []));
-}
-
-function rowName(file) {
-  if (file.extra) return file.extra;
-  if (file.kind === 'movie') return file.title;
+function nameOf(file, twice) {
   const two = file.name.match(/e(\d{1,3})[ -]*e(\d{1,3})(?!\d)/i);  // one file with two episodes
-  if (two) return `Episodes ${Number(two[1])} and ${Number(two[2])}`;
-  return file.episode ? 'Episode ' + file.episode : count(file.videos, 'episode');
+  const name = file.extra || (file.kind === 'movie' ? file.title
+    : two ? `Episodes ${Number(two[1])} and ${Number(two[2])}` : file.episode ? 'Episode ' + file.episode : count(file.videos, 'episode'));
+  return twice && lines(file) ? `${name}, ${lines(file)}p` : name;
 }
 
-function episodeRow(file, mixed) {
-  const box = make('input');
-  box.type = 'checkbox';
-  box.id = 'pick-' + file.key;
-  box.checked = store.picked.has(file.key);
-  box.disabled = !file.ready;
-  box.onchange = () => pick([file.key], box.checked);
-  const details = [mixed && file.source, file.extra && file.season && 'Season ' + file.season,
-    file.source !== 'Local' && (file.have || !file.ready) && file.why].filter(Boolean).join(', ');
-  const text = make('div', 'grow', make('p', 'name', rowName(file)), ...(details ? [make('p', 'dim', details)] : []));
-  const size = make('span', 'dim', readable(file.size));
-  if (file.source !== 'Local') return make('label', 'row', box, text, size);
-  const row = make('button', 'row', text, size);
-  row.disabled = !canPlay(file);
-  row.onclick = () => play(file);
-  return row;
+function drawInside(entry) {
+  const unit = KINDS[entry.kind].unit;
+  const draw = () => drawInside(entry);
+  const focused = document.activeElement?.dataset.key;
+  byId('content').querySelector('.hero .dim').textContent =
+    [entry.year, sizeOf(entry), entry.kind !== 'movie' && readable(entry.size), where(entry.source)].filter(Boolean).join(', ');
+  const drawn = sections(entry).map(([name, files]) => {
+    const picked = pickedIn(files).length;
+    const best = entry.source === HERE ? files : worthDownloading(files);  // in a cloud, one version of each episode
+    const everything = best.length > 0 && best.every(file => store.picked.has(file.key));
+    const whole = checkbox('Select ' + name, everything, on => {
+      pick(on ? best : files, on);
+      draw();
+    });
+    whole.indeterminate = picked > 0 && !everything;
+    whole.dataset.key = 'all ' + name;
+    const head = make('label', 'section-head', whole, make('h2', '', name), make('span', 'dim', readable(files.reduce((sum, file) => sum + file.size, 0))));
+    const rows = files.map(file => {
+      const twice = files.some(other => other !== file && nameOf(other) === nameOf(file));
+      const box = checkbox('Select ' + nameOf(file, twice), store.picked.has(file.key), on => {
+        pick([file], on);
+        draw();
+      });
+      box.dataset.key = file.key;
+      const row = make('label', 'episode', box, make('span', 'name', nameOf(file, twice)),
+        make('span', 'dim', [file.source !== HERE && file.have && 'On this server', file.worse && 'Duplicate', file.watched?.length && `Watched by ${file.watched.join(', ')}`, file.low && file.quality, readable(file.size)].filter(Boolean).join(', ')));
+      row.title = file.name;
+      return row;
+    });
+    return make('section', 'card', head, make('div', 'episodes', ...rows));
+  });
+  byId('content').querySelector('.sections').replaceChildren(...drawn, ...[entry.source === HERE && entry.kind === 'tv' && missingCard(entry, true)].filter(Boolean));
+  if (focused) all('[data-key]').find(element => element.dataset.key === focused)?.focus();
+  const picked = pickedIn(entry.files);
+  drawActions(byId('content').querySelector('.hero .actions'), picked.length ? picked : entry.source === HERE ? [] : entry.files,
+    videosIn(picked), unit, picked.length ? '' : 'all');
 }
 
-/** One choice for the whole season, only if there is something to choose. */
-function drawSharpness(name, files) {
-  const groups = choices(files);
-  const found = [...new Set(groups.filter(group => new Set(group.map(lines)).size > 1).flat().map(lines))].sort((a, b) => b - a);
-  if (found.length < 2) return [];
-  const now = sharpness.get(name) ?? found[0];
-  const bar = make('div', 'bar sharpness');
-  bar.setAttribute('role', 'group');
-  bar.setAttribute('aria-label', 'Sharpness');
-  for (const value of found) {
-    const button = make('button', '', value ? value + 'p' : 'Other');
-    button.id = `sharpness-${name}-${value}`;
-    button.setAttribute('aria-pressed', value === now);
-    button.onclick = () => {
-      const picked = groups.filter(group => group.some(file => store.picked.has(file.key)));
-      picked.flat().forEach(file => store.picked.delete(file.key));
-      sharpness.set(name, value);
-      pick(choices(picked.flat()).map(([file]) => file.key), true);  // what was selected stays selected, in the new version
-    };
-    bar.append(button);
-  }
-  return [bar];
-}
-
-// ---------- playing what is at home ----------
-/** Emby plays it. Without Emby, a press leads to connecting it. A new video waits until Emby has found it. */
-const canPlay = file => Boolean(file.play) || !store.emby?.connected;
-
-function play(file) {
-  if (!file.play) return openSettings('emby');
-  const {id, server} = file.play;
-  window.open(`${embyAddress()}/web/index.html#!/item?id=${id}&serverId=${server}`, '_blank', 'noopener');
-}
-
-/** The app reaches Emby inside the Umbrel. This browser needs the address from outside. */
-function embyAddress() {
-  const {protocol, hostname, origin} = new URL(store.emby.url);
-  const inside = !hostname.includes('.');
-  return inside ? `${protocol}//${location.hostname}:${EMBY_PORT}` : origin;
-}
-
-// ---------- controls ----------
-export async function refresh() {
-  document.body.classList.add('refreshing');
-  await send('refresh').catch(() => {});  // the next status check shows what is wrong
-  document.body.classList.remove('refreshing');
-}
-
-function setLayout(name) {
-  layout = name;
-  localStorage.setItem('layout', name);
-  const button = byId('layout');
-  button.dataset.now = name;
-  button.title = name === 'grid' ? 'Show as a list' : 'Show as icons';
-  button.setAttribute('aria-label', button.title);
-  draw();
-}
-
-function search(words) {
-  filter.words = words.toLowerCase().split(/\s+/).filter(Boolean);
-  draw();
-}
-
-/** The search box takes the place of the clouds while it is open. */
-function toggleSearch() {
-  const box = byId('search');
-  const open = box.hidden;
-  box.hidden = !open;
-  document.body.classList.toggle('searching', open);
-  byId('open-search').setAttribute('aria-expanded', open);
-  box.value = '';
-  search('');
-  if (open) box.focus();
-}
-
-/** Buttons of which one is chosen. `name` is their data attribute. */
-function choice(name, choose) {
-  const buttons = all(`[data-${name}]`);
-  for (const button of buttons) {
-    button.onclick = () => {
-      buttons.forEach(other => other.setAttribute('aria-pressed', other === button));
-      choose(button.dataset[name]);
-      smoothly(draw);
-    };
+// ---------- when something changed ----------
+export function refreshLibrary() {
+  if (!byId('content').querySelector('.hero, #items')) return;
+  if (inside) {
+    const entry = entries(() => true).find(each => each.id === inside);
+    if (entry) drawInside(entry);
+    else history.back();  // it was deleted
+  } else {
+    drawItems();
   }
 }
 
-export function startLibrary() {
-  byId('layout').onclick = () => smoothly(() => setLayout(layout === 'grid' ? 'rows' : 'grid'));
-  setLayout(layout);
-  onChange(draw);
-  byId('open-search').onclick = toggleSearch;
-  byId('search').oninput = event => search(event.target.value);
-  byId('search').onkeydown = event => {
-    if (event.key === 'Escape') toggleSearch();
-  };
-  choice('cloud', cloud => {
-    filter.cloud = cloud;
-    openFolder = [];
-  });
-  choice('kind', kind => {
-    filter.kind = kind;
-    openFolder = [];
-  });
-  choice('sort', order => {
-    filter.order = order;
-    byId('menu').hidePopover();
-  });
+export function leaveLibrary() {
+  store.picked.clear();
+  place = null;
+  inside = '';
 }
+
+export const soft = () => enter(byId('content'));

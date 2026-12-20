@@ -1,86 +1,157 @@
-// Starts the page and keeps it up to date.
-import {getStatus, onStatus} from './api.js';
-import {all, byId, make, readable} from './dom.js';
-import {drawDownloads, startDownloads} from './downloads.js';
-import {redraw, refresh, startLibrary} from './library.js';
-import {drawLocal, startLocal} from './local.js';
-import {drawSettings, openSettings, startSettings} from './settings.js';
-import {reload, store} from './store.js';
-import {startTheme} from './theme.js';
-import {startTray} from './tray.js';
+// Starts the page, shows the right part of it, and keeps it up to date.
+import {getStatus, onStatus, send} from './api.js';
+import {icon, sunset} from './art.js';
+import {all, byId, count, make} from './dom.js';
+import {openMagnet, showDownload, startPaste} from './download.js';
+import {drawDownloads} from './downloads.js';
+import {field, leaveLibrary, refreshLibrary, showCloud, searchHere, showShelf, showTitle, soft} from './library.js';
+import {tellMac} from './mac.js';
+import {notice} from './notice.js';
+import {showManual} from './manual.js';
+import {refreshOverview, showOverview} from './overview.js';
+import {refreshSettings, showSettings} from './settings.js';
+import {CLOUDS, KINDS, onServer, reload, store} from './store.js';
+import {drawSchedule} from './schedule.js';
+import {showTheme} from './theme.js';
 
 const CHECK_EVERY = 2000;
-let started = false;
+const PAGES = {
+  overview: {name: 'Overview', show: showOverview, refresh: refreshOverview},
+  download: {name: 'Downloads', show: showDownload, refresh: () => {}},
+  ...Object.fromEntries(Object.entries(KINDS).map(([kind, {name}]) => [kind, {name, show: () => showShelf(kind), refresh: refreshLibrary, group: 'Library', shelf: true}])),
+  ...Object.fromEntries(Object.entries(CLOUDS).map(([service, name]) => [service, {name, show: () => showCloud(service), refresh: refreshLibrary, group: 'Sources', picture: 'cloud'}])),
+  settings: {name: 'Settings', show: showSettings, refresh: refreshSettings},
+  manual: {name: 'Manual', show: showManual, refresh: () => {}, hidden: true},
+};
+let page = null;      // the page on the screen
+let last = 'overview';  // the page in the menu
+let seeing = false;
+let waiting = 0;       // new titles the user has not seen
+let pageTitle = 'Reelhaul';
 
-function drawWarnings(texts) {
-  byId('warnings').replaceChildren(...texts.filter(Boolean).map(text => make('p', '', text)));
+// ---------- the menu ----------
+function drawMenu() {
+  const menu = byId('menu');
+  let group;
+  for (const [id, each] of Object.entries(PAGES).filter(([, {hidden}]) => !hidden)) {
+    if (each.group && each.group !== group) menu.append(make('p', 'dim', each.group));
+    group = each.group;
+    const link = make('a', '', icon(each.picture || id), make('span', 'name', each.name));
+    if (each.shelf) link.append(make('span', 'dim count'));
+    link.href = '#' + id;
+    link.dataset.page = id;
+    menu.append(link);
+  }
+}
+
+/** On a phone the menu slides in from the left. */
+function showMenu(on) {
+  document.body.classList.toggle('menu-open', on);
+  byId('open-menu').setAttribute('aria-expanded', on);
+  if (on) byId('menu').querySelector('[aria-current]')?.focus();
+}
+
+function startMenu() {
+  const opener = byId('open-menu');
+  opener.append(icon('menu'));
+  opener.onclick = () => showMenu(true);
+  byId('shade').onclick = () => showMenu(false);
+  byId('menu').onclick = event => event.target.closest('a') && showMenu(false);
+  addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !document.body.classList.contains('menu-open')) return;
+    showMenu(false);
+    opener.focus();
+  });
+}
+
+function drawCounts() {
+  for (const kind of Object.keys(KINDS)) document.querySelector(`[data-page="${kind}"] .count`).textContent = onServer(kind).length;
+}
+
+// ---------- pages ----------
+function open() {
+  if (location.hash.startsWith('#get/')) {  // a magnet link that was pressed somewhere on the Mac
+    const link = decodeURIComponent(location.hash.slice(5));
+    history.replaceState(null, '', '#download');
+    open();
+    return openMagnet(link);
+  }
+  const [name, id] = location.hash.slice(1).split('/');
+  const title = name === 'open' && id;
+  if (!title && !PAGES[name]) return history.replaceState(null, '', '#overview'), open();
+  if (byId('dialog').open) byId('dialog').close();
+  if (title) {
+    const entry = showTitle(decodeURIComponent(id));
+    if (!entry) return location.replace('#' + last);
+    last = Object.keys(CLOUDS).find(service => CLOUDS[service] === entry.source) || entry.kind;
+    page = {refresh: refreshLibrary};
+  } else {
+    if (!['Library', 'Sources'].includes(PAGES[name].group)) leaveLibrary();
+    last = name;
+    page = PAGES[name];
+    page.show();
+  }
+  all('[data-page]').forEach(link => (link.dataset.page === last ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current')));
+  pageTitle = `${title ? 'Title' : PAGES[last].name}, Reelhaul`;
+  nameTab();
+  scrollTo(0, 0);
+  soft();
+}
+
+// ---------- news ----------
+/** In another tab, the number of new titles shows in front: "(2) Overview, Reelhaul". */
+function nameTab() {
+  document.title = (document.hidden && waiting ? `(${waiting}) ` : '') + pageTitle;
+}
+
+/** Tells what is ready once, and then clears it from the list. */
+async function tellReady({jobs, home, notify}) {
+  const ready = [...jobs.filter(job => job.state === 'done' && !job.note).map(job => job.title), ...home.items.filter(item => item.state === 'done').map(item => item.name)];
+  waiting = notify ? new Set(ready).size : 0;
+  nameTab();
+  if (!ready.length || document.hidden || seeing) return;
+  seeing = true;
+  const titles = [...new Set(ready)];
+  if (notify) notice(titles.length > 2 ? count(titles.length, 'title') + ' are ready' : titles.join(' and ') + (titles.length > 1 ? ' are ready' : ' is ready'));
+  await send('seen').catch(() => {});  // the next check tries again
+  seeing = false;
 }
 
 async function draw(status) {
-  const {services, disk, version, home} = status;
-  const sources = {'Put.io': services.putio.set, Offcloud: services.offcloud.set, Local: home.on || home.videos > 0};
-  const connected = Object.values(sources).some(Boolean);
-  byId('library').hidden = !connected;
-  byId('welcome').hidden = connected;
-  byId('open-search').hidden = byId('layout').hidden = !connected;
-  document.body.classList.toggle('one-cloud', !home.on && Object.values(sources).filter(Boolean).length < 2);
-  for (const [name, on] of Object.entries(sources)) document.querySelector(`[data-cloud="${name}"]`).hidden = !on;
-  drawWarnings([disk.problem, ...Object.values(services).map(service => service.problem)]);
-  byId('free').textContent = disk.free ? readable(disk.free) + ' free' : '';
-  store.emby = {connected: services.emby.set, url: status.emby_url};
-  drawSettings(status);
-  drawLocal(home);
+  const first = !store.status;
+  store.status = status;
+  const changed = status.version !== store.version;
+  if (changed) await reload();
+  byId('lost').hidden = true;
+  drawCounts();
   drawDownloads(status);
-  byId('no-emby').hidden = !connected || services.emby.set;
-  byId('open-menu').classList.toggle('attention', connected && !services.emby.set);
-  byId('show-settings').classList.toggle('attention', connected && !services.emby.set);
-  if (version !== store.version) await reload();
-  else redraw();
-  if (!started) {
-    started = true;
-    if (connected) refresh();
+  drawSchedule(status);
+  if (first) {
+    open();
+    send('refresh').catch(() => {});
+  } else if (changed || page.refresh !== refreshLibrary) {
+    page.refresh();
   }
+  tellMac(status);
+  tellReady(status);
 }
 
 async function check() {
   try {
     await getStatus();
   } catch {
-    drawWarnings(['Lost connection to the app. Trying again.']);
+    byId('lost').hidden = false;
   }
 }
 
-startTheme();
+showTheme();
+byId('sun').append(sunset('Reelhaul'));
+drawMenu();
+startMenu();
 onStatus(draw);
-startLibrary();
-startTray(() => byId('downloads').showModal());
-startDownloads();
-startSettings();
-startLocal();
-
-function openFromMenu(id, open) {
-  byId(id).onclick = () => {
-    byId('menu').hidePopover();
-    open();
-  };
-}
-openFromMenu('refresh', refresh);
-openFromMenu('open-link', () => byId('link').showModal());
-openFromMenu('show-settings', () => openSettings());
-byId('show-downloads').onclick = () => byId('downloads').showModal();
-byId('connect-cloud').onclick = () => openSettings('putio');
-byId('connect-emby').onclick = () => {
-  byId('downloads').close();
-  openSettings('emby');
-};
-for (const dialog of all('dialog')) {
-  dialog.querySelector('[data-close]').onclick = () => dialog.close();
-  dialog.onclick = event => {
-    const box = dialog.getBoundingClientRect();
-    const inside = event.clientX >= box.left && event.clientX <= box.right
-      && event.clientY >= box.top && event.clientY <= box.bottom;
-    if (event.target === dialog && !inside) dialog.close();
-  };
-}
+startPaste();
+field.oninput = event => searchHere(event.target.value);
+addEventListener('hashchange', () => store.status && open());
 check();
 setInterval(check, CHECK_EVERY);
+document.addEventListener('visibilitychange', () => document.hidden || check());
