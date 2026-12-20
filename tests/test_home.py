@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import time
 import unittest
 import urllib.parse
 import urllib.request
@@ -115,6 +116,24 @@ class Local(AppTest):
         with open(os.path.join(self.state, "home.json")) as f:
             self.assertNotIn("magnet:?", f.read())
 
+    def test_a_mac_shows_a_notification_unless_it_is_off(self):
+        self.stop()
+        shown, command = (os.path.join(self.temp.name, name) for name in ("shown", "notify"))
+        with open(command, "w") as f:
+            f.write('#!/bin/sh\nprintf "%s|" "$@" >> "' + shown + '"\n')
+        os.chmod(command, 0o755)
+        self.start(NOTIFY_COMMAND=command)
+        self.on()
+        self.add("Some.Film.2011", ("Some.Film.2011.mkv", EPISODE))
+        self.item("done")
+        self.until(lambda: os.path.exists(shown) and self.read(shown))
+        self.assertTrue(self.read(shown).endswith(b"|--|Ready|Some Film|"))
+        self.post("/api/options", {"notify": False})
+        self.add("Other.Film.2012", ("Other.Film.2012.mkv", EPISODE), number=2)
+        self.until(lambda: sum(item["state"] == "done" for item in self.get("/api/status")["home"]["items"]) == 2)
+        time.sleep(.5)
+        self.assertEqual(self.read(shown).count(b"Ready"), 1)
+
     def test_a_season_gets_its_folders(self):
         self.on()
         self.add("Cool.Show.S02", ("Cool.Show.S02/Cool.Show.S02E01.mkv", EPISODE),
@@ -143,7 +162,7 @@ class Local(AppTest):
     def test_refuses_what_is_not_a_video_or_not_a_magnet(self):
         self.on()
         self.add("Stuff", ("stuff.exe", b"x"))
-        self.assertIn("No video files", self.item("error")["error"])
+        self.assertIn("Nothing in this", self.item("error")["error"])
         for link in ("http://example.com/a.torrent", "magnet:?dn=nothing", ""):
             self.assertEqual(self.post("/api/add", {"url": link, "source": "local"})[0], 400)
 

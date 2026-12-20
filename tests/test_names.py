@@ -13,7 +13,7 @@ class Names(unittest.TestCase):
             "Some.Show.S02.COMPLETE.1080p.WEB-DL": "Some Show, Season 2",
             "Some Show (2011) Season 1-10 S01-S10 (1080p BluRay)": "Some Show, Seasons 1-10",
             "Some.Show.2011.S03.1080p.WEB": "Some Show, Season 3",
-            "Some.Show.S01E07.1080p.WEB": "Some Show S01E07",
+            "Some.Show.S01E07.1080p.WEB": "Some Show, Season 1, Episode 7",
             "1923.S01.1080p.WEB": "1923, Season 1",
             "Some Film (2011) [1080p] [5.1]": "Some Film",
             "Open Season 2 (2008) 1080p": "Open Season 2",

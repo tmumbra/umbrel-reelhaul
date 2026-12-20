@@ -56,6 +56,10 @@ class Services:
         self.emby_keys = []  # (address, key) for every key the pretend Emby received
         self.wrong_size = set()  # Put.io files that claim to be bigger than they are
         self.library = None
+        self.shows = {}  # what the pretend TVmaze lists: name -> [[season, episode, when it was on television]]
+        self.watched = {}  # person -> the Emby items they saw
+        self.subtitles = {}  # Emby item -> the subtitles it can find
+        self.saved_subtitles, self.no_account = [], False
         services = self
 
         class Handler(FakeHandler):
@@ -120,8 +124,20 @@ class FakeHandler(BaseHTTPRequestHandler):
         if path.startswith("/file/offcloud/"):
             _, _, _, item, number = path.split("/")
             return self.send_file(w.offcloud[item][1][int(number)][1])
+        if path == "/tv/search/shows":
+            return self.answer([{"show": {"id": i, "name": name, "premiered": "2019-01-01"}} for i, name in enumerate(w.shows)])
+        if path.startswith("/tv/shows/"):
+            return self.answer([{"season": s, "number": e, "airstamp": day + "T20:00:00+00:00"} for s, e, day in list(w.shows.values())[int(path.split("/")[3])]])
+        if path == "/emby/Users":
+            return self.answer([{"Id": name.lower(), "Name": name} for name in w.watched])
+        if path.startswith("/emby/Users/"):
+            seen = next(items for name, items in w.watched.items() if name.lower() == path.split("/")[3])
+            return self.answer({"Items": [item for item in w.emby_items if item["Id"] in seen]})
+        if "/RemoteSearch/Subtitles/" in path:
+            return self.answer(w.subtitles.get(path.split("/")[3], []) if path.endswith("/eng") else [])
         if path == "/emby/Items":
-            return self.answer({"Items": w.emby_items})
+            wanted = dict(urllib.parse.parse_qsl(self.path.partition("?")[2])).get("Ids")
+            return self.answer({"Items": [item for item in w.emby_items if wanted in (None, item["Id"])]})
         if path.startswith("/emby/Items/") and path.endswith("/Images/Primary"):
             w.posters.append(path.split("/")[3])
             return self.send_file(PICTURE)
@@ -180,6 +196,11 @@ class FakeHandler(BaseHTTPRequestHandler):
             w.scans += 1
             self.send_response(204)
             return self.end_headers()
+        if "/RemoteSearch/Subtitles/" in self.path:
+            if w.no_account:
+                return self.answer({}, 500)
+            w.saved_subtitles.append((self.path.split("/")[3], urllib.parse.unquote(self.path.rpartition("/")[2])))
+            return self.answer({})
         if self.path == "/offcloud/cloud":
             w.links.append(("offcloud", json.loads(raw)["url"]))
             return self.answer({"requestId": "new", "status": "created"})
@@ -228,7 +249,7 @@ class AppTest(unittest.TestCase):
         self.url = "http://127.0.0.1:%d" % port
         env = dict(os.environ, STATE_DIR=self.state, LIBRARY_DIR=self.library, PORT=str(port), RETRY_SECONDS="0",
                    PUTIO_API=self.services.url + "/putio", OFFCLOUD_API=self.services.url + "/offcloud",
-                   ALLOW_HTTP="1", ALLOW_SAME_DISK="1")
+                   ALLOW_HTTP="1", ALLOW_SAME_DISK="1", NOTIFY_COMMAND="", TVMAZE_API=self.services.url + "/tv", TVMAZE_PAUSE_SECONDS="0", SUBTITLE_SECONDS="0.1")
         env.update(settings)
         self.app = subprocess.Popen([sys.executable, "-B", os.path.join(APP, "main.py")], env=env,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
