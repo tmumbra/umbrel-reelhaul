@@ -174,8 +174,14 @@ class Search(Local):
         self.assertEqual(self.choose("alpha", "beta"), [])  # slow is not broken
         self.assertTrue(all(row["enable"] for row in self.finder.rows))
         self.finder.results = [result(1, "Some.Film.2011.1080p")]
+        begun = time.time()
         found = self.post("/api/search", {"query": "some film"})[1]["result"]
-        self.assertEqual((len(found["titles"]), found["silent"]), (1, ["Beta"]))
+        self.assertLess(time.time() - begun, 1.5)  # the results of Alpha come at once
+        self.assertEqual((len(found["titles"]), found["silent"], found["busy"]), (1, [], ["Beta"]))
+        found = self.post("/api/search", {"id": found["id"], "known": found["known"]})[1]["result"]
+        self.assertEqual((len(found["titles"]), found["silent"], found["busy"]), (1, ["Beta"], []))
+        for wrong in ({"id": 99, "known": 0}, {"id": [], "known": 0}, {"id": found["id"]}):
+            self.assertEqual(self.post("/api/search", wrong)[0], 400)
         self.finder.slow, self.finder.broken = set(), {"alpha"}
         self.assertEqual(self.post("/api/search", {"query": "some film"})[1]["result"]["silent"], ["Alpha"])
 
