@@ -1,5 +1,6 @@
 """Finds a title in the user's sources, and turns many messy names into a short, clean list."""
 import hashlib
+import itertools
 import os
 import re
 import threading
@@ -17,6 +18,8 @@ _LIST_AGE = 86400
 _SETTLE = float(os.environ.get("SOURCES_SETTLE_SECONDS", "20"))  # right after a start, Prowlarr fetches its newest list
 
 _offers = {}  # id -> one result, for as long as the page may ask for it
+_hunts = {}   # number -> (what was asked, its search), the last few
+_numbers = itertools.count(1)
 _asking = threading.Lock()
 _renewing = threading.Lock()
 
@@ -82,19 +85,45 @@ def choose(ids):
 
 # ---------- searching ----------
 def find(query):
-    """{"titles": what was found, "silent": sources that did not answer}"""
+    """The titles that all sources together have."""
+    return arrange(query, _hunt(query).wait().result()[0])
+
+
+def start(query):
+    """What the first source with results has. `more` brings the rest."""
+    number = next(_numbers)
+    query = spaced(str(query or ""))[:200]
+    _hunts[number] = query, _hunt(query).wait(known=0)
+    while len(_hunts) > 5:
+        del _hunts[next(iter(_hunts))]
+    return _shown(number)
+
+
+def more(number, known):
+    """Waits until there is more than the `known` number of results, or until every source is done."""
+    if not isinstance(number, int) or number not in _hunts or not isinstance(known, int):
+        raise Problem("This list is old. Search again.")
+    _hunts[number][1].wait(known)
+    return _shown(number)
+
+
+def _shown(number):
+    query, hunt = _hunts[number]
+    releases, silent, busy = hunt.result()
+    return {"id": number, "known": len(releases), "titles": arrange(query, releases), "silent": silent, "busy": busy}
+
+
+def _hunt(query):
     query = spaced(str(query or ""))[:200]
     if len(norm(query)) < 2:
         raise Problem("Type a title first")
     if not config["sources"]:
         raise Problem("Choose your sources in Settings first")
     _keep_fresh(load("sources.json"))  # the helper is awake anyway
-    with _asking:  # one search at a time, so the helper stays small
+    with _asking:  # one start at a time, so no source is added twice
         finder.wait_until_ready()
         finder.use(config["sources"])
-        releases, silent = finder.search(query)
-        finder.wake()
-        return {"titles": arrange(query, releases), "silent": silent}
+        return finder.Hunt(query)
 
 
 def link(offer_id):

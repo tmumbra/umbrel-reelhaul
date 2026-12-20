@@ -9,8 +9,8 @@ from .net import Problem
 STATE_DIR = paths.STATE
 
 lock = threading.RLock()
-config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://emby_server_1:8096", "emby_key": "",
-          "home_on": False, "home_speed": "night", "home_vpn": "", "vpn_settings": {},
+config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://localhost:8096" if paths.ON_MAC else "http://emby_server_1:8096", "emby_key": "",
+          "home_on": False, "home_speed": "fast" if paths.ON_MAC else "night", "home_vpn": "", "vpn_settings": {},
           "folders": {"movie": "Movies", "tv": "TV", "music": "Music", "other": "Other"},  # inside the media folder
           "clean_cloud": False, "notify": True,
           "missing": True,  # look for episodes that are missing
@@ -47,7 +47,7 @@ def save(name, value):
                 os.fsync(f.fileno())
             os.replace(path + ".new", path)
         except OSError as error:
-            raise Problem("Umbrel could not save this app's data (%s). Is its storage full?" % error.strerror)
+            raise Problem("This %s could not save Reelhaul's data (%s). Is its storage full?" % (paths.HERE, error.strerror))
 
 
 def save_config():

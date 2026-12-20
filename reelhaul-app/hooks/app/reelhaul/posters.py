@@ -18,7 +18,7 @@ from .net import Problem, open_file
 
 TVMAZE = os.environ.get("TVMAZE_API", "https://api.tvmaze.com")
 WIKIPEDIA = os.environ.get("WIKIPEDIA_API", "https://en.wikipedia.org/w/api.php")
-_MOST = 300        # pictures kept in memory, about 10 KB each
+_MOST = 300        # pictures kept in memory, about 20 KB each
 _AGAIN = 6 * 3600  # until a title without a poster is asked for again
 _AT_ONCE = 16      # titles in one question, with three names each. Wikipedia reads 50 names
 _FAILURES = (OSError, HTTPException, Problem, ValueError, KeyError, TypeError)
@@ -107,7 +107,7 @@ def _of_movie(title, year):
 def _look_up(movies):
     """{movie: the address of its poster, or None}, with one question. The page of a film is "Name (1982 film)", "Name (film)" or "Name"."""
     names = {movie: [each % movie[0].replace("|", " ") for each in (["%%s (%s film)" % movie[1]] if movie[1] else []) + ["%s (film)", "%s"]] for movie in movies}
-    answer = _ask(WIKIPEDIA, action="query", format="json", redirects="1", prop="pageimages|description", piprop="thumbnail", pithumbsize="120",
+    answer = _ask(WIKIPEDIA, action="query", format="json", redirects="1", prop="pageimages|description", piprop="thumbnail", pithumbsize="250",
                   pilicense="any", pilimit="50", titles="|".join(name for each in names.values() for name in each))["query"]
     leads = {step["from"]: step["to"] for step in answer.get("normalized", []) + answer.get("redirects", [])}
     pages = {page["title"]: page for page in answer["pages"].values()}

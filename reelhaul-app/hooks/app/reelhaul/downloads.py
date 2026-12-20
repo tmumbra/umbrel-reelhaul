@@ -275,8 +275,8 @@ def _fetch(job, f, part, before):
         have = have if resumed else 0
         length = int(response.headers.get("Content-Length") or 0)
         total = have + length if length else f["size"]
-        if total and shutil.disk_usage(library.ROOT).free < total - have + SPARE and not paths.SAME_DISK_IS_FINE:
-            raise Problem("Not enough free space on the external disk")
+        if total and shutil.disk_usage(library.ROOT).free < total - have + SPARE:
+            raise Problem("Not enough free space on %s" % paths.DISK)
         try:
             have = _copy(job, response, part, have, before)
         except Problem:  # the user removed it
@@ -344,7 +344,7 @@ def delete_from_cloud(job):
     if job["left"]:
         raise Problem("Kept on %s: it has other files I did not copy (%s)" % (cloud.NAME, ", ".join(job["left"][:3])))
     if library.problem():
-        raise Problem("Kept on %s: the external disk is not available" % cloud.NAME)
+        raise Problem("Kept on %s: the disk is not available" % cloud.NAME)
     if any(s["already_there"] for s in saved):
         raise Problem("Kept on %s: your disk already had a file with this name and size, "
                       "and I cannot be sure it is the same one" % cloud.NAME)

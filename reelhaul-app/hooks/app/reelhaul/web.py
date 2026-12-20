@@ -143,7 +143,7 @@ def seen(_):
 
 
 def find_titles(body):
-    result = search.find(body.get("query"))
+    result = search.more(body["id"], body.get("known")) if "id" in body else search.start(body.get("query"))
     posters.expect(result["titles"])
     return result
 
@@ -209,6 +209,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def parse_request(self):
+        """On a Mac only the Mac itself may ask, and not a website that pretends to be this address."""
+        fine = super().parse_request()
+        if fine and paths.ON_MAC and (self.headers.get("Host") or "").rpartition(":")[0] not in ("127.0.0.1", "localhost"):
+            self.reply(403, {"error": "Forbidden"})
+            return False
+        return fine
+
     def do_GET(self):
         path, _, query = self.path.partition("?")
         asked = dict(urllib.parse.parse_qsl(query))
@@ -250,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "Bad request"})
         except Exception:
             traceback.print_exc()
-            self.reply(500, {"error": "Something went wrong in the app. Its log on Umbrel has the details."})
+            self.reply(500, {"error": "Something went wrong in Reelhaul. Try again."})
 
     def log_message(self, *args):
         pass
@@ -261,5 +269,12 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(port):
-    print("Reelhaul listening on %d" % port, flush=True)
-    Server(("0.0.0.0", port), Handler).serve_forever()
+    address = "127.0.0.1" if paths.ON_MAC else "0.0.0.0"
+    try:
+        server = Server((address, port), Handler)
+    except OSError:
+        if not paths.ON_MAC:
+            raise
+        server = Server((address, 0), Handler)  # another program has the usual port
+    print("Reelhaul listening on %d" % server.server_port, flush=True)  # the Mac app waits for this line
+    server.serve_forever()

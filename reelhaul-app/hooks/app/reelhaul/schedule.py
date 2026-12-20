@@ -164,7 +164,7 @@ def _look():
 
 def _movie(wish):
     """True once its download has started."""
-    for title in search.find(" ".join(filter(None, (wish["title"], wish["year"]))))["titles"]:
+    for title in search.find(" ".join(filter(None, (wish["title"], wish["year"])))):
         if title["kind"] == "movie" and _is(title, wish) and _right_year(title["year"], wish):
             best = _good(title["parts"][0]["versions"], wish.get("better"), wish.get("tried"))
             if best:
@@ -241,7 +241,7 @@ def _best(part):
 
 
 def _parts(wish, query):
-    return [part for title in search.find(query)["titles"] if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
+    return [part for title in search.find(query) if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
 
 
 def _take(wish, parts, season, number, better):
@@ -279,7 +279,7 @@ def _newest(wish):
 
     A season that is offered as a whole is over, so "new" begins with the next one.
     """
-    parts = [part for title in search.find(wish["title"])["titles"] if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
+    parts = [part for title in search.find(wish["title"]) if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
     whole = max((part["until"] for part in parts if not part["episode"]), default=0)
     online = [(part["season"], part["episode"]) for part in parts if part["episode"] and part["season"] > whole] + [(whole, 0)]
     mine = [(season, number) for show, season, number in library.found["episodes"] if show == norm(wish["title"])]
@@ -288,7 +288,7 @@ def _newest(wish):
 
 
 def _episode(wish, season, number):
-    for title in search.find("%s S%02dE%02d" % (wish["title"], season, number))["titles"]:
+    for title in search.find("%s S%02dE%02d" % (wish["title"], season, number)):
         for part in title["parts"] if title["kind"] == "tv" and _is(title, wish) else ():
             if (part["season"], part["episode"]) == (season, number):
                 best = None if part["have"] else _good(part["versions"])

@@ -160,16 +160,40 @@ def _add(form):
 
 
 # ---------- searching ----------
-def search(query):
-    """(results, names of the sources that did not answer). Every source is asked by itself, so a slow one holds up nobody."""
-    rows = _ask("/indexer")
-    if not rows:
-        return [], []
-    with concurrent.futures.ThreadPoolExecutor(min(6, len(rows))) as pool:
-        answers = list(pool.map(lambda row: _search_one(query, row["id"]), rows))
-    resting = {status["indexerId"] for status in _ask("/indexerstatus") if status.get("disabledTill")}
-    silent = [row["name"] for row, answer in zip(rows, answers) if answer is None or (not answer and row["id"] in resting)]
-    return [release for answer in answers for release in answer or []], silent
+class Hunt:
+    """One search. Every source is asked by itself, so what one found can be shown while another is still busy."""
+
+    def __init__(self, query):
+        self.rows = _ask("/indexer")
+        self._answers = {}  # id of a source -> what it found, or None if it did not answer
+        self._news = threading.Condition()
+        for row in self.rows:
+            threading.Thread(target=self._look, args=(query, row["id"]), daemon=True).start()
+
+    def _look(self, query, source_id):
+        answer = _search_one(query, source_id)
+        with self._news:
+            self._answers[source_id] = answer
+            self._news.notify_all()
+
+    def wait(self, known=None):
+        """Until every source is done, or until there are more than `known` results."""
+        with self._news:
+            self._news.wait_for(lambda: len(self._answers) == len(self.rows) or (known is not None and len(self._found()) > known))
+            return self
+
+    def _found(self):
+        return [release for answer in list(self._answers.values()) for release in answer or []]
+
+    def result(self):
+        """(what was found so far, names of the sources without an answer, names of the sources that are still busy)"""
+        with self._news:
+            answers, found = dict(self._answers), self._found()
+        silent = [row for row in self.rows if row["id"] in answers and not answers[row["id"]]]
+        if silent:
+            resting = {status["indexerId"] for status in _ask("/indexerstatus") if status.get("disabledTill")}
+            silent = [row for row in silent if answers[row["id"]] is None or row["id"] in resting]
+        return found, [row["name"] for row in silent], [row["name"] for row in self.rows if row["id"] not in answers]
 
 
 def _search_one(query, source_id):

@@ -6,7 +6,7 @@ Safety rules, on purpose:
   * deletes a saved file only when the user selects it and confirms, and never overwrites one
   * deletes from a cloud only when asked to, and only after the files are on the disk at full size
   * never counts a file that was already on the disk as a safe copy, unless Reelhaul saved it
-  * never writes unless the library folder is a separate, mounted disk
+  * on Umbrel, never writes unless the library folder is a separate, mounted disk
   * with a VPN chosen, the engine never reaches the internet outside it
   * cloud keys travel only over https, and never go to a file link or through a redirect
 """

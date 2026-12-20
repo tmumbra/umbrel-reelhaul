@@ -30,13 +30,25 @@ def _on_shelf(parts, kind):
 
 def problem():
     """Why nothing can be saved right now, or an empty text."""
+    if paths.ON_MAC and not os.path.isdir(ROOT):
+        return "The folder %s is not there. Connect its disk, or choose another folder in Settings." % paths.library_name()
     if not os.path.isdir(ROOT):
         return "No media folder connected. In Umbrel, open this app's settings and choose your Media folder."
     if not paths.SAME_DISK_IS_FINE and os.stat(ROOT).st_dev == os.stat(STATE_DIR).st_dev:
         return "The external disk is not mounted, so nothing will be saved. Reconnect it and restart this app."
+    if paths.ON_MAC and not _may_look():
+        return "macOS does not let Reelhaul open this folder. Allow it in System Settings, Privacy & Security, Files & Folders."
     if not os.access(ROOT, os.W_OK):
         return "The media folder is read-only for this app."
     return ""
+
+
+def _may_look():
+    try:
+        with os.scandir(ROOT):
+            return True
+    except OSError:
+        return False
 
 
 def read():

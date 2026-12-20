@@ -272,10 +272,9 @@ def _follow(item, torrent):
         engine.remove(torrent["hashString"])
         raise Problem("Nothing in this download can be saved")
     if torrent["leftUntilDone"]:
-        if not paths.SAME_DISK_IS_FINE and \
-                shutil.disk_usage(library.ROOT).free < torrent["leftUntilDone"] + downloads.SPARE:
+        if shutil.disk_usage(library.ROOT).free < torrent["leftUntilDone"] + downloads.SPARE:
             engine.remove(torrent["hashString"])
-            raise Problem("Not enough free space on the external disk")
+            raise Problem("Not enough free space on %s" % paths.DISK)
         return
     _finish(item, torrent)
 
