@@ -8,7 +8,7 @@ import traceback
 import urllib.parse
 import uuid
 
-from . import catalog, downloads, emby, engine, library, news, paths
+from . import arrivals, catalog, downloads, emby, engine, library, news, paths
 from .names import (AUDIO, KNOWN_JUNK, PROGRAMS, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
                     title_of)
 from .net import Problem
@@ -66,14 +66,16 @@ def preview(link):
             "details": ", ".join(filter(None, details if kind in ("movie", "tv") else [])), "kind": kind}
 
 
-def add(link, kind=""):
-    """`kind` is the user's choice, or empty to let Reelhaul find out what it is."""
+def add(link, kind="", tried=()):
+    """`kind` is the user's choice, or empty to let Reelhaul find out what it is. `tried` holds faulty versions of it."""
     link = str(link or "").strip()
     if kind not in ("", "movie", "tv", "music", "other"):
         raise Problem("Unknown media type")
     if not config["home_on"]:
         raise Problem("Turn on Local downloads in Settings first")
     identity, name = _read(link)
+    if identity in tried:
+        raise Problem("Only the faulty version is available")
     problem = library.problem()
     if problem:
         raise Problem(problem)
@@ -82,7 +84,7 @@ def add(link, kind=""):
             raise Already("Already in your downloads")
         item = {"id": uuid.uuid4().hex, "link": link, "magnet": identity, "engine": "", "name": name,
                 "state": "waiting", "created": time.time(), "done": 0, "total": 0, "speed": 0, "error": "",
-                "kind": "", "chosen": kind, "files": [], "emby": False}
+                "kind": "", "chosen": kind, "files": [], "emby": False, "tried": list(tried)}
         home[item["id"]] = item
         _save_or_undo(lambda: home.pop(item["id"]))
     _wake.set()
@@ -162,7 +164,13 @@ def for_page():
     with lock:
         newest = sorted(home.values(), key=lambda item: -item["created"])
         return [dict({k: item[k] for k in ("id", "state", "done", "total", "speed", "error", "emby")},
-                     name=title_of(item["name"]), folder=_shown_folder(item), files=[done["path"] for done in item["files"]]) for item in newest[:50]]
+                     name=title_of(item["name"]), folder=_shown_folder(item), **_shown_as(item), files=[done["path"] for done in item["files"]]) for item in newest[:50]]
+
+
+def _shown_as(item):
+    """What its poster is looked for with."""
+    what = guess(item["name"])
+    return {"kind": item.get("chosen") or item["kind"] or kind_of(item["name"], what), "title": what["title"], "year": what["year"]}
 
 
 def _shown_folder(item):
@@ -312,9 +320,9 @@ def _finish(item, torrent):
     with lock:
         item.update(state="done", speed=0, link="", emby=bool(config["emby_key"]) and emby.scan())
         save_home()
-    news.tell(title_of(item["name"]), "Ready")
     library.read()
     catalog.suggest_all()
+    arrivals.add(item["id"], item["name"], [file["path"] for file in item["files"]], item["magnet"], item.get("tried", ()))
 
 
 def _identify(videos, download_name, answers=None):

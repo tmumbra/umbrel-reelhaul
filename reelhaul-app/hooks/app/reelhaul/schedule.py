@@ -72,6 +72,19 @@ def add_better(keys):
     _wake.set()
 
 
+def add_other(title, kind, year, episodes, tried):
+    """Look for another version of something faulty. `tried` holds the downloads that were. True if it is looked for now."""
+    if kind == "tv" and not episodes:
+        return False
+    wish = dict(_wish(title, kind, year if kind == "movie" else ""), tried=list(tried))
+    if episodes:
+        wish["only"] = sorted([list(pair) for pair in _pairs(episodes)])
+    with lock:
+        _save(wish)
+    _wake.set()
+    return True
+
+
 def _pairs(episodes):
     try:
         pairs = {(int(season), int(number)) for season, number in episodes}
@@ -114,7 +127,7 @@ def remove(wish_id):
 def for_page():
     with lock:
         return [dict({name: wish[name] for name in ("id", "title", "kind", "year", "checked", "last", "problem")},
-                     only=wish.get("only", []), better=wish.get("better", ""))
+                     only=wish.get("only", []), better=wish.get("better", ""), other=bool(wish.get("tried")))
                 for wish in sorted(wishes.values(), key=lambda wish: wish["title"].lower())]
 
 
@@ -153,9 +166,9 @@ def _movie(wish):
     """True once its download has started."""
     for title in search.find(" ".join(filter(None, (wish["title"], wish["year"]))))["titles"]:
         if title["kind"] == "movie" and _is(title, wish) and _right_year(title["year"], wish):
-            best = _good(title["parts"][0]["versions"], wish.get("better"))
+            best = _good(title["parts"][0]["versions"], wish.get("better"), wish.get("tried"))
             if best:
-                return _download(best)
+                return _download(best, wish.get("tried"))
     return False
 
 
@@ -174,9 +187,9 @@ def _some(wish):
         parts = _parts(wish, "%s S%02d" % (wish["title"], season))
         whole = next((part for part in parts if part["season"] == season and not part["episode"] and part["until"] == season), None)
         wanted = [number for each, number in wish["only"] if each == season]
-        best = _good(whole["versions"]) if whole and season not in owned and len(wanted) > 2 else None
+        best = _good(whole["versions"], tried=wish.get("tried")) if whole and (season not in owned or wish.get("tried")) and len(wanted) > 2 else None
         if best:
-            _download(best)
+            _download(best, wish.get("tried"))
             _got(wish, {(season, number) for number in wanted})
             continue
         for number in wanted:
@@ -235,8 +248,8 @@ def _take(wish, parts, season, number, better):
     """True if this episode needs no more looking."""
     for part in parts:
         if (part["season"], part["episode"]) == (season, number):
-            best = _good(part["versions"], better)
-            if part["have"] and not better or best and _download(best):
+            best = _good(part["versions"], better, wish.get("tried"))
+            if part["have"] and not better and not wish.get("tried") or best and _download(best, wish.get("tried")):
                 _got(wish, {(season, number)})
                 return True
     return False
@@ -296,17 +309,18 @@ def _is(title, wish):
     return norm(wish["title"]) in (norm(title["title"]), norm(title["title"]) + title["year"])
 
 
-def _good(versions, better=""):
-    """A proper copy close to the preferred quality, and sharper than `better`. Anything else is worth waiting for."""
+def _good(versions, better="", tried=()):
+    """A proper copy close to the preferred quality, sharper than `better`, and not one that was `tried`. Else it is worth waiting."""
     wanted, limit = QUALITIES.index(config["quality"]), QUALITIES.index(better) if better else len(QUALITIES)
     return next((version for version in versions if not version["filmed"] and version["quality"] in QUALITIES
+                 and not (tried and search.identity(version["id"]) in tried)
                  and abs(QUALITIES.index(version["quality"]) - wanted) < 2 and QUALITIES.index(version["quality"]) < limit), None)
 
 
-def _download(version):
+def _download(version, tried=()):
     link, kind = search.link(version["id"])
     try:
-        home.add(link, kind)
+        home.add(link, kind, tried or ())
     except home.Already:
         pass
     return True

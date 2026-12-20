@@ -21,11 +21,14 @@ def get(key):
     if not url:
         return None
     try:
-        with open_file(url) as response:
-            data = response.read(MAX_SIZE + 1)
+        return fetch(url)
     except (OSError, HTTPException, Problem):
         return None  # the page shows a plain icon instead
-    return _checked(data)
+
+
+def fetch(url):
+    with open_file(url) as response:
+        return _checked(response.read(MAX_SIZE + 1))
 
 
 def _checked(data):

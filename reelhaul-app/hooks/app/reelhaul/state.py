@@ -20,6 +20,7 @@ config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://emby_server_1
 videos = {}  # key -> one row in the file list
 jobs = {}    # id -> one download
 home = {}    # id -> one magnet that is downloaded at home
+arrived = {}  # id -> one title that was downloaded lately
 wishes = {}  # id -> one title to download as soon as it is available
 copies = {}  # a short name for one cloud file -> the checked copy on the disk, kept after its download is forgotten
 problems = {"putio": "", "offcloud": "", "emby": ""}
@@ -69,6 +70,10 @@ def save_wishes():
     save("wishes.json", wishes)
 
 
+def save_arrived():
+    save("arrived.json", arrived)
+
+
 def save_copies():
     save("copies.json", copies)
 
@@ -79,6 +84,7 @@ def restore():
     config.update(saved, folders=dict(config["folders"], **saved.get("folders", {})))
     copies.update(load("copies.json"))
     wishes.update(load("wishes.json"))
+    arrived.update(load("arrived.json"))
     videos.update(load("videos.json"))
     jobs.update(load("jobs.json"))
     home.update(load("home.json"))

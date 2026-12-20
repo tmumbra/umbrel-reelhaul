@@ -10,7 +10,7 @@ from .net import USER_AGENT, Problem, open_keyed
 from .state import config, problems
 
 _watched = {}        # end of a path -> the names of everybody who saw it to the end
-_known = {}          # end of a path -> {"id", "poster", "server"}
+_known = {}          # end of a path -> {"id", "poster", "server", "minutes"}
 _look = threading.Event()
 _scanned = [0.0]     # when Emby was last asked to scan
 
@@ -62,12 +62,21 @@ def find(path):
     return _known.get(_end(path))
 
 
+def minutes(item):
+    return (item.get("RunTimeTicks") or 0) / 600_000_000
+
+
+def length(path):
+    """In minutes, or 0 if Emby does not know it."""
+    return (find(path) or {}).get("minutes", 0)
+
+
 def look():
     """Read Emby's list. True if something changed."""
     server = json.loads(call("GET", "/System/Info"))["Id"]
     items = json.loads(call("GET", "/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path"))["Items"]
-    new = {_end(item["Path"]): {"id": str(item["Id"]), "poster": str(item.get("SeriesId") or item["Id"]),
-                                "server": server} for item in items if item.get("Path")}
+    new = {_end(item["Path"]): {"id": str(item["Id"]), "poster": str(item.get("SeriesId") or item["Id"]), "server": server,
+                                "minutes": minutes(item)} for item in items if item.get("Path")}
     watched = _read_watched()
     if new == _known and watched == _watched:
         return False

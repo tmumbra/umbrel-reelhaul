@@ -47,6 +47,14 @@ def choose(languages):
     _wake.set()
 
 
+def settled(path):
+    """True if it has every subtitle, False if there is nothing more to wait for now, and None if nobody looked yet."""
+    looks = [_tried.get(language + " " + path, 0) for language in config["subtitles"]]
+    if 0 in looks:
+        return False if time.time() < problem["until"] else None
+    return not any(looks)
+
+
 def _next():
     for row in sorted(catalog.at_home(), key=lambda row: row["created"], reverse=True):
         known = emby.find(row["file"])

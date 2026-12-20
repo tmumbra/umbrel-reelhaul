@@ -77,11 +77,11 @@ def call(method, **arguments):
 
 
 def limit(kilobytes):
-    """Set the speed limit, or none for 0. Nothing is shared after a download is finished."""
+    """Set the speed limit, or none for 0. Nothing is ever shared, not even while downloading."""
     call("session-set", **{
         "download-queue-enabled": True, "download-queue-size": AT_ONCE,
         "speed-limit-down-enabled": kilobytes > 0, "speed-limit-down": kilobytes,
-        "speed-limit-up-enabled": True, "speed-limit-up": 100,
+        "speed-limit-up-enabled": True, "speed-limit-up": 0,
         "seedRatioLimited": True, "seedRatioLimit": 0, "peer-limit-global": 120})
 
 

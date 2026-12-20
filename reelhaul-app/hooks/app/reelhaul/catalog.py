@@ -39,6 +39,13 @@ def _replace(source, rows):
         videos.update((row["key"], row) for row in rows)
 
 
+def forget(source):
+    """The user disconnected this cloud."""
+    with _refreshing:
+        _replace(source, [])
+        suggest_all()
+
+
 def suggest_all():
     """Identify everything in the clouds and on the disk together, so one show has one name everywhere."""
     with lock:

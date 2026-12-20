@@ -7,11 +7,11 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (captions, catalog, downloads, emby, engine, finder, home, library, missing, paths, pictures, schedule, search, subtitles,
+from . import (arrivals, captions, catalog, downloads, emby, engine, finder, home, library, missing, paths, pictures, posters, schedule, search, subtitles,
                vpn)
 from .clouds import CLOUDS
 from .net import Problem
-from .state import config, lock, problems, save_config, view
+from .state import config, jobs, lock, problems, save_config, view
 
 PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
@@ -31,7 +31,7 @@ def status():
             "services": {s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems},
             "emby_url": config["emby_url"],
             "folders": config["folders"], "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
-            "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
+            "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES)},
             "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
@@ -68,6 +68,21 @@ def connect(body):
     emby.look_now()
     if service in CLOUDS:
         catalog.refresh(service)
+
+
+def disconnect(body):
+    """Forget a key. What was downloaded stays."""
+    service = body.get("service")
+    if service not in problems:
+        raise Problem("Unknown service")
+    if any(job["row"]["source"] == service and job["state"] in downloads.ACTIVE for job in list(jobs.values())):
+        raise Problem("It is still downloading from there. Remove those downloads first.")
+    with lock:
+        config[service + "_key"] = ""
+        save_config()
+    problems[service] = ""
+    if service in CLOUDS:
+        catalog.forget(service)
 
 
 def set_home(body):
@@ -124,6 +139,13 @@ def seen(_):
     """The user saw what is ready, so the list clears itself."""
     downloads.forget_finished()
     home.forget_finished()
+    arrivals.seen()
+
+
+def find_titles(body):
+    result = search.find(body.get("query"))
+    posters.expect(result["titles"])
+    return result
 
 
 def download_found(body):
@@ -152,7 +174,7 @@ ACTIONS = {
     "/api/preview": lambda body: home.preview(body.get("url")),
     "/api/sources": lambda body: search.sources(),
     "/api/sources/choose": lambda body: search.choose(body.get("sources")),
-    "/api/search": lambda body: search.find(body.get("query")),
+    "/api/search": find_titles,
     "/api/search/wake": lambda body: finder.wake() if config["sources"] else None,
     "/api/search/download": download_found,
     "/api/schedule": lambda body: schedule.add(body.get("title"), body.get("kind"), body.get("year")),
@@ -162,6 +184,8 @@ ACTIONS = {
     "/api/subtitles": lambda body: captions.choose(body.get("languages")),
     "/api/schedule/remove": lambda body: schedule.remove(body.get("id")),
     "/api/seen": seen,
+    "/api/keep": lambda body: arrivals.keep(body.get("id")),
+    "/api/disconnect": disconnect,
     "/api/remove": lambda body: downloads.remove(body.get("id")),
     "/api/retry": lambda body: downloads.retry(body.get("id")),
     "/api/add": add_link,
@@ -187,12 +211,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path, _, query = self.path.partition("?")
+        asked = dict(urllib.parse.parse_qsl(query))
         if path == "/api/status":
             self.reply(200, status())
         elif path == "/api/files":
             self.reply(200, files())
-        elif path == "/api/picture":
-            picture = pictures.get(dict(urllib.parse.parse_qsl(query)).get("key"))
+        elif path in ("/api/picture", "/api/poster"):
+            picture = pictures.get(asked.get("key")) if path == "/api/picture" else posters.get(asked.get("kind"), asked.get("title"), asked.get("year"))
             if picture:
                 self.reply(200, *picture, cache="private, max-age=604800")
             else:

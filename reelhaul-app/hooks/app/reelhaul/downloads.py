@@ -8,7 +8,7 @@ import traceback
 import urllib.error
 import uuid
 
-from . import catalog, emby, library, news, paths
+from . import arrivals, catalog, emby, library, news, paths
 from .clouds import CLOUDS
 from .names import VIDEO, episode, ext_of
 from .net import Problem, open_file
@@ -133,6 +133,8 @@ def worker():
             _run(job)
             library.read()
             catalog.suggest_all()
+            if job["state"] == "done" and not job["note"] and job["id"] in jobs:
+                arrivals.add(job["id"], job["row"].get("title") or job["row"]["name"], [saved["path"] for saved in job["saved"].values()])
         except Exception:  # whatever happens to one download, the next one must still run
             traceback.print_exc()
 
@@ -159,7 +161,8 @@ def _run(job):
             except Exception as error:
                 job["note"] = str(error)
         job["state"] = "done"
-        _tell(job, job["note"] or "Ready")
+        if job["note"]:
+            _tell(job, job["note"])
     except Problem as problem:
         if job["id"] not in jobs:
             return  # the user removed it

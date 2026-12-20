@@ -1,5 +1,6 @@
 """Finds a title in the user's sources, and turns many messy names into a short, clean list."""
 import hashlib
+import os
 import re
 import threading
 import time
@@ -12,29 +13,54 @@ from .state import config, load, lock, save, save_config
 
 _SMALLEST_VIDEO = 50 * 1000 ** 2  # anything smaller is not the film it claims to be
 _TITLES, _VERSIONS = 20, 12
-_LIST_AGE = 7 * 86400
+_LIST_AGE = 86400
+_SETTLE = float(os.environ.get("SOURCES_SETTLE_SECONDS", "20"))  # right after a start, Prowlarr fetches its newest list
 
 _offers = {}  # id -> one result, for as long as the page may ask for it
 _asking = threading.Lock()
+_renewing = threading.Lock()
 
 
 # ---------- sources ----------
 def sources():
-    """Every source the user can choose from. The list is kept, so the helper need not start each time."""
+    """Every source the user can choose from. The kept list is shown at once, and a newer one is fetched behind it."""
     kept = load("sources.json")
-    if kept.get("list") and time.time() - kept["at"] < _LIST_AGE:
-        return kept["list"]
+    if not kept.get("all"):  # the first time, or a list of an older version
+        return _fetch()
+    _keep_fresh(kept)
+    return kept["all"]
+
+
+def _keep_fresh(kept):
+    if time.time() - kept.get("at", 0) > _LIST_AGE:
+        threading.Thread(target=_renew, daemon=True).start()
+
+
+def _renew():
+    if _renewing.acquire(blocking=False):
+        try:
+            finder.wait_until_ready()
+            time.sleep(_SETTLE)
+            _fetch()
+        except Problem:
+            pass  # the kept list still works
+        finally:
+            _renewing.release()
+
+
+def _fetch():
     finder.wait_until_ready()
     found = finder.known_sources()
     if not found:
         raise Problem("The list of sources is not ready yet. Try again in a minute.")
-    save("sources.json", {"at": time.time(), "list": found})
+    save("sources.json", {"at": time.time(), "all": found})
     return found
 
 
 def choose(ids):
     """Search these sources from now on. Returns the names of those that did not answer and are left out."""
-    names = {source["id"]: source["name"] for source in sources()}
+    names = {source["id"]: source["name"] for source in sources() if not source["account"]}
+    names = dict(config["sources"], **names)  # one that is gone from the list may stay
     if not isinstance(ids, list) or not all(isinstance(each, str) and each in names for each in ids):
         raise Problem("Unknown source")
     wanted = {each: names[each] for each in ids}
@@ -62,6 +88,7 @@ def find(query):
         raise Problem("Type a title first")
     if not config["sources"]:
         raise Problem("Choose your sources in Settings first")
+    _keep_fresh(load("sources.json"))  # the helper is awake anyway
     with _asking:  # one search at a time, so the helper stays small
         finder.wait_until_ready()
         finder.use(config["sources"])

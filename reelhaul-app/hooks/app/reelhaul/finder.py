@@ -17,8 +17,9 @@ START_TIME = float(os.environ.get("FINDER_START_SECONDS", "90"))
 REST_AFTER = float(os.environ.get("FINDER_REST_SECONDS", "600"))  # without a search, it stops
 PATIENCE = float(os.environ.get("FINDER_PATIENCE_SECONDS", "25"))  # for one source
 MEDIA = {2: "movie", 5: "tv", 3: "music", 7: "other"}  # thousands of a category number -> kind. Nothing else is asked for
-_NOT_A_SOURCE = {"Torznab", "Newznab"}  # empty forms for experts
+_NOT_A_SOURCE = {"Torznab", "Newznab", "TorrentRssIndexer", "TorrentPotato"}  # empty forms for experts
 _ADULT = re.compile(r"(?i)\b(?:hentai|porn\w*|xxx|jav|3x|adult|erotic\w*)\b")
+_PROGRAMS = re.compile(r"(?i)\bfor (?:\w+ ){0,3}(?:software|apps|games)\b|\bmacos software\b")  # what the source says it is for
 _LOCAL = re.compile(r"https?://(?:localhost|127\.|[^/]+\.i2p)")  # needs more software at home
 _SWITCH = "search"
 
@@ -93,21 +94,30 @@ def _ask(path, method="GET", body=None, timeout=30):
 
 # ---------- sources ----------
 def known_sources():
-    """Every public source Prowlarr knows: [{"id", "name", "language"}]. None of them is chosen by Reelhaul."""
-    return sorted(({"id": form["definitionName"], "name": form["name"], "language": form.get("language") or ""}
+    """Every media source Prowlarr knows: [{"id", "name", "language", "account"}]. None of them is chosen by Reelhaul.
+
+    One with "account" works only for its members, so it is shown but cannot be chosen.
+    """
+    return sorted(({"id": form["definitionName"], "name": form["name"], "language": form.get("language") or "",
+                    "account": not _is_public(form)}
                    for form in _forms()), key=lambda source: source["name"].lower())
 
 
 def _forms():
     return [form for form in _ask("/indexer/schema", timeout=60)
-            if form["protocol"] == "torrent" and form["privacy"] == "public" and form["implementation"] not in _NOT_A_SOURCE
+            if form["protocol"] == "torrent" and form["implementation"] not in _NOT_A_SOURCE
             and _has_media(form) and not any(_LOCAL.match(url) for url in form.get("indexerUrls") or [])]
+
+
+def _is_public(form):
+    return form["privacy"] == "public"
 
 
 def _has_media(form):
     """Not the sources for programs, and not those for adults."""
     kinds = [category["id"] // 1000 for category in form["capabilities"]["categories"]]
-    return any(kind in MEDIA for kind in kinds) and kinds[0] != 6 and not _ADULT.search("%s %s" % (form["name"], form.get("description") or ""))
+    words = "%s %s" % (form["name"], form.get("description") or "")
+    return any(kind in MEDIA for kind in kinds) and kinds[0] != 6 and not _ADULT.search(words) and not _PROGRAMS.search(words)
 
 
 def use(wanted):
@@ -120,7 +130,7 @@ def use(wanted):
         missing = [source for source in wanted if source not in there]
         if not missing:
             return []
-        forms = {form["definitionName"]: form for form in _forms()}
+        forms = {form["definitionName"]: form for form in _forms() if _is_public(form)}
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             worked = list(pool.map(lambda source: _add(forms.get(source)), missing))
         return [wanted[source] for source, works in zip(missing, worked) if not works]
