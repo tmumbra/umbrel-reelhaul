@@ -1,13 +1,13 @@
 """The media disk: what is on it, and which folder suits a new file."""
 import errno
 import os
-import re
 import time
 
-from .names import (QUALITY, VIDEO, clean, episode, episode_only, ext_of, is_sample, movie_key, movie_name, norm, season_of,
-                    show_name, spaced, stem)
+from . import subtitles
+from .identify import identify_all
+from .names import VIDEO, clean, episode, ext_of, is_sample, movie_key, norm, show_name, stem
 from .net import Problem
-from .state import STATE_DIR, lock
+from .state import STATE_DIR, config, lock
 
 ROOT = os.environ.get("LIBRARY_DIR", "/library")
 ALLOW_SAME_DISK = os.environ.get("ALLOW_SAME_DISK") == "1"  # tests only
@@ -60,7 +60,7 @@ def _note_video(new, parts, folder, name):
         return
     new["files"].add((name, info.st_size))
     if not is_sample(name, info.st_size):
-        new["videos"].append({"path": "/".join(parts + [name]), "name": name, "size": info.st_size,
+        new["videos"].append({"file": "/".join(parts + [name]), "path": parts, "name": name, "size": info.st_size,
                               "created": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(info.st_mtime))})
     ep = episode(name)
     if ep:
@@ -81,62 +81,83 @@ def _show_folder(show):
     return same[0] if len(same) == 1 else clean(show)
 
 
-def is_unsure(filename, item_name):
-    """True for "Some Show Episode 5" when nothing else says whether it is a movie or a show."""
-    return bool(episode_only(filename)) and not episode(filename) and not _unnumbered(filename, item_name)
+def folder_of(what):
+    """The folder Emby understands: Movies/Name (Year) or TV/Show/Season 01, with Extras inside it."""
+    named = "%s (%s)" % (what["title"], what["year"]) if what["year"] else what["title"]
+    if what["kind"] == "movie":
+        parts = ["Movies", found["movies"].get(norm(what["title"]) + what["year"]) or clean(named)]
+    else:
+        parts = ["TV", _show_folder(named)]
+        if what["season"] or not what["extra"]:
+            parts.append("Season %02d" % what["season"])
+    return os.path.join(*parts, *(["Extras"] if what["extra"] else []))
 
 
-def _unnumbered(filename, item_name):
-    """The folder for an episode without a season number, if the show is known or its cloud folder names a season."""
-    found_episode = episode_only(filename)
-    if not found_episode:
-        return ""
-    show = found_episode[0] or show_name(spaced(re.split(r"(?i)[ ._](?:s\d|season)", item_name)[0]))[0]
-    folder, season = _show_folder(show), season_of(item_name)
-    if not show or not (season or folder in found["shows"].values()):
-        return ""
-    return os.path.join("TV", folder, "Season %02d" % (season or 1))
-
-
-def auto_folder(filename, item_name, shared):
-    """The folder Emby understands: Movies/Name (Year) or TV/Show/Season 01.
-
-    `shared` means `item_name` is a cloud folder with other videos too, so it says nothing about this one.
-    """
-    ep = episode(filename)
-    if ep:
-        pack = episode(item_name)
-        show = ep[0] or (pack and pack[0]) or spaced(re.split(r"(?i)[ ._]s\d{1,2}\b", item_name)[0]) or "Unnamed show"
-        return os.path.join("TV", _show_folder(show), "Season %02d" % ep[1])
-    unnumbered = _unnumbered(filename, item_name)
-    if unnumbered:
-        return unnumbered
-    names = [filename] if shared else [filename, item_name]
-    with_year = [name for name in names if movie_name(name)[1]]
-    with_quality = [name for name in names if QUALITY.search(spaced(name))]
-    title, year = movie_name((with_year + with_quality + names)[0])  # the name that looks most like a release
-    folder = clean("%s (%s)" % (title, year) if year else title)
-    return os.path.join("Movies", found["movies"].get(norm(title) + year) or folder)
-
-
-def home_folder(filename, item_name, shared, kind):
-    """Where a video downloaded at home goes. `kind` is the user's answer, when Reelhaul had to ask."""
-    if kind == "tv" and is_unsure(filename, item_name):
-        show = episode_only(filename)[0] or show_name(spaced(stem(item_name)))[0]
-        return os.path.join("TV", _show_folder(show), "Season 01")
-    return auto_folder(filename, item_name, shared)
-
-
-def folder_for(filename, item_name, shared, choice):
+def folder_for(filename, what, choice):
     """Where one file goes. `choice` is the user's folder, or empty for the suggestion."""
-    ep = episode(filename)
-    if not choice or (choice == "Movies" and not ep):
-        return auto_folder(filename, item_name, shared)
+    if not choice or (choice == "Movies" and what["kind"] == "movie"):
+        return folder_of(what)
     if choice == "Movies":
         return os.path.join("Movies", clean(stem(filename)))
-    if ep and choice.startswith("TV/") and choice.count("/") == 1:
-        return os.path.join(choice, "Season %02d" % ep[1])
+    if what["extra"]:
+        return os.path.join(choice, "Extras")
+    if what["kind"] == "tv" and choice.startswith("TV/") and choice.count("/") == 1:
+        return os.path.join(choice, "Season %02d" % what["season"])
     return choice
+
+
+def saved_name(name, what):
+    """The name on the disk. Emby needs a number to recognize "Some.Saga.Part.2" as an episode."""
+    if what["kind"] == "tv" and what["episode"] and not what["extra"] and not episode(name):
+        return clean("S%02dE%02d - %s" % (what["season"], what["episode"], name))
+    return clean(name)
+
+
+def destinations(files, whats, choice=""):
+    """(folder, name) for every file of one download. `whats` holds what the videos are, by their place in `files`."""
+    videos = [i for i, f in enumerate(files) if ext_of(f["name"]) in VIDEO]
+    places = {i: (folder_for(files[i]["name"], what, choice), saved_name(files[i]["name"], what)) for i, what in whats.items()}
+    described = [{"name": files[i]["name"], "extra": whats[i]["extra"]} for i in videos]
+    first = next((i for i in videos if not whats[i]["extra"]), videos[0])
+    taken, result = {}, []
+    for i, f in enumerate(files):
+        if i in videos:
+            result.append(places[i])
+            continue
+        found_owner = subtitles.owner(f["name"], f.get("path", []), described)
+        video = videos[found_owner] if found_owner is not None else first if len(videos) == 1 else None
+        if video is None:  # it fits no video: beside the first one, under its own name
+            result.append((places.get(i, places[first])[0], clean(f["name"])))
+        else:
+            folder, name = places[video]
+            result.append((folder, subtitles.saved_name(f["name"], files[video]["name"], name, taken)))
+    return result
+
+
+def repair_subtitles(records):
+    """Give subtitles that Reelhaul saved earlier a name Emby understands. Returns {old path: new path}.
+
+    Each record is one download: a list of {"from", "path"}. Only those files are renamed, and nothing is replaced.
+    """
+    renamed = {}
+    for record in [] if problem() else records:
+        videos = [f for f in record if ext_of(f["path"]) in VIDEO]
+        described, taken = [{"name": os.path.basename(f["path"])} for f in videos], {}
+        for f in record:
+            if not subtitles.is_subtitle(f["path"]) or not videos:
+                continue
+            folder, name = os.path.split(f["path"])
+            i = subtitles.owner(name, f["from"].split("/")[:-1], described)
+            i = 0 if i is None and len(videos) == 1 else i
+            if i is None or os.path.dirname(videos[i]["path"]) != folder:
+                continue
+            video = described[i]["name"]
+            path = os.path.join(folder, subtitles.saved_name(name, video, video, taken))
+            old, new = os.path.join(ROOT, f["path"]), os.path.join(ROOT, path)
+            if path != f["path"] and os.path.isfile(old) and not os.path.lexists(new):
+                os.rename(old, new)
+                renamed[f["path"]] = path
+    return renamed
 
 
 def safe_choice(value):
@@ -178,56 +199,59 @@ def _claim_name(path):
             number += 1
 
 
-def suggest(row):
+def identify_files(files, group, answers=None):
+    """Identify files that belong together. Each has a "name" and a "path", the folders around it."""
+    return identify_all([{"name": f["name"], "path": f.get("path", []), "group": group} for f in files],
+                        map(norm, [show_name(show)[0] for show in found["shows"].values()]),
+                        dict(config["answers"], **(answers or {})))
+
+
+def suggest(row, whats):
     """Add to one row of the file list: a folder, a reason, how to show it, and whether you already have it."""
-    videos = row.get("videos") or [{"name": row["name"], "size": row.get("size") or 0}]
-    item_name = row["parent"] or row["name"]
-    folders = [auto_folder(v["name"], item_name, row.get("shares_folder")) for v in videos]
+    videos = videos_of(row)
+    main = [what for what in whats if not what["extra"]] or whats
+    folders = [folder_of(what) for what in main]
     shared = {os.path.dirname(f) for f in folders}
     if len(set(folders)) == 1:
         to = folders[0]
     else:
         to = shared.pop() if len(shared) == 1 else "Movies and TV"
-    have = sum(_have(video, folder) for video, folder in zip(videos, folders))
+    have = sum(_have(video, what) for video, what in zip(videos, whats))
     if have == len(videos):
         why = "Already on your disk"
     elif have:
         why = "%d of %d are already on your disk" % (have, len(videos))
-    elif any(is_unsure(v["name"], item_name) for v in videos):
-        why = "Movie or TV show? Choose with Save to"
-    elif not folders[0].startswith("TV"):
+    elif any(what["ask"] for what in whats):
+        why = "Movie or TV show?"
+    elif main[0]["kind"] == "movie":
         why = "Suggested: looks like a movie"
     elif norm(folders[0].split(os.sep)[1]) in found["shows"]:
         why = "Suggested: you already have this show"
     else:
         why = "Suggested: new show, makes a new folder"
-    row.update(to=to, why=why, have=bool(have), **_shown_as(videos, folders[0]))
+    row.update(to=to, why=why, have=bool(have), **shown_as(main))
+    if len(videos) == 1:
+        row["what"] = whats[0]
 
 
-def _shown_as(videos, folder):
-    """The kind, title and numbers the page needs for browsing. The folder already has the tidy title."""
-    top, title = folder.split(os.sep)[:2]
-    shown = {"kind": "tv" if top == "TV" else "movie", "title": title, "year": "", "season": 0, "episode": 0}
-    dated = re.match(r"(.+) \((\d{4})\)$", title)
-    if top == "Movies" and dated:
-        shown.update(title=dated[1], year=dated[2])
-    ep = episode(videos[0]["name"])
-    if ep:
-        shown.update(season=ep[1], episode=ep[2] if len(videos) == 1 else 0)
-    return shown
+def videos_of(row):
+    """The videos of one row, each with its name, size and folders."""
+    return row.get("videos") or [{"name": row["name"], "size": row.get("size") or 0, "path": row.get("path", [])}]
 
 
-def on_disk():
-    """Rows for the file list: every video in the media folder."""
-    for video in found["videos"]:
-        folder = os.path.dirname(video["path"])
-        named = folder if folder.count("/") and folder.split("/")[0] in ("TV", "Movies") else \
-            auto_folder(video["name"], video["name"], True)
-        yield dict(video, to=folder, **_shown_as([video], named))
+def shown_as(whats):
+    """The kind, title and numbers the page needs for browsing."""
+    first, alone = whats[0], len(whats) == 1
+    return {"kind": first["kind"], "title": first["shown"], "year": first["year"], "season": first["season"],
+            "episode": first["episode"] if alone else 0, "extra": first["extra"] if alone else "", "ask": first["ask"]}
 
 
-def _have(video, folder):
-    if (clean(video["name"]), video["size"]) in found["files"]:
+def _have(video, what):
+    if {(clean(video["name"]), video["size"]), (saved_name(video["name"], what), video["size"])} & found["files"]:
         return True
-    ep, title = episode(video["name"]), folder.split(os.sep)[1]
-    return (norm(title), ep[1], ep[2]) in found["episodes"] if ep else movie_key(title) in found["movies"]
+    if what["extra"]:
+        return False
+    title = folder_of(what).split(os.sep)[1]
+    if what["kind"] == "tv":
+        return (norm(title), what["season"], what["episode"]) in found["episodes"]
+    return movie_key(title) in found["movies"]

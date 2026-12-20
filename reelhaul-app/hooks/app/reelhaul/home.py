@@ -9,7 +9,7 @@ import urllib.parse
 import uuid
 
 from . import catalog, downloads, emby, engine, library
-from .names import SUBTITLES, VIDEO, clean, ext_of, is_sample, stem, title_of
+from .names import SUBTITLES, VIDEO, ext_of, is_sample, stem, title_of
 from .net import Problem
 from .state import config, home, lock, save_home
 
@@ -212,15 +212,19 @@ def _follow(item, torrent):
 # ---------- sorting ----------
 def _finish(item, torrent):
     videos, others = _useful(torrent["files"])
-    unsure = [name for name, _ in videos if library.is_unsure(os.path.basename(name), torrent["name"])]
-    if unsure and not item["kind"]:
+    whats = _identify(videos, torrent["name"])
+    if any(what["ask"] for what in whats.values()) and not item["kind"]:
         with lock:
             item.update(state="asking", speed=0)
             save_home()
         return
+    whats = _identify(videos, torrent["name"], {what["ask"]: item["kind"] for what in whats.values() if what["ask"]})
+    if not videos:
+        raise Problem("No video files in this download")
     base = os.path.realpath(_folder(item))
-    places = {}
-    for name, size in videos + others:
+    files = [{"name": os.path.basename(name), "path": name.split("/")[:-1]} for name, _ in videos + others]
+    places = library.destinations(files, dict(enumerate(whats[name] for name, _ in videos)))
+    for (name, size), place in zip(videos + others, places):
         path = os.path.realpath(os.path.join(base, name))
         if not path.startswith(base + os.sep):
             raise Problem("This download has an unsafe file name")
@@ -228,15 +232,7 @@ def _finish(item, torrent):
             continue  # saved before the app was interrupted
         if not os.path.isfile(path) or os.path.getsize(path) != size:
             raise Problem("The download is not complete on the disk")
-        file_name = os.path.basename(name)
-        if ext_of(name) in VIDEO:
-            folder = library.home_folder(file_name, torrent["name"], len(videos) > 1, item["kind"])
-            places[stem(file_name).lower()] = folder
-        elif places:
-            folder = downloads.folder_of_movie(file_name, places)
-        else:
-            continue
-        target = os.path.join(library.ROOT, folder, clean(file_name))
+        target = os.path.join(library.ROOT, *place)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         saved = os.path.relpath(library.place(path, target), library.ROOT)
         with lock:
@@ -250,6 +246,12 @@ def _finish(item, torrent):
         save_home()
     library.read()
     catalog.suggest_all()
+
+
+def _identify(videos, download_name, answers=None):
+    """What each video is, by its name inside the download."""
+    files = [{"name": name.split("/")[-1], "path": name.split("/")[:-1] or [stem(download_name)]} for name, _ in videos]
+    return dict(zip([name for name, _ in videos], library.identify_files(files, "home", answers)))
 
 
 def _useful(files):

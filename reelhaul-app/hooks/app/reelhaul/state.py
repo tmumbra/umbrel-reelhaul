@@ -9,7 +9,8 @@ STATE_DIR = os.environ.get("STATE_DIR", "/data")
 
 lock = threading.RLock()
 config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://emby_server_1:8096", "emby_key": "",
-          "home_on": False, "home_speed": "night", "home_vpn": "", "vpn_settings": {}}
+          "home_on": False, "home_speed": "night", "home_vpn": "", "vpn_settings": {},
+          "answers": {}}  # what the user said about unclear titles: compared name -> "movie" or "tv"
 videos = {}  # key -> one row in the file list
 jobs = {}    # id -> one download
 home = {}    # id -> one magnet that is downloaded at home

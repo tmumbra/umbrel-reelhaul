@@ -10,7 +10,7 @@ import uuid
 
 from . import catalog, emby, library
 from .clouds import CLOUDS
-from .names import VIDEO, clean, episode, ext_of, stem
+from .names import VIDEO, episode, ext_of
 from .net import Problem, open_file
 from .state import config, jobs, lock, save_jobs, videos
 
@@ -156,24 +156,20 @@ def save_files(job):
     if not any(ext_of(f["name"]) in VIDEO for f in files):
         raise Problem("No video files in this download")
     job["total"] = sum(f["size"] for f in files)
-    before, movie_folders, seen = 0, {}, {}
-    for f in files:
-        if ext_of(f["name"]) in VIDEO or episode(f["name"]):
-            folder = library.folder_for(f["name"], row["parent"] or row["name"], row.get("shares_folder"),
-                                        job["choice"])
-            movie_folders[stem(f["name"]).lower()] = folder
-        else:
-            folder = folder_of_movie(f["name"], movie_folders)
+    named = {i: f for i, f in enumerate(files) if ext_of(f["name"]) in VIDEO or episode(f["name"])}
+    whats = dict(zip(named, _identify(row, list(named.values()))))
+    before, seen = 0, {}
+    for f, place in zip(files, library.destinations(files, whats, job["choice"])):
         seen[f["id"]] = copy = seen.get(f["id"], 0) + 1  # a cloud may list two files under one name
-        before += _save_one(job, f, _tag(row, f, copy), folder, before)
+        before += _save_one(job, f, _tag(row, f, copy), place, before)
         job["done"] = before
 
 
-def folder_of_movie(subtitle, movie_folders):
-    """The folder of the movie this subtitle is named after, or of the first movie."""
-    name = stem(subtitle).lower() + "."
-    matches = [movie for movie in movie_folders if name.startswith(movie + ".")]
-    return movie_folders[max(matches, key=len) if matches else next(iter(movie_folders))]
+def _identify(row, files):
+    """What each file is. A single video was identified with its neighbours, so that answer is the best one."""
+    path = row.get("path") or [name for name in [row["parent"]] if name]
+    found = library.identify_files([dict(f, path=f.get("path", path)) for f in files], row["source"])
+    return [row["what"] if "what" in row and f["name"] == row["name"] else what for f, what in zip(files, found)]
 
 
 def _tag(row, f, copy):
@@ -182,12 +178,12 @@ def _tag(row, f, copy):
     return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
-def _save_one(job, f, tag, folder, before):
+def _save_one(job, f, tag, place, before):
     """Save one file and return its size."""
     saved = job["saved"].get(tag)
     if saved and os.path.isfile(os.path.join(library.ROOT, saved["path"])):
         return saved["size"]  # done before the app was interrupted
-    target = os.path.join(library.ROOT, folder, clean(f["name"]))
+    target = os.path.join(library.ROOT, *place)
     path = os.path.relpath(target, library.ROOT)
     from_this_job = any(other["path"] == path for other in job["saved"].values())
     if f["size"] and not from_this_job and os.path.isfile(target) and os.path.getsize(target) == f["size"]:

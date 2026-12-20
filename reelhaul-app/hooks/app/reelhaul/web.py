@@ -98,6 +98,7 @@ def add_link(body):
 ACTIONS = {
     "/api/connect": connect,
     "/api/refresh": lambda body: catalog.refresh(),
+    "/api/sort": lambda body: catalog.answer(body.get("key"), body.get("kind")),
     "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")),
     "/api/retry": lambda body: downloads.retry(body.get("id")),
     "/api/add": add_link,
@@ -167,6 +168,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # a page asks for many pictures at once, and the usual 5 turns some of them away
+
+
 def serve(port):
     print("Reelhaul listening on %d" % port, flush=True)
-    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    Server(("0.0.0.0", port), Handler).serve_forever()
