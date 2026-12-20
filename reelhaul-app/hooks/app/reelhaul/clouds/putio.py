@@ -3,9 +3,10 @@ import os
 import re
 from collections import Counter
 
-from ..names import SUBTITLES, VIDEO, ext_of, is_sample, stem
+from ..names import VIDEO, ext_of, is_sample
 from ..net import Api, Problem
 from ..state import config
+from ..subtitles import is_folder, is_subtitle, owner
 
 NAME = "Put.io"
 api = Api(NAME, os.environ.get("PUTIO_API", "https://api.put.io/v2"))
@@ -40,11 +41,6 @@ def _is_video(f):
     return f.get("file_type") != "FOLDER" and ext_of(name) in VIDEO and not is_sample(name, int(f.get("size") or 0))
 
 
-def _belongs_to(subtitle, video):
-    """"Film.srt" and "Film.en.srt" belong to "Film.mkv". "Film 10.srt" does not belong to "Film 1.mkv"."""
-    return (stem(subtitle).lower() + ".").startswith(stem(video).lower() + ".")
-
-
 def _path(folder_id, folders):
     """The names of the folders a file is in, from the outside in."""
     path = []
@@ -59,20 +55,36 @@ def list_videos():
     videos = [f for f in files if _is_video(f)]
     in_folder = Counter(f.get("parent_id") for f in videos)
     folders = {f["id"]: f for f in files if f.get("file_type") == "FOLDER"}
-    subtitles = {}
-    for f in files:
-        if ext_of(f.get("name") or "") in SUBTITLES:
-            subtitles.setdefault(f.get("parent_id"), []).append(f)
+    subtitles = _subtitles(files, videos, folders)
     rows = []
     for f in videos:
         name, parent = f["name"], f.get("parent_id")
-        beside = [s for s in subtitles.get(parent, []) if _belongs_to(s["name"], name)]
         rows.append({"key": "putio:%d" % int(f["id"]), "source": "putio", "id": str(int(f["id"])), "name": name,
                      "parent": folders[parent]["name"] if parent in folders else "", "path": _path(parent, folders),
                      "size": int(f.get("size") or 0), "ready": True,
                      "created": f.get("created_at") or "", "picture": _encrypted(f.get("screenshot") or ""),
-                     "shares_folder": in_folder[parent] > 1, "subtitles": [str(int(s["id"])) for s in beside]})
+                     "shares_folder": in_folder[parent] > 1, "subtitles": subtitles.get(f["id"], [])})
     return rows
+
+
+def _subtitles(files, videos, folders):
+    """The ids of the subtitles of each video, by the id of the video. They lie beside it or in its "Subs" folder."""
+    beside, found = {}, {}
+    for video in videos:
+        beside.setdefault(video.get("parent_id"), []).append(video)
+    for f in files:
+        if not is_subtitle(f.get("name") or ""):
+            continue
+        place, inside = f.get("parent_id"), []
+        while place not in beside and place in folders and len(inside) < 4:
+            inside.insert(0, folders[place]["name"])
+            place = folders[place].get("parent_id")
+        if place not in beside or (inside and not is_folder(inside[0])):
+            continue
+        video = owner(f["name"], inside, beside[place], alone_is_enough=place in folders)
+        if video is not None:
+            found.setdefault(beside[place][video]["id"], []).append(str(int(f["id"])))
+    return found
 
 
 def files(row):

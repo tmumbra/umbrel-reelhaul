@@ -39,7 +39,7 @@ def _row(entry):
     row = {"key": "offcloud:" + item_id, "source": "offcloud", "id": item_id, "name": name, "parent": "", "size": 0,
            "ready": status == "downloaded", "url": url, "single": single, "created": entry.get("createdOn") or ""}
     known = videos.get(row["key"])
-    if known and known.get("videos") and known["name"] == name:
+    if known and known.get("videos") and known["name"] == name and "path" in known["videos"][0]:
         row.update(videos=known["videos"], size=known["size"])
     return row
 
@@ -49,7 +49,7 @@ def _look_inside(row):
         keep, _ = files(row)
     except Problem:
         return  # it stays in the list, without a size
-    row["videos"] = [{"name": f["name"], "size": f["size"]} for f in keep if ext_of(f["name"]) in VIDEO]
+    row["videos"] = [{"name": f["name"], "size": f["size"], "path": f["path"]} for f in keep if ext_of(f["name"]) in VIDEO]
     row["size"] = sum(f["size"] for f in keep)
 
 
@@ -59,6 +59,12 @@ def list_videos():
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(_look_inside, unseen))
     return rows
+
+
+def _folders(item_name, path):
+    """The folders around one file. The item itself counts as the outer one, unless it is the file."""
+    inside = [name for name in path.replace("\\", "/").split("/")[:-1] if name not in ("", ".", "..")]
+    return inside if ext_of(item_name) in VIDEO or inside[:1] == [item_name] else [item_name] + inside
 
 
 def files(row):
@@ -85,7 +91,7 @@ def files(row):
         if ext_of(name) in KNOWN_JUNK or is_sample(f["id"], f["size"]):
             continue
         if web_link and ext_of(name) in VIDEO | SUBTITLES:
-            keep.append(dict(f, name=name))
+            keep.append(dict(f, name=name, path=_folders(row["name"], f["id"])))
         else:
             left.append(name)  # deleting the item would lose this file
     return keep, left
