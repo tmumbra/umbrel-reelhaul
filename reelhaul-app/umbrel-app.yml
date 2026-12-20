@@ -13,20 +13,23 @@ folderAccess:
         targetPath: /library
 category: media
 name: Umbrel Reelhaul
-version: "1.2.0"
+version: "2.0.0"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
-  Reelhaul brings your Put.io and Offcloud media down from the cloud and home to your own disk. It can also download magnet links at home, with or without a VPN.
+  Reelhaul manages the media on your home server. Movies, TV shows, music and other media are in one place, next to what you keep on Put.io and Offcloud.
 
 
-  After installing, open this app's settings on Umbrel and select your Media folder. Then open the app and paste your Put.io, Offcloud, and Emby keys.
+  Search the sources you choose or paste a magnet link. Reelhaul downloads it, sorts it into the right folder, and tells Emby. If something is not available yet, schedule it.
 
 
-  Pull only keeps the files in the cloud. Pull and delete removes them from the cloud after the full copy is on your disk. Reelhaul never deletes or overwrites your saved videos.
+  It also finds missing episodes, duplicates, watched titles and low quality. Nothing is deleted unless you select it and confirm.
+
+
+  After installing, open this app's settings on Umbrel and select your Media folder.
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: New, Local. Paste a magnet link and your Umbrel downloads it, sorts it into Movies or TV, and forgets the link. Turn it on in Settings, where you can also choose a VPN and a speed. Everything on your disk now shows its Emby poster, and a press opens it in Emby.
+releaseNotes: A completely new Reelhaul. One menu for your library, your clouds and your downloads. Search online, or schedule what is not available yet. Find missing episodes, duplicates and low quality. Delete files yourself, after a confirmation. Automatic subtitles through Emby, and an app for your Mac. Your keys and settings stay.
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
