@@ -1,6 +1,7 @@
 """Managing the server: deleting, choosing folders, other media, and a list that clears itself."""
 import json
 import os
+import sys
 import unittest
 
 from fakes import EPISODE, SUBTITLE
@@ -99,7 +100,10 @@ class Manage(HomeTest):
                          {"movie": "Films", "tv": "Media/Series", "music": "Music", "other": "Other"})
 
     def test_bad_folders_are_refused(self):
-        for kind, folder in (("movie", "../x"), ("movie", ""), ("movie", "TV"), ("music", "TV/Songs"), ("books", "Books")):
+        bad = [("movie", "../x"), ("music", "TV/Songs"), ("books", "Books")]
+        if sys.platform != "darwin":  # a Mac may save into the main folder itself, and kinds may share one there
+            bad += [("movie", ""), ("movie", "TV")]
+        for kind, folder in bad:
             self.assertEqual(self.post("/api/folder", {"kind": kind, "folder": folder})[0], 400, folder)
 
     def test_books_and_music_get_their_own_folders(self):

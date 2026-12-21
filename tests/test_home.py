@@ -67,7 +67,8 @@ class Engine:
                 "percentDone": 1, "files": [{"name": path, "length": len(data)} for path, data in files]}
 
 
-class Local(AppTest):
+class LocalApp(AppTest):
+    """The app with a pretend Transmission, and no tests of its own."""
     def setUp(self):
         self.engine = Engine()
         super().setUp()
@@ -96,6 +97,8 @@ class Local(AppTest):
     def switched_on(self):
         return os.path.exists(os.path.join(self.temp.name, "switch", "run"))
 
+
+class Local(LocalApp):
     def test_off_until_the_user_turns_it_on(self):
         self.assertEqual(self.add("Some.Film.2011", ("Some.Film.2011.mkv", EPISODE))[0], 400)
         self.assertFalse(self.switched_on())

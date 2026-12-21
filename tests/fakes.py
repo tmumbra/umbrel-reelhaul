@@ -242,6 +242,8 @@ class AppTest(unittest.TestCase):
         self.library, self.state = os.path.join(self.temp.name, "library"), os.path.join(self.temp.name, "state")
         os.mkdir(self.library)
         os.mkdir(self.state)
+        with open(os.path.join(self.state, "config.json"), "w") as f:  # an Umbrel's folders; the Mac's own are tested in test_folders
+            json.dump({"folders": {"movie": "Movies", "tv": "TV", "music": "Music", "other": "Other"}, "layout": 2}, f)
         self.services.library = self.library
         self.app = None
         self.start()
