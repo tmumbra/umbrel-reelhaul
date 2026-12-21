@@ -28,6 +28,7 @@ The app lives in `reelhaul-app/hooks/app`. Umbrel copies `hooks` again on every 
 | `reelhaul/schedule.py` | Looks for titles that were not available yet |
 | `reelhaul/missing.py` | Finds gaps in shows with the lists of TVmaze |
 | `reelhaul/cleanup.py` | Marks duplicates, watched titles and low quality |
+| `reelhaul/updates.py` | Asks GitHub whether a newer Reelhaul is out |
 | `reelhaul/subtitles.py` | Finds the video of a subtitle, and the name Emby needs |
 | `reelhaul/captions.py` | Lets Emby find missing subtitles |
 | `reelhaul/emby.py` | Asks Emby to scan, for posters, and for what was watched |
@@ -86,7 +87,7 @@ The tests run the real app against a pretend Put.io, Offcloud, and Emby (`tests/
 
 ## Release
 
-1. Change `version` in `reelhaul-app/umbrel-app.yml`.
-2. Describe the change in `CHANGELOG.md`.
+1. Change the version in `reelhaul/__init__.py`, `reelhaul-app/umbrel-app.yml` and `mac/Info.plist`. A test checks that all three agree.
+2. Describe the change at the top of `CHANGELOG.md`.
 3. Merge to `main`. Umbrel then offers the update.
-4. For the Mac app, change the version in `mac/Info.plist`, run `sh mac/build.sh`, and attach `Reelhaul-Mac.zip` to a new release.
+4. Run `sh mac/build.sh`, and publish a release named after the version, for example `v2.3.0`, with `Reelhaul-Mac.zip` attached. The app finds it there: Overview shows the news, and on a Mac, **Update** downloads that zip, checks it, and replaces the app.

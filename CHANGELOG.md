@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.0
+
+- New design: smaller, calmer and aligned on one grid, in light and dark, on desktop and phone
+- Overview shows your numbers in one line, a problem only when there is one, what is downloading, and your newest movies and TV shows
+- Downloads shows what is downloading, what comes next and what is ready, in the same rows. Clear the list without touching the files
+- One small search field, in the same place on every page. On Downloads it also takes a magnet link
+- Posters in the library, also without Emby
+- Settings in four groups: Downloads, Library, Accounts and App
+- No more floating messages. A dot in the menu and a number on the tab show what is new. On a Mac, the Dock shows it too, with the download progress
+- Reelhaul tells you when a new version is out. On a Mac, one press updates it. On Umbrel, the button opens the App Store
+- A search source that does not answer twice is skipped for half an hour, and Reelhaul says so
+- A welcome in three steps, and a new guide behind the I'm an idiot button
+
 ## 2.2.0
 
 - Reelhaul for Mac is now a complete app. It needs no Umbrel: it searches, downloads and sorts on your Mac

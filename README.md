@@ -6,7 +6,7 @@
 
 Reelhaul manages the media on your home server or your Mac: what you have, what is missing, and what is on its way. You watch in Emby.
 
-![The overview, with example media](docs/screenshot.png)
+![Reelhaul for Mac, with example media](docs/pictures/mac-overview.png)
 
 ## Download
 
@@ -15,7 +15,20 @@ Reelhaul manages the media on your home server or your Mac: what you have, what 
 | **Umbrel** | In the App Store menu, open **Community App Stores** and add `https://github.com/tmumbra/umbrel-reelhaul` |
 | **Mac** | [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) |
 
-Both are complete, and neither needs the other.
+Both are complete, and neither needs the other. New here? Read [the guide for idiots](docs/GUIDE.md). It is short, complete, and occasionally funny.
+
+## A quick look
+
+| Umbrel | Mac |
+| --- | --- |
+| ![Overview on Umbrel](docs/pictures/umbrel-overview.png) | ![Settings on a Mac](docs/pictures/mac-settings.png) |
+| **Overview:** your numbers, problems only when there are any, what is downloading, and your newest titles | **Settings:** four groups. On a Mac, one folder for everything |
+| ![Downloads](docs/pictures/downloads.png) | ![Movies](docs/pictures/library.png) |
+| **Downloads:** one small field to search or paste a link. What is downloading, up next and ready, in the same rows | **Library:** posters, a search, and filters that only appear when they hold something |
+| ![Dark](docs/pictures/dark.png) | ![The welcome, with three steps](docs/pictures/welcome.png) |
+| **Dark**, in the same 70s colors | **Welcome:** three steps, about a minute |
+
+<p align="center"><img src="docs/pictures/phone.png" width="260" alt="Overview on a phone">&nbsp;&nbsp;&nbsp;<img src="docs/pictures/phone-downloads.png" width="260" alt="Downloads on a phone"></p>
 
 ## What it does
 
@@ -28,8 +41,8 @@ Both are complete, and neither needs the other.
 - **Subtitles:** the ones in a download come along, and Emby finds the rest in your languages
 - **No upload:** nothing you download is shared with others, not even while it downloads
 - **VPN:** optional. On Umbrel, downloads stop if it stops. On a Mac, they use the VPN of the Mac
-
-![Missing episodes, with example media](docs/missing.png)
+- **Quiet news:** a dot in the menu and a number on the tab when something is ready. On a Mac, the Dock shows it too, with the download progress
+- **Updates:** Reelhaul tells you when a new version is out. On a Mac, one press updates it
 
 ## Install on Umbrel
 
@@ -54,8 +67,10 @@ It runs on macOS 14 or newer, with an Apple or an Intel chip. Everything it need
 
 1. [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip), and move **Reelhaul** to your Applications folder.
 2. Open it. The app has no paid Apple certificate, so macOS stops it the first time. Open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
-3. Everything is saved in your Downloads folder. To use another folder or disk, press **Choose** next to **Save to** in **Settings**.
+3. Everything is saved in your Downloads folder. To use another folder or disk, press **Change** next to **Save to** in **Settings**.
 4. To download, turn on **Local downloads** in **Settings**, and choose your search sources. Put.io, Offcloud and Emby are optional.
+
+When a new version is out, Overview says so, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself.
 
 In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet link you click to Reelhaul. Nothing starts until you press **Download**. Downloads run while the app is open. You can also build the app yourself with `sh mac/build.sh`.
 
@@ -75,7 +90,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 
 **Automatic subtitles.** They use the Open Subtitles account you sign in to in Emby.
 
-**Updates.** New versions appear in the Umbrel App Store and keep your settings. Uninstalling removes the app and its keys, and your media stays.
+**Updates.** Reelhaul checks GitHub twice a day for a new version, and nothing else is sent. You can turn that off in **Settings**. On Umbrel, new versions come through the App Store and keep your settings. Uninstalling removes the app and its keys, and your media stays.
 
 ## Safety and privacy
 
@@ -83,7 +98,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 - **Your clouds:** an item is deleted only when you ask. After a download, that happens only when every copied file is on your disk at its full size.
 - **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
 - **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. There is no tracking.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. There is no tracking.
 
 ## Troubleshooting
 
@@ -95,6 +110,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 | "Kept on Offcloud" | Your copy is saved. The message says why the item was not deleted |
 | "Not available yet" | No source has it now. Press **Schedule**, and Reelhaul keeps looking |
 | A source is named as silent | It did not answer in time. The results of the others are complete |
+| A source "is skipped for half an hour" | It did not answer twice in a row. Reelhaul asks it again later |
 | "Emby could not download subtitles" | Sign in to Open Subtitles in Emby. A free account has a daily limit |
 | "Waiting for VPN" | Check the key in **Settings**. A new key from your VPN often helps |
 | The disk is fuller than expected | Unfinished downloads are kept in the hidden folder `.reelhaul-incoming`. When nothing is downloading, you can delete it |
@@ -104,6 +120,7 @@ Something else? [Open an issue](https://github.com/tmumbra/umbrel-reelhaul/issue
 
 ## More
 
+- [The guide for idiots](docs/GUIDE.md): everything, step by step
 - [Contributing](CONTRIBUTING.md): how the code is organized, tested, and released
 - [Security](SECURITY.md): how to report a security problem
 - [Changelog](CHANGELOG.md)
