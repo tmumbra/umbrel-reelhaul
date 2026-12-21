@@ -3,7 +3,7 @@ import os
 import threading
 import traceback
 
-from reelhaul import captions, catalog, downloads, emby, feeds, finder, home, library, missing, ready, schedule, share, state, tools, updates, web
+from reelhaul import captions, catalog, downloads, emby, feeds, finder, home, library, missing, ready, schedule, share, shelf, state, tools, updates, web
 
 
 def repair_subtitles():
@@ -22,9 +22,18 @@ def repair_subtitles():
         emby.scan()
 
 
+def adopt_old_downloads():
+    """What Reelhaul saved before it kept a list of its own files."""
+    with state.lock:
+        saved = [file["path"] for item in state.home.values() if item["state"] == "done" for file in item["files"]]
+        saved += [file["path"] for job in state.jobs.values() if job["state"] == "done" for file in job["saved"].values()]
+    library.adopt(saved)
+
+
 def look_at_disk():
     try:
         repair_subtitles()
+        adopt_old_downloads()
     except Exception:  # it is an extra, so the app must start without it
         traceback.print_exc()
     library.read()
@@ -46,6 +55,7 @@ def main():
     threading.Thread(target=ready.worker, daemon=True).start()
     threading.Thread(target=updates.worker, daemon=True).start()
     threading.Thread(target=feeds.worker, daemon=True).start()
+    threading.Thread(target=shelf.worker, daemon=True).start()
     threading.Thread(target=emby.watcher, args=(catalog.suggest_all,), daemon=True).start()
     threading.Thread(target=look_at_disk, daemon=True).start()
     threading.Thread(target=share.follow, daemon=True).start()
