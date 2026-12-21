@@ -183,7 +183,10 @@ class Search(Local):
         for wrong in ({"id": 99, "known": 0}, {"id": [], "known": 0}, {"id": found["id"]}):
             self.assertEqual(self.post("/api/search", wrong)[0], 400)
         self.finder.slow, self.finder.broken = set(), {"alpha"}
-        self.assertEqual(self.post("/api/search", {"query": "some film"})[1]["result"]["silent"], ["Alpha"])
+        found = self.post("/api/search", {"query": "some film"})[1]["result"]
+        while found["busy"]:  # Beta may answer first: Alpha is then still busy
+            found = self.post("/api/search", {"id": found["id"], "known": found["known"]})[1]["result"]
+        self.assertEqual(found["silent"], ["Alpha"])
 
     def test_one_movie_is_one_entry_with_the_best_version_first(self):
         self.choose()
