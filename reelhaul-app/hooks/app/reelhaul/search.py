@@ -172,7 +172,7 @@ def _fill_years(offers):
 
 
 def _distance(title, query, wanted):
-    """0 for exactly what was typed. "Blade Runner 2049" is a title, and "Blade Runner 1982" a title with its year."""
+    """0 for exactly what was typed. "Example Film 2049" is a title, and "Example Film 1982" a title with its year."""
     name = norm(title["title"])
     return 0 if norm(query) in (name, name + title["year"]) else 1 if name == norm(wanted["title"]) else 2
 
