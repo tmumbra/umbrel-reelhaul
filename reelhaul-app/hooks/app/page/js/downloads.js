@@ -9,8 +9,12 @@ import {store} from './store.js';
 const rows = new Map();
 const speed = make('span', 'dim');
 const list = make('div', 'jobs');
-const heading = make('h2');
-const card = make('section', 'card', make('div', 'top', heading, speed), list);
+const heading = make('h2', '', 'Downloading');
+const empty = make('p', 'dim', 'Nothing downloading. Type a title above and press Return, or paste a link anywhere.');
+const box = make('div', 'card list', list);
+const label = make('div', 'label', heading, speed);
+// Only shown while something is on its way. On Downloads an empty list says so in one line.
+const card = make('section', 'downloading', label, box, empty);
 
 /** Episodes of one season that come from one cloud are one line. */
 function lines({jobs, home, arrived}) {
@@ -101,14 +105,24 @@ export function drawDownloads(status) {
   const ids = now.map(line => line.id);
   [...rows.keys()].filter(id => !ids.includes(id)).forEach(id => rows.delete(id));
   const wanted = now.map(line => fillRow(line));
-  if (!wanted.length) wanted.push(list.querySelector('.nothing') || make('p', 'dim nothing', 'No active downloads'));
   if (wanted.length !== list.children.length || wanted.some((row, i) => row !== list.children[i])) list.replaceChildren(...wanted);
+  label.hidden = box.hidden = !wanted.length;
+  empty.hidden = wanted.length > 0 || !card.classList.contains('say-empty');
+  card.hidden = !wanted.length && empty.hidden;
   const total = now.reduce((sum, line) => sum + line.speed, 0);
   speed.textContent = total ? readable(total) + '/s' : '';
 }
 
-/** The same card on every page that shows it. */
-export function downloadsCard(name) {
-  heading.textContent = name;
+/** The same list on every page that shows it. `sayEmpty` keeps one line when nothing is on its way. */
+export function downloadsCard(sayEmpty = false) {
+  card.classList.toggle('say-empty', sayEmpty);
+  if (store.status) drawDownloads(store.status);
   return card;
+}
+
+/** "2 downloading, 14 MB/s", or empty. */
+export function busyText(status) {
+  const now = lines(status).filter(line => !line.check);
+  const pace = now.reduce((sum, line) => sum + line.speed, 0);
+  return now.length ? `${now.length} downloading${pace ? ', ' + readable(pace) + '/s' : ''}` : '';
 }

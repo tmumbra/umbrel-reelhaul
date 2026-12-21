@@ -1,12 +1,15 @@
-// What was downloaded lately and can be watched now, with its poster.
-import {count, make} from './dom.js';
-import {notice} from './notice.js';
+// What was downloaded lately and can be watched now. On Downloads it is a list, with the same rows as what is on its way.
+import {send} from './api.js';
+import {icon} from './art.js';
+import {button, make} from './dom.js';
+import {attempt} from './notice.js';
 import {cover} from './pictures.js';
-import {entries, store} from './store.js';
+import {entries, KINDS, store} from './store.js';
 
-const SHOWN = 4;  // one row
-const list = make('div', 'posters arrived');
-const card = make('section', 'card', make('h2', '', 'Ready to watch'), list);
+const list = make('div', 'jobs');
+const clear = button('', 'Clear list', () => attempt(() => send('forget')));
+clear.title = 'Takes the titles off this list. The files stay.';
+const card = make('section', '', make('div', 'label', make('h2', '', 'Ready'), clear), make('div', 'card list', list));
 let drawn = '';
 
 export const arrivedCard = () => card;
@@ -26,34 +29,50 @@ export function addressOf(arrival) {
   return entry ? '#open/' + encodeURIComponent(entry.id) : '';
 }
 
-/** One picture for each title, though a show may have arrived episode by episode. */
-function titles({arrived}) {
+/** One row for each title, though a show may have arrived episode by episode. Newest first. */
+export function readyTitles({arrived}) {
   const found = new Map();
-  for (const each of arrived.filter(({state, kind}) => state === 'ready' || (state === 'saved' && kind !== 'music' && kind !== 'other'))) {
+  for (const each of arrived.filter(({state}) => state === 'ready' || state === 'saved').sort((a, b) => a.when - b.when)) {
     const id = [each.kind, each.title, each.year].join(':');
-    found.set(id, {...each, number: (found.get(id)?.number || 0) + 1});
+    const before = found.get(id);
+    found.delete(id);
+    found.set(id, {...each, number: (before?.number || 0) + 1, ids: [...before?.ids || [], each.id]});
   }
-  return [...found.values()].slice(0, SHOWN);
+  return [...found.values()].reverse();
+}
+
+function when(seconds) {
+  const date = new Date(seconds * 1000);
+  const today = new Date().toDateString() === date.toDateString();
+  return today ? 'Today' : date.toLocaleDateString('en-GB', {weekday: 'long'});
+}
+
+const hour = seconds => new Date(seconds * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+
+function act(name, label, action) {
+  const element = typeof action === 'string' ? make('a', 'button round') : button('round', '', () => attempt(action));
+  if (typeof action === 'string') element.href = action;
+  element.append(icon(name));
+  element.title = label;
+  element.setAttribute('aria-label', label);
+  return element;
 }
 
 export function drawArrived(status) {
-  const now = titles(status);
-  const look = JSON.stringify(now.map(each => [each.id, each.number, addressOf(each), posterFor(each)]));
+  const now = readyTitles(status);
+  const look = JSON.stringify(now.map(each => [each.id, each.number, each.text, addressOf(each), posterFor(each)]));
   if (look === drawn) return;
   drawn = look;
   card.hidden = !now.length;
   list.replaceChildren(...now.map(each => {
-    const tile = make('a', 'tile', cover('poster', each.title, [fileOf(each)].filter(Boolean), each), make('b', '', each.title),
-      make('span', 'dim', each.kind === 'tv' ? (each.number > 1 ? count(each.number, 'download') : 'TV show') : each.year || 'Movie'));
+    const kind = KINDS[each.kind]?.one || 'Download';
+    const about = [each.number > 1 ? `${kind}, ${each.number} downloads` : kind, each.text].filter(Boolean).join(', ');
     const address = addressOf(each);
-    if (address) tile.href = address;
-    return tile;
+    return make('div', 'job', cover('mini', each.title, [fileOf(each)].filter(Boolean), each),
+      make('div', 'grow', make('div', 'ends', make('b', '', each.title), make('span', 'dim', when(each.when))), make('div', 'ends dim', make('span', '', about), make('span', '', hour(each.when)))),
+      make('div', 'buttons', ...(address ? [act('folder', 'Show in the library', address)] : []),
+        act('close', 'Take off the list. The file stays.', async () => {
+          for (const id of each.ids) await send('forget', {id});
+        })));
   }));
-}
-
-/** The note at the bottom, for what the user has not seen yet. */
-export function announce(fresh) {
-  const names = [...new Set(fresh.map(each => each.title))];
-  if (names.length === 1) return notice(`${names[0]} is ${fresh[0].text.replace(/^R/, 'r')}`, cover('mini', names[0], [fileOf(fresh[0])].filter(Boolean), fresh[0]));
-  notice((names.length > 2 ? count(names.length, 'title') : names.join(' and ')) + ' are ready');
 }

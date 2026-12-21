@@ -1,4 +1,4 @@
-// The small note at the bottom, and the question before deleting.
+// The short note under the title, and the question before deleting.
 import {button, byId, make} from './dom.js';
 
 let hide = 0;
@@ -6,9 +6,9 @@ let hide = 0;
 export function notice(text, picture) {
   const element = byId('notice');
   element.replaceChildren(...(picture ? [picture] : []), make('span', '', text));
-  element.classList.add('up');
+  element.hidden = false;
   clearTimeout(hide);
-  hide = setTimeout(() => element.classList.remove('up'), 5000);
+  hide = setTimeout(() => (element.hidden = true), 6000);
 }
 
 /** Runs an action. If it fails, the reason is shown. True if it worked. */

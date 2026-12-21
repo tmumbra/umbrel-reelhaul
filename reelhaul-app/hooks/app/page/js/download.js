@@ -3,10 +3,11 @@ import {send} from './api.js';
 import {icon} from './art.js';
 import {arrivedCard} from './arrived.js';
 import {button, byId, make, segmented} from './dom.js';
-import {downloadsCard} from './downloads.js';
+import {busyText, downloadsCard} from './downloads.js';
 import {attempt, notice} from './notice.js';
 import {resultsCard} from './results.js';
 import {drawSchedule, scheduleCard} from './schedule.js';
+import {cover} from './pictures.js';
 import {chooseSources} from './sources.js';
 import {KINDS, here, store} from './store.js';
 
@@ -15,31 +16,33 @@ let asked = '';  // the link that is being read, or the title that is being sear
 let last = null;  // the last search and its results, so they are still there after a look at another page
 
 export function showDownload() {
-  const field = make('input', 'get');
-  field.type = 'text';
+  const field = make('input', 'field');
+  field.type = 'search';
   field.id = 'get';
-  field.placeholder = 'Search for a title or paste a magnet link';
+  field.placeholder = 'Search or paste a link';
   field.setAttribute('aria-label', field.placeholder);
   field.enterKeyHint = 'search';
   field.autocomplete = 'off';
   field.spellcheck = false;
   field.oninput = () => read(field.value);
   field.onfocus = () => send('search/wake').catch(() => {});  // the search is ready when the title is typed
-  const form = make('form', 'finder', field, make('button', 'main', 'Search'));
+  const form = make('form', 'finder', make('label', 'find', icon('search'), field));  // Return searches
   form.onsubmit = event => {
     event.preventDefault();
     search(field.value.trim());
   };
   const found = make('div');
   found.id = 'found';
-  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), make('p', 'dim', `Everything is saved on ${here()}`)),
-    form, found, downloadsCard('In progress'), arrivedCard(), scheduleCard());
+  const said = make('p', 'dim', busyText(store.status) || `Everything is saved on ${here()}`);
+  said.id = 'busy';
+  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), said),
+    form, found, downloadsCard(true), scheduleCard(), arrivedCard());
   drawSchedule(store.status);
   if (last) {
     field.value = last.query;
     found.append(last.card);
   }
-  field.focus({preventScroll: true});
+  if (matchMedia('(min-width: 721px)').matches) field.focus({preventScroll: true});  // a phone would open its keyboard
 }
 
 async function read(text) {
@@ -102,10 +105,9 @@ async function search(query) {
 function offer(link, {title, details, kind: guess}) {
   let kind = guess;
   const saves = make('p', 'dim');
-  const picture = make('span', 'badge');
+  const picture = cover('mini', title || 'Download', [], {kind: guess, title});
   const draw = () => {
     saves.textContent = `Saves to ${store.status.root} / ${store.status.folders[kind]}`;
-    picture.replaceChildren(icon(kind));
   };
   const off = !store.status.home.on;
   const go = button('main', off ? 'Turn on and download' : 'Download', async () => {
@@ -149,4 +151,10 @@ export function startPaste() {
     if (byId('dialog').open) return notice('Close this window first');
     openMagnet(text);
   });
+}
+
+/** Keeps the line under the title up to date. */
+export function refreshDownload() {
+  const said = byId('busy');
+  if (said) said.textContent = busyText(store.status) || `Everything is saved on ${here()}`;
 }

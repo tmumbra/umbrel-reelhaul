@@ -1,12 +1,12 @@
 // Starts the page, shows the right part of it, and keeps it up to date.
 import {getStatus, onStatus, send} from './api.js';
-import {announce, drawArrived} from './arrived.js';
+import {drawArrived, readyTitles} from './arrived.js';
 import {icon, sunset} from './art.js';
 import {all, byId, make} from './dom.js';
-import {openMagnet, showDownload, startPaste} from './download.js';
-import {drawDownloads} from './downloads.js';
+import {openMagnet, refreshDownload, showDownload, startPaste} from './download.js';
+import {activeDownloads, drawDownloads} from './downloads.js';
 import {field, leaveLibrary, refreshLibrary, showCloud, searchHere, showShelf, showTitle, soft} from './library.js';
-import {tellMac} from './mac.js';
+import {showOnDock, tellMac} from './mac.js';
 import {showManual} from './manual.js';
 import {refreshOverview, showOverview} from './overview.js';
 import {refreshSettings, showSettings} from './settings.js';
@@ -17,7 +17,7 @@ import {showTheme} from './theme.js';
 const CHECK_EVERY = 2000;
 const PAGES = {
   overview: {name: 'Overview', show: showOverview, refresh: refreshOverview},
-  download: {name: 'Downloads', show: showDownload, refresh: () => {}},
+  download: {name: 'Downloads', show: showDownload, refresh: refreshDownload},
   ...Object.fromEntries(Object.entries(KINDS).map(([kind, {name}]) => [kind, {name, show: () => showShelf(kind), refresh: refreshLibrary, group: 'Library', shelf: true}])),
   ...Object.fromEntries(Object.entries(CLOUDS).map(([service, name]) => [service, {name, show: () => showCloud(service), refresh: refreshLibrary, group: 'Sources', picture: 'cloud'}])),
   settings: {name: 'Settings', show: showSettings, refresh: refreshSettings},
@@ -26,7 +26,7 @@ const PAGES = {
 let page = null;      // the page on the screen
 let last = 'overview';  // the page in the menu
 let seeing = false;
-let waiting = 0;       // new titles the user has not seen
+let waiting = 0;       // news the user has not seen
 let pageTitle = 'Reelhaul';
 
 // ---------- the menu ----------
@@ -110,20 +110,47 @@ function open() {
 }
 
 // ---------- news ----------
-/** In another tab, the number of new titles shows in front: "(2) Overview, Reelhaul". */
-function nameTab() {
-  document.title = (document.hidden && waiting ? `(${waiting}) ` : '') + pageTitle;
+// News is never a message over the page. It is a dot next to the place in the menu where it happened,
+// a number in front of the tab name and on the Dock, and the list on that page shows what it is.
+
+/** The titles that became ready, and the downloads that stopped, that the user has not seen yet. */
+function newsOf({jobs, home, arrived}) {
+  const ready = readyTitles({arrived}).filter(each => !each.told);
+  const stopped = jobs.filter(job => job.state === 'error').length + home.items.filter(item => item.state === 'error').length;
+  return {ready, stopped, places: new Set([...(ready.length || stopped ? ['download'] : []), ...ready.map(each => each.kind).filter(kind => KINDS[kind])])};
 }
 
-/** Tells what is ready once, and then clears it from the list. */
-async function tellReady({jobs, home, arrived, notify}) {
-  const fresh = arrived.filter(each => !each.told && ['ready', 'saved'].includes(each.state));
-  const finished = jobs.some(job => job.state === 'done' && !job.note) || home.items.some(item => item.state === 'done');
-  waiting = notify ? new Set(fresh.map(each => each.title)).size : 0;
+function drawDots(news) {
+  for (const link of all('#menu [data-page]')) {
+    const wanted = news.places.has(link.dataset.page) && link.dataset.page !== last;
+    const dot = link.querySelector('.news');
+    if (wanted && !dot) {
+      const element = make('span', 'news');
+      element.setAttribute('aria-label', 'New');
+      link.querySelector('.name').after(element);
+    } else if (!wanted && dot) dot.remove();
+  }
+}
+
+/** "(2) Downloads, Reelhaul", and the same dot on the tab icon. */
+function nameTab() {
+  document.title = (waiting ? `(${waiting}) ` : '') + pageTitle;
+  const tabIcon = document.querySelector('link[rel=icon]');
+  const wanted = waiting ? 'icon-news.svg' : 'icon.svg';
+  if (!tabIcon.href.endsWith(wanted)) tabIcon.href = wanted;
+}
+
+/** What the user saw on Downloads is not news any more. */
+async function tellReady(status) {
+  const news = newsOf(status);
+  waiting = news.ready.length + news.stopped;
+  drawDots(news);
   nameTab();
-  if (!(fresh.length || finished) || document.hidden || seeing) return;
+  const lines = status.jobs.filter(job => job.state === 'downloading').concat(status.home.items.filter(item => item.state === 'downloading'));
+  const total = lines.reduce((sum, line) => sum + (line.total || 0), 0);
+  showOnDock(waiting, activeDownloads(status) && total ? lines.reduce((sum, line) => sum + (line.done || 0), 0) / total : -1);
+  if (!news.ready.length || document.hidden || seeing || !(last === 'download' || news.places.has(last))) return;
   seeing = true;
-  if (notify && fresh.length) announce(fresh);
   await send('seen').catch(() => {});  // the next check tries again
   seeing = false;
 }

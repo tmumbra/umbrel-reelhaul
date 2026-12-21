@@ -42,11 +42,13 @@ const FILTERS = {
 };
 
 /** In a filter an entry holds only the files that fit, so "Delete" never touches another one. */
-function filtered(list) {
-  if (only === 'all') return list;
-  if (only === 'missing') return list.filter(missingIn);
+const filtered = list => filteredBy(only, list);
+
+function filteredBy(name, list) {
+  if (name === 'all') return list;
+  if (name === 'missing') return list.filter(missingIn);
   return list.map(entry => {
-    const files = entry.files.filter(FILTERS[only][1]);
+    const files = entry.files.filter(FILTERS[name][1]);
     return {...entry, files, size: files.reduce((sum, file) => sum + file.size, 0)};
   }).filter(entry => entry.files.length);
 }
@@ -91,13 +93,17 @@ function drawPlace() {
   actions.id = 'actions';
   const items = make('div');
   items.id = 'items';
-  const filters = place.filters?.length ? [segmented('Filter', place.filters.map(name => [name, FILTERS[name][0]]), only, name => {
+  // Only the filters that hold something, with how much they hold.
+  const sizeOf = name => (name === 'missing' ? place.find().filter(missingIn).length : name === 'all' ? 0 : filteredBy(name, place.find()).length);
+  const shown = (place.filters || []).filter(name => name === 'all' || name === only || sizeOf(name) > 0);
+  const filters = shown.length > 1 ? [segmented('Filter', shown.map(name => [name, name === 'all' ? FILTERS[name][0] : `${FILTERS[name][0]} ${sizeOf(name)}`]), only, name => {
     only = name;
     store.picked.clear();
     drawItems();
   })] : [];
   filters.forEach(bar => bar.classList.add('filters'));
-  byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', place.title), number), actions, layout), field, ...filters, items);
+  byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', place.title), number), actions, layout),
+    make('div', 'tools', make('label', 'find', icon('search'), field), ...filters), items);
   drawItems();
 }
 
@@ -199,7 +205,7 @@ function drawTile(entry) {
   const pictured = entry.files.some(file => file.picture);
   let tile = tiles.get(entry.id);
   if (!tile || (pictured && !tile.dataset.pictured)) {
-    const open = button('title', cover('poster', entry.title, entry.files));
+    const open = button('title', cover('poster', entry.title, entry.files, entry));
     open.append(make('b', '', entry.title), make('span', 'dim'));
     open.title = entry.year ? `${entry.title} (${entry.year})` : entry.title;
     tile = make('div', 'tile', make('span', 'holder'), open);

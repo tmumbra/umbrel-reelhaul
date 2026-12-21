@@ -8,7 +8,7 @@ import {store} from './store.js';
 import {turnOn} from './turnon.js';
 
 const list = make('div', 'jobs');
-const card = make('section', 'card', make('div', 'top', make('h2', '', 'Scheduled')), list);
+const card = make('section', '', make('div', 'label', make('h2', '', 'Up next')), make('div', 'card list', list));
 let drawn = '';
 
 export const scheduleCard = () => card;

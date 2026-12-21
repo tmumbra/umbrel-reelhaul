@@ -17,7 +17,7 @@ export function resultsCard(query) {
   const later = make('div', 'later');
   const known = new Map();  // title -> {now, tile}
   const card = make('section', 'card results', make('div', 'top', make('h2', '', 'Results'), total), tiles, said, later);
-  const show = ({titles, silent, busy}) => {
+  const show = ({titles, silent, busy, resting = []}) => {
     const fresh = new Set();
     for (const title of titles) {
       const id = [title.kind, title.title, title.year].join('|');
@@ -37,7 +37,8 @@ export function resultsCard(query) {
     }
     total.textContent = known.size ? count(known.size, 'title') : '';
     const texts = [!known.size && !busy.length && `Nothing found for “${query}”`, busy.length && `Still searching ${busy.join(', ')}`,
-      silent.length && `No answer from ${silent.join(', ')}`].filter(Boolean);
+      silent.length && `No answer from ${silent.join(', ')}`,
+      resting.length && `${resting.join(', ')} ${resting.length > 1 ? 'are' : 'is'} skipped for half an hour, because ${resting.length > 1 ? 'they' : 'it'} did not answer twice`].filter(Boolean);
     said.textContent = texts.join('. ');
     said.hidden = !texts.length;
     later.replaceChildren(make('p', 'dim', 'Not available yet? Schedule it, and it downloads as soon as it is.'),

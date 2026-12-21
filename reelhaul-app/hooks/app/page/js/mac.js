@@ -7,11 +7,23 @@ const app = window.webkit?.messageHandlers?.reelhaul;
 /** Opens the Mac's own window for choosing a folder, or is empty outside the Mac app. */
 export const chooseRoot = app && (() => app.postMessage({ask: 'folder'}));
 
+/** Asks the Mac app to fetch this version from GitHub, put it in its own place, and open it again. */
+export const chooseUpdate = app && (version => app.postMessage({update: version}));
+
+/** The number of news and the progress of all downloads together, for the Dock icon. Progress is -1 when nothing downloads. */
+export function showOnDock(news, progress) {
+  if (app) app.postMessage({dock: {news, progress}});
+}
+
 const told = new Set(JSON.parse(localStorage.getItem('told') || '[]'));
 
 /** Every title that is ready or stopped becomes one Mac notification. */
-export async function tellMac({jobs, home, arrived, notify}) {
+export async function tellMac({jobs, home, arrived, notify, update}) {
   if (!app) return;
+  if (update && !told.has('update ' + update.version)) {
+    told.add('update ' + update.version);
+    app.postMessage({title: `Reelhaul ${update.version} is out`, text: 'Open Reelhaul and press Update. Your settings and downloads stay.', picture: ''});
+  }
   const news = [...jobs.map(job => [job.id, job.title, job.state, job.error || job.note]), ...home.items.map(item => [item.id, item.name, item.state, item.error])]
     .filter(([, , , problem]) => problem).filter(([, , state]) => state === 'done' || state === 'error').map(([id, title, state, problem]) => [id + state, title, problem])
     .concat(arrived.filter(each => each.state !== 'checking').map(each => [each.id + each.state, each.title, each.text, each]));

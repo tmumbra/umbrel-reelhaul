@@ -17,12 +17,12 @@ const SERVICES = {
   emby: {name: 'Emby', text: 'Media server', steps: [
     ['In Emby, open Settings, Advanced, API Keys.'], ['Copy the key for Reelhaul, or create a new one.'], ['Paste it here. Leave the address as it is.']]},
 };
-const SPEEDS = {night: ['Scheduled', 'Full speed from 00:00 to 07:00'], fast: ['Unlimited', 'No speed limit'], slow: ['Limited', 'Reduced speed at all times']};
+const SPEEDS = {fast: ['Full', 'No speed limit'], night: ['Scheduled', 'Full speed from 00:00 to 07:00'], slow: ['Limited', 'Reduced speed at all times']};
 const VPNS = {'': 'None', proton: 'Proton', mullvad: 'Mullvad', other: 'Other'};
 let drawn = '';
 
-const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, home, search, missing, subtitles}) =>
-  JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, home.on, home.speed, home.vpn, search, missing, subtitles.languages]);
+const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles}) =>
+  JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, updates, home.on, home.speed, home.vpn, search, missing, subtitles.languages]);
 
 export function showSettings() {
   const {status} = store;
@@ -40,29 +40,32 @@ export function showSettings() {
     else connectVpn(value, () => vpns.show(vpn));
   });
   const option = (name, label) => toggle(label, status[name], on => attempt(() => send('options', {[name]: on})));
+  const folderRows = chooseRoot
+    ? [row('folder', 'Save to', `${root}, sorted into ${Object.values(folders).join(', ')}`, button('', 'Change', changeRoot))]
+    : Object.entries(KINDS).map(([kind, {name}]) => row(kind, name, root + ' / ' + folders[kind].replaceAll('/', ' / ') + (kind === 'other' ? ', for books and everything else' : ''),
+      button('', 'Change', () => chooseFolder(kind))));
   byId('content').replaceChildren(make('div', 'settings',
     make('div', 'head', make('h1', '', 'Settings'), make('p', 'dim', 'Changes are saved automatically')),
-    ...group('Connections', ...Object.entries(SERVICES).map(([service, {name, text}]) => {
+    ...group('Downloads', ...folderRows,
+      row('search', 'Search sources', Object.values(search.sources).join(', ') || 'None selected', button('', 'Change', () => chooseSources())),
+      row('quality', 'Preferred quality', 'Shown first in the results', segmented('Preferred quality',
+        ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => send('options', {quality})))),
+      ...(status.mac ? [] : [row('download', 'Local downloads', `Download links directly to ${here()}`, toggle('Local downloads', home.on, on => attempt(() => send('home', {on}))))]),
+      row('gauge', 'Speed', speedText, speeds),
+      ...(status.mac ? [] : [row('shield', 'VPN', vpnText, vpns)]),
+      ...(services.putio.set || services.offcloud.set ? [row('cloud', 'Delete from cloud after download', `Only when the copy on ${here()} is complete`, option('clean_cloud', 'Delete from cloud after download'))] : [])),
+    ...group('Library',
+      row('tv', 'Missing episodes', 'Compares your shows with the episode lists of TVmaze', option('missing', 'Missing episodes')),
+      ...(services.emby.set ? [row('captions', 'Automatic subtitles', status.subtitles.languages.map(languageName).join(', ') || 'None selected', button('', 'Change', chooseLanguages))] : [])),
+    ...group('Accounts', ...Object.entries(SERVICES).map(([service, {name, text}]) => {
       const {set} = services[service];
-      return row(service === 'emby' ? 'tv' : 'cloud', name, text, make('span', set ? 'state on' : 'state', set ? 'Connected' : 'Not connected'),
+      return row(service === 'emby' ? 'tv' : 'cloud', name, make('span', set ? 'state on' : 'state', set ? 'Connected' : text),
         button('', set ? 'Manage' : 'Connect', () => connect(service)));
     })),
-    ...group('Download folders', ...(chooseRoot ? [row('folder', 'Save to', root, button('', 'Choose', changeRoot))] : []), ...Object.entries(KINDS).map(([kind, {name}]) =>
-      row(kind, name, root + ' / ' + folders[kind].replaceAll('/', ' / ') + (kind === 'other' ? ', for books and everything else' : ''), button('', 'Choose', () => chooseFolder(kind))))),
-    ...group('Search',
-      row('', 'Sources', Object.values(search.sources).join(', ') || 'None selected', button('', 'Choose', () => chooseSources())),
-      row('', 'Preferred quality', 'Shown first in the results', segmented('Preferred quality',
-        ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => send('options', {quality}))))),
-    ...group('Downloads',
-      row('', 'Local downloads', `Download links directly to ${here()}`, toggle('Local downloads', home.on, on => attempt(() => send('home', {on})))),
-      row('', 'Speed', speedText, speeds),
-      status.mac ? row('', 'VPN', 'Downloads use the VPN of your Mac, if it is on') : row('', 'VPN', vpnText, vpns),
-      ...(services.putio.set || services.offcloud.set ? [row('', 'Delete from cloud after download', `Only when the copy on ${here()} is complete`, option('clean_cloud', 'Delete from cloud after download'))] : [])),
-    ...group('Library',
-      row('', 'Missing episodes', 'Compares your shows with the episode lists of TVmaze', option('missing', 'Missing episodes')),
-      ...(services.emby.set ? [row('', 'Automatic subtitles', status.subtitles.languages.map(languageName).join(', ') || 'None selected', button('', 'Choose', chooseLanguages))] : [])),
-    ...group('Notifications', row('', 'Download finished', 'Notify when a title can be watched', option('notify', 'Download finished'))),
-    ...group('Appearance', row('', 'Theme', 'Interface color theme', segmented('Theme', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme)))));
+    ...group('App',
+      row('bell', 'Notifications', 'When a title is ready, or a download stops', option('notify', 'Notifications')),
+      row('up', 'Updates', `Reelhaul ${status.running}. Tells you when a new version is out`, option('updates', 'Updates')),
+      row('sun', 'Theme', 'Light or dark', segmented('Theme', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme)))));
 }
 
 /** Draws the page again only if a setting changed, so nothing moves under the pointer. */
