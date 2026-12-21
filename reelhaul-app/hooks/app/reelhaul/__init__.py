@@ -10,3 +10,5 @@ Safety rules, on purpose:
   * with a VPN chosen, the engine never reaches the internet outside it
   * cloud keys travel only over https, and never go to a file link or through a redirect
 """
+
+__version__ = "2.3.0"

@@ -12,7 +12,7 @@ lock = threading.RLock()
 config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://localhost:8096" if paths.ON_MAC else "http://emby_server_1:8096", "emby_key": "",
           "home_on": False, "home_speed": "fast" if paths.ON_MAC else "night", "home_vpn": "", "vpn_settings": {},
           "folders": {"movie": "Movies", "tv": "TV", "music": "Music", "other": "Other"},  # inside the media folder
-          "clean_cloud": False, "notify": True,
+          "clean_cloud": False, "notify": True, "updates": True,
           "missing": True,  # look for episodes that are missing
           "subtitles": [],  # languages that every video should have
           "quality": "1080p", "sources": {},  # where a title is searched: source -> its name

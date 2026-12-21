@@ -7,8 +7,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (arrivals, captions, catalog, downloads, emby, engine, finder, home, library, missing, paths, pictures, posters, schedule, search, subtitles,
-               vpn)
+from . import (__version__, arrivals, captions, catalog, downloads, emby, engine, finder, home, library, missing, paths, pictures, posters, schedule,
+               search, subtitles, updates, vpn)
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
@@ -33,6 +33,7 @@ def status():
             "folders": config["folders"], "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
+            "updates": config["updates"], "update": updates.newer(), "running": __version__,
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES)},
             "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
                      "waiting": home.waiting_for_engine(),
@@ -108,7 +109,7 @@ def set_home(body):
 
 def set_options(body):
     """The settings that need nothing but their new value."""
-    allowed = {"clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "quality": search.QUALITIES[:3]}
+    allowed = {"clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "updates": (True, False), "quality": search.QUALITIES[:3]}
     new = {name: body[name] for name in allowed if name in body}
     if not new or not all(any(value is choice or isinstance(choice, str) and value == choice for choice in allowed[name])
                           for name, value in new.items()):
@@ -185,6 +186,7 @@ ACTIONS = {
     "/api/schedule/remove": lambda body: schedule.remove(body.get("id")),
     "/api/seen": seen,
     "/api/keep": lambda body: arrivals.keep(body.get("id")),
+    "/api/forget": lambda body: arrivals.forget(body.get("id") if isinstance(body.get("id"), str) else None),
     "/api/disconnect": disconnect,
     "/api/remove": lambda body: downloads.remove(body.get("id")),
     "/api/retry": lambda body: downloads.retry(body.get("id")),

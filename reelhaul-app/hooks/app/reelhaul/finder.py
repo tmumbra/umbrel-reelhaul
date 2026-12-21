@@ -160,11 +160,32 @@ def _add(form):
 
 
 # ---------- searching ----------
+REST_SOURCE = float(os.environ.get("SOURCE_REST_SECONDS", "1800"))  # a source that did not answer twice is left out this long
+_misses = {}  # name of a source -> searches in a row without an answer
+_resting = {}  # name of a source -> until when it is left out
+
+
+def resting():
+    """The names of the sources that are left out for now, because they did not answer."""
+    now = time.monotonic()
+    for name, until in list(_resting.items()):
+        if until <= now:
+            del _resting[name]
+            _misses.pop(name, None)
+    return sorted(_resting)
+
+
 class Hunt:
-    """One search. Every source is asked by itself, so what one found can be shown while another is still busy."""
+    """One search. Every source is asked by itself, so what one found can be shown while another is still busy.
+
+    A source that does not answer twice in a row is left out for a while, so a search does not wait for it every time.
+    """
 
     def __init__(self, query):
-        self.rows = _ask("/indexer")
+        rows = _ask("/indexer")
+        left_out = set(resting())
+        self.rows = [row for row in rows if row["name"] not in left_out] or rows
+        self.resting = sorted(left_out & {row["name"] for row in rows}) if len(self.rows) < len(rows) else []
         self._answers = {}  # id of a source -> what it found, or None if it did not answer
         self._news = threading.Condition()
         for row in self.rows:
@@ -172,6 +193,10 @@ class Hunt:
 
     def _look(self, query, source_id):
         answer = _search_one(query, source_id)
+        name = next(row["name"] for row in self.rows if row["id"] == source_id)
+        _misses[name] = _misses.get(name, 0) + 1 if answer is None else 0
+        if _misses[name] >= 2:
+            _resting[name] = time.monotonic() + REST_SOURCE
         with self._news:
             self._answers[source_id] = answer
             self._news.notify_all()

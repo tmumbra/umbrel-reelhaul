@@ -110,7 +110,8 @@ def more(number, known):
 def _shown(number):
     query, hunt = _hunts[number]
     releases, silent, busy = hunt.result()
-    return {"id": number, "known": len(releases), "titles": arrange(query, releases), "silent": silent, "busy": busy}
+    return {"id": number, "known": len(releases), "titles": arrange(query, releases), "silent": silent, "busy": busy,
+            "resting": getattr(hunt, "resting", [])}
 
 
 def _hunt(query):

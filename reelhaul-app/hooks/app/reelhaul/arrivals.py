@@ -46,6 +46,15 @@ def seen():
             save_arrived()
 
 
+def forget(arrival_id=None):
+    """Takes one title, or every ready title, off the list. The files stay where they are."""
+    with lock:
+        for key, record in list(arrived.items()):
+            if record["state"] in GOOD and arrival_id in (None, record["id"]):
+                del arrived[key]
+        save_arrived()
+
+
 def keep(arrival_id):
     """The user says it is fine, or does not want to wait for the check."""
     record = arrived.get(str(arrival_id))
