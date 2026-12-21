@@ -29,7 +29,7 @@ You need one of these:
 | | What you need |
 | --- | --- |
 | **Umbrel** | An Umbrel with an external disk, and a folder on that disk for your media. Most people call it Media, out of a deep respect for tradition. |
-| **Mac** | A Mac with macOS 14 or newer. Apple chip or Intel chip, Reelhaul does not mind. It is not that kind of app. |
+| **Mac** | A Mac with macOS 14 or newer. Apple chip or Intel chip, Reelhaul does not mind, as long as you take the right download. It is not that kind of app. |
 
 You may also want, but do not need:
 
@@ -48,11 +48,11 @@ You may also want, but do not need:
 
 ### On a Mac
 
-1. [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip).
+1. Download Reelhaul for Mac: [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip). Which one? Apple menu, **About This Mac**. If it says **Chip**, take Apple silicon. If it says **Processor**, take Intel. If it says nothing, you are looking at a toaster.
 2. Drag **Reelhaul** into your **Applications** folder. Not the Desktop. The Desktop is where apps go to be forgotten.
 3. Open it. macOS will refuse, because Reelhaul did not pay Apple for a certificate. Open **System Settings**, then **Privacy & Security**, scroll down, and press **Open Anyway**. You only do this once. macOS has a long memory and a short temper.
 
-Everything you download goes to your **Downloads** folder, sorted into Movies, TV, Music and Other. To use another folder or an external disk, see [Settings](#settings).
+Everything you download goes straight into your **Downloads** folder. No subfolders, no surprises. Want Movies and TV shows apart, or on an external disk? See [Settings](#settings). What is already downloaded stays where it is: moving house is your job.
 
 ## The first minute
 
@@ -127,7 +127,7 @@ A TV show keeps all its seasons together. Click a show to see its episodes.
 | Filter | Meaning |
 | --- | --- |
 | **Duplicates** | The same title more than once. Keep the best, delete the rest, if you like. |
-| **Low quality** | Something small and blurry. **Get better version** finds a better one. |
+| **Low quality** | Something small and blurry. **Find a better copy** finds a better one. |
 | **Watched** | Emby says you have seen it. |
 | **Missing** | TV shows with gaps. Each missing episode comes with a download, ready to add. |
 
@@ -143,7 +143,7 @@ Press the small **Play** button on a poster, next to an episode, or the big **Pl
 - **AirPlay:** the TV button at the top sends it to an Apple TV.
 - **Esc** or **Close** goes back to your library.
 
-**Share to TV.** In **Settings**, under **App**, turn on **Share to TV**. Now open `reelhaul.local` on a TV, an iPad or a phone in the same house, and your films are there, in a dark room of their own. Those devices can only watch: they never see your settings, keys or clouds. Keep the Mac awake while someone watches. It is a Mac, not a cinema, and it does like a nap.
+**Watch on other screens.** In **Settings**, turn on **Watch on other screens**. Now open `reelhaul.local` on a TV, an iPad or a phone in the same house, and your films are there, in a dark room of their own. Found a magnet link on your phone? Paste it under **Send to the Mac** on that same page, and the Mac downloads it. Those devices can only watch: they never see your settings, keys or clouds. Keep the Mac awake while someone watches. It is a Mac, not a cinema, and it does like a nap.
 
 ## Put.io and Offcloud
 
@@ -163,16 +163,16 @@ Settings has four groups. Every change is saved the moment you make it. There is
 | **Movies, TV shows, Music, Other media** (Umbrel) | A folder for each, on your external disk. |
 | **Search sources** | Where Reelhaul looks. Reelhaul comes with none, on purpose. You choose. |
 | **Preferred quality** | 2160p, 1080p or 720p. That one is shown first. |
-| **Local downloads** (Umbrel) | Lets your Umbrel download by itself. Without it, Reelhaul only manages what is there and what is in your clouds. |
+| **Download to this server** (Umbrel) | Lets your Umbrel download by itself. Without it, Reelhaul only manages what is there and what is in your clouds. |
 | **Speed** | **Full**, **Scheduled** (full speed from midnight to 7, gentle during the day), or **Limited**. |
 | **VPN** (Umbrel) | Optional. With one chosen, downloads stop if the VPN stops. On a Mac, Reelhaul uses the Mac's own VPN. |
 | **Delete from cloud after download** | See above. Never before. |
 
-**Library:** **Missing episodes** and **Automatic subtitles** (with Emby, in the languages you choose).
+**Keeping the shelves honest:** **Missing episodes**, **Subtitles** in the languages you choose, **Space guard** (a nudge when the disk is nearly full), and **Watchlist**, which imports a list from Letterboxd or IMDb.
 
-**Accounts:** connect **Put.io**, **Offcloud** and **Emby**. Each one shows where to find its key. You paste it, Reelhaul checks it, and nobody ever sees it again, including you.
+**Friends with keys:** connect **Put.io**, **Offcloud**, **Emby** and **Open Subtitles**. Open Subtitles is a free account: the Connect window shows the three steps, about two minutes, no card. Each one shows where to find its key. You paste it, Reelhaul checks it, and nobody ever sees it again, including you.
 
-**App:** **Notifications**, **Updates**, **Share to TV** (Mac), and **Theme**, light or dark.
+**Under the bonnet:** **Notifications**, **Updates**, **Watch on other screens** (Mac), and **Appearance**, light or dark.
 
 **Feed** sits under **Downloads**: paste it once, and forget about it. That is what it is for.
 
