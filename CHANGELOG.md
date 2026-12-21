@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.5.0
+
+- Search a show and see it season by season: what is out, what is in your library, and when the next season comes. Open a season, tick episodes, choose the quality, download
+- A film that is not out yet can be scheduled. Reelhaul downloads it as soon as it is out
+- Calendar: what comes in the next three months, for your shows and what you scheduled
+- Continue watching on the Overview, with how much is left
+- Running out of room: when the disk is nearly full, Overview lists what was watched, biggest first. You tick what goes
+- Seeing double: two copies of one film? One press keeps the better one
+- Complete the set: the missing films of a series you have, scheduled in one press
+- Import a watchlist from Letterboxd or IMDb
+- Send to the Mac: paste a magnet link on your phone, at reelhaul.local, and it downloads at home
+- Watched in Emby counts in Reelhaul, and watched in Reelhaul tells Emby
+- Trailer button on every film
+- The player has one menu for subtitles, sound tracks and where to watch. Another language comes from Open Subtitles
+- Open Subtitles account in Settings, with a window that shows how to get one in two minutes
+- Watching on a TV, iPad or phone is much faster
+- On a Mac, everything goes into Downloads until you choose other folders. Movies and TV shows can share a folder. Files already downloaded are never moved
+- Settings: one line per folder you picked, with Show in Finder and Change. Plainer labels everywhere, and controls in one line all have the same size
+
 ## 2.4.0
 
 - Watch on your Mac: press Play on a movie or an episode. Subtitles beside the film or inside it appear in your language, a half-watched film goes on where it stopped, and the next episode follows by itself. AirPlay sends it to an Apple TV
@@ -7,7 +26,7 @@
 - Follow a show: every new episode downloads by itself
 - Each scheduled title has its own quality, and downloads to this Mac or Umbrel, to Put.io or to Offcloud
 - Paste a feed: what appears in it from now on downloads by itself
-- Reelhaul for Mac is made for Apple silicon, and is half the size
+- Reelhaul for Mac comes in two downloads, one for Apple silicon and one for Intel, each half the size it was
 - New design: smaller, calmer and aligned on one grid, in light and dark, on desktop and phone
 - Overview shows your numbers in one line, a problem only when there is one, what is downloading, and your newest movies and TV shows
 - Downloads shows what is downloading, what comes next and what is ready, in the same rows. Clear the list without touching the files

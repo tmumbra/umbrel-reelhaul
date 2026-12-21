@@ -13,7 +13,7 @@ Reelhaul manages the media on your home server or your Mac: what you have, what 
 | | |
 | --- | --- |
 | **Umbrel** | In the App Store menu, open **Community App Stores** and add `https://github.com/tmumbra/umbrel-reelhaul` |
-| **Mac** | [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) |
+| **Mac** | [Apple silicon (M1 or newer)](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip) |
 
 Both are complete, and neither needs the other. New here? Read [the guide for idiots](docs/GUIDE.md). It is short, complete, and occasionally funny.
 
@@ -38,7 +38,9 @@ Both are complete, and neither needs the other. New here? Read [the guide for id
 - **Schedule and follow:** choose a title that is not available yet, and Reelhaul downloads it when it is. Follow a show, and every new episode downloads by itself. Each title has its own quality, and can go to Put.io or Offcloud instead
 - **Feed:** paste a feed from a site where you follow shows. What appears in it from now on downloads by itself
 - **Watch on a Mac:** press Play. Subtitles in your language, the film goes on where it stopped, the next episode follows, and AirPlay sends it to an Apple TV
-- **Share to TV:** on a Mac, turn it on and open reelhaul.local on a TV, iPad or phone at home. It only plays: settings and keys stay on the Mac
+- **Watch on other screens:** on a Mac, turn it on and open reelhaul.local on a TV, iPad or phone at home. It plays, and takes a magnet link to download at home. Settings and keys stay on the Mac
+- **Shows by season:** search a show, see what is out, what you have and what comes next. Films that are not out yet can be scheduled
+- **Calendar, Continue watching, Complete the set:** what comes soon, what you were watching, and the missing films of a series you have
 - **Missing episodes:** see the gaps in your shows, each with a download that is ready to add
 - **Cleanup:** see duplicates, watched titles and low quality, and get a better version
 - **Subtitles:** the ones in a download come along, and Emby finds the rest in your languages
@@ -62,16 +64,16 @@ You need an external disk with a media folder. Emby on the same Umbrel, Put.io a
 | Offcloud | [Your account page](https://offcloud.com/#/account), under API Key |
 | Emby | Emby settings, Advanced, API Keys |
 
-5. To download at home, turn on **Local downloads** in **Settings**, and choose your search sources.
+5. To download at home, turn on **Download to this server** in **Settings**, and choose your search sources.
 
 ## Install on your Mac
 
-It runs on a Mac with Apple silicon (M1 or newer) and macOS 14 or newer. Everything it needs is inside, the player too: no server, and nothing else to install.
+It runs on macOS 14 or newer, with a download for Apple silicon (M1 or newer) and one for Intel. Not sure which? Apple menu, About This Mac: **Chip** means Apple silicon, **Processor** means Intel. Everything it needs is inside, the player too: no server, and nothing else to install.
 
-1. [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip), and move **Reelhaul** to your Applications folder.
+1. Download Reelhaul for Mac, [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip), and move **Reelhaul** to your Applications folder.
 2. Open it. The app has no paid Apple certificate, so macOS stops it the first time. Open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
 3. Everything is saved in your Downloads folder. To use another folder or disk, press **Change** next to **Save to** in **Settings**.
-4. To download, turn on **Local downloads** in **Settings**, and choose your search sources. Put.io, Offcloud and Emby are optional.
+4. To download, turn on **Download to this server** in **Settings**, and choose your search sources. Put.io, Offcloud and Emby are optional.
 
 When a new version is out, Overview says so, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself.
 
@@ -91,7 +93,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 
 **Resources.** The engine ([Transmission](https://transmissionbt.com)), the search and the VPN ([Gluetun](https://github.com/qdm12/gluetun)) run only while there is work. On Umbrel they have fixed limits for memory and processor.
 
-**Automatic subtitles.** They use the Open Subtitles account you sign in to in Emby.
+**Subtitles.** Connect a free Open Subtitles account in **Settings**, or the one you use in Emby.
 
 **Updates.** Reelhaul checks GitHub twice a day for a new version, and nothing else is sent. You can turn that off in **Settings**. On Umbrel, new versions come through the App Store and keep your settings. Uninstalling removes the app and its keys, and your media stays.
 
@@ -101,7 +103,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 - **Your clouds:** an item is deleted only when you ask. After a download, that happens only when every copied file is on your disk at its full size.
 - **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
 - **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. With Share to TV on, devices on your home network can watch your films, and nothing else. There is no tracking.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
 
 ## Troubleshooting
 
@@ -118,7 +120,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 | "Waiting for VPN" | Check the key in **Settings**. A new key from your VPN often helps |
 | The disk is fuller than expected | Unfinished downloads are kept in the hidden folder `.reelhaul-incoming`. When nothing is downloading, you can delete it |
 | Something is missing in Emby | Check that its folder belongs to a library in Emby |
-| A TV cannot open reelhaul.local | Turn on **Share to TV** on the Mac, and keep the Mac awake. If macOS asks whether Reelhaul may accept connections, press **Allow**. Some TVs do not know .local names: open the address shown in **Settings** with the Mac's name instead |
+| A TV cannot open reelhaul.local | Turn on **Watch on other screens** on the Mac, and keep the Mac awake. If macOS asks whether Reelhaul may accept connections, press **Allow**. Some TVs do not know .local names: open the address shown in **Settings** with the Mac's name instead |
 | "This link is not a feed" | Copy the RSS link of the feed, not the address of the page |
 
 Something else? [Open an issue](https://github.com/tmumbra/umbrel-reelhaul/issues). Please leave out your keys.
