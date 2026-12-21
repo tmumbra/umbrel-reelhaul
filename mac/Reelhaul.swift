@@ -1,6 +1,7 @@
 // Reelhaul for the Mac. Everything it needs is inside the app: this file shows the window and starts the rest.
 // It adds what a web page cannot do: open every magnet link, choose a folder, show news on the Dock and in notifications, and update itself.
 import AppKit
+import dnssd
 import ServiceManagement
 import UserNotifications
 import WebKit
@@ -68,6 +69,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     private var address: URL?  // where the page is, as soon as it can be shown
     private let worker = Worker()
     private var starts = 0
+    private let homeName = HomeName()
     private var colors: NSKeyValueObservation?
     private var folder: URL {
         UserDefaults.standard.string(forKey: folderKey).map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
@@ -127,6 +129,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         let settings = WKWebViewConfiguration()
         settings.userContentController.add(self, name: "reelhaul")
         settings.preferences.inactiveSchedulingPolicy = .none  // it keeps looking for news while the window is closed
+        settings.allowsAirPlayForMediaPlayback = true
+        settings.mediaTypesRequiringUserActionForPlayback = []  // a film starts when Play is pressed in the page
         web = WKWebView(frame: .zero, configuration: settings)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -223,6 +227,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         guard let address, origin.host == address.host, origin.port == address.port, let news = message.body as? [String: Any] else { return }
         if news["ask"] as? String == "folder" { return chooseFolder() }
         if let version = news["update"] as? String { return update(to: version) }
+        if let port = news["share"] as? Int { return homeName.announce(port: port) }
         if let dock = news["dock"] as? [String: Any] { return showOnDock(news: dock["news"] as? Int ?? 0, progress: dock["progress"] as? Double ?? -1) }
         guard let title = news["title"] as? String else { return }
         let content = UNMutableNotificationContent()
@@ -382,6 +387,66 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         alert.messageText = title
         alert.informativeText = text
         alert.runModal()
+    }
+}
+
+/// While Share to TV is on, this Mac is also called reelhaul.local at home, so a TV or iPad finds the films by that name.
+final class HomeName {
+    private var connection: DNSServiceRef?
+    private var service: DNSServiceRef?
+    private var record: DNSRecordRef?
+    private var port = 0
+    private var shared = ""
+    private var timer: Timer?
+
+    func announce(port: Int) {
+        self.port = port
+        timer?.invalidate()
+        timer = nil
+        stop()
+        guard port > 0 else { return }
+        renew()
+        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.renew() }  // the Mac may change its network
+    }
+
+    private func renew() {
+        guard let (interface, address) = Self.homeAddress() else { return stop() }
+        let now = "\(interface) \(address)"
+        guard now != shared else { return }
+        stop()
+        shared = now
+        guard DNSServiceCreateConnection(&connection) == kDNSServiceErr_NoError, let connection else { return }
+        DNSServiceSetDispatchQueue(connection, .main)
+        var bytes = address.bigEndian
+        _ = DNSServiceRegisterRecord(connection, &record, DNSServiceFlags(kDNSServiceFlagsShared), interface, "reelhaul.local.",
+                                     UInt16(kDNSServiceType_A), UInt16(kDNSServiceClass_IN), 4, &bytes, 120, { _, _, _, _, _ in }, nil)
+        _ = DNSServiceRegister(&service, 0, interface, "Reelhaul", "_http._tcp", nil, "reelhaul.local.", UInt16(port).bigEndian, 0, nil, { _, _, _, _, _, _, _ in }, nil)
+        if let service { DNSServiceSetDispatchQueue(service, .main) }
+    }
+
+    private func stop() {
+        if let service { DNSServiceRefDeallocate(service) }
+        if let connection { DNSServiceRefDeallocate(connection) }
+        service = nil
+        connection = nil
+        record = nil
+        shared = ""
+    }
+
+    /// The Wi-Fi or cable address of this Mac at home: (interface number, IPv4 address).
+    private static func homeAddress() -> (UInt32, UInt32)? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let entry = pointer.pointee
+            let flags = Int32(entry.ifa_flags), name = String(cString: entry.ifa_name)
+            guard let found = entry.ifa_addr, found.pointee.sa_family == UInt8(AF_INET), flags & IFF_UP != 0,
+                  flags & IFF_LOOPBACK == 0, name.hasPrefix("en") else { continue }
+            let address = found.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+            return (if_nametoindex(name), UInt32(bigEndian: address))
+        }
+        return nil
     }
 }
 
