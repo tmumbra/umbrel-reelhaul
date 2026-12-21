@@ -4,9 +4,11 @@ import {icon} from './art.js';
 import {all, button, byId, checkbox, count, enter, make, readable, segmented} from './dom.js';
 import {searchOnline} from './download.js';
 import {lookFor, missingCard, missingIn} from './missing.js';
-import {confirmDelete, notice} from './notice.js';
+import {attempt, confirmDelete, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, entries, HERE, here, KINDS, lines, onServer, reload, store, videosIn, withCopies, worthDownloading} from './store.js';
+import {canPlay, playAddress, playButton} from './player.js';
+import {turnOn} from './turnon.js';
 
 /** The one search field. It belongs to the page it searches, under its title. */
 export const field = byId('search');
@@ -219,7 +221,16 @@ function drawTile(entry) {
   tile.classList.toggle('picked', pickedIn(entry.files).length > 0);
   tile.querySelector('.title .dim').textContent = noteOn(entry);
   tile.querySelector('.title').onclick = () => press(entry);
+  const film = alone(entry);
+  tile.querySelector(':scope > .play')?.remove();
+  if (film) tile.append(playButton(film));
   return tile;
+}
+
+/** A movie that is one video on this Mac: it can be played from its poster. */
+function alone(entry) {
+  const main = entry.files.filter(file => !file.extra);
+  return entry.kind === 'movie' && main.length === 1 && canPlay(main[0]) ? main[0] : null;
 }
 
 function drawRow(entry) {
@@ -339,6 +350,7 @@ function drawInside(entry) {
       box.dataset.key = file.key;
       const row = make('label', 'episode', box, make('span', 'name', nameOf(file, twice)),
         make('span', 'dim', [file.source !== HERE && file.have && `On ${here()}`, file.worse && 'Duplicate', file.watched?.length && `Watched by ${file.watched.join(', ')}`, file.low && file.quality, readable(file.size)].filter(Boolean).join(', ')));
+      if (canPlay(file)) row.append(playButton(file));
       row.title = file.name;
       return row;
     });
@@ -349,6 +361,30 @@ function drawInside(entry) {
   const picked = pickedIn(entry.files);
   drawActions(byId('content').querySelector('.hero .actions'), picked.length ? picked : entry.source === HERE ? [] : entry.files,
     videosIn(picked), unit, picked.length ? '' : 'all');
+  const playable = picked.length ? [] : sections(entry).filter(([name]) => name !== 'Extras').flatMap(([, files]) => files).filter(canPlay);
+  const first = playable.find(file => !file.watched?.length) || playable[0];
+  if (first) {
+    const play = button('main', icon('play'), () => (location.hash = playAddress(first)));
+    play.append(entry.kind === 'movie' || !first.episode ? 'Play' : `Play Season ${first.season}, Episode ${first.episode}`);
+    play.classList.add('with-icon');
+    byId('content').querySelector('.hero .actions').prepend(play);
+  }
+  if (entry.kind === 'tv' && entry.source === HERE && !picked.length) byId('content').querySelector('.hero .actions').append(followButton(entry));
+}
+
+/** Follow a show: every new episode downloads by itself. Pressed again, it stops. */
+function followButton(entry) {
+  const wish = store.status.schedule.find(each => each.kind === 'tv' && !each.only.length && !each.better && each.title.toLowerCase() === entry.title.toLowerCase());
+  const element = button('', wish ? 'Following' : 'Follow', () => attempt(async () => {
+    if (wish) await send('schedule/remove', {id: wish.id});
+    else {
+      if (!store.status.home.on && !await turnOn()) return;
+      await send('schedule', {title: entry.title, kind: 'tv'});
+    }
+    refreshLibrary();
+  }));
+  element.title = wish ? 'New episodes download by themselves. Press to stop.' : 'Download every new episode by itself';
+  return element;
 }
 
 // ---------- when something changed ----------

@@ -6,8 +6,9 @@ import {all, byId, make} from './dom.js';
 import {openMagnet, refreshDownload, showDownload, startPaste} from './download.js';
 import {activeDownloads, drawDownloads} from './downloads.js';
 import {field, leaveLibrary, refreshLibrary, showCloud, searchHere, showShelf, showTitle, soft} from './library.js';
-import {showOnDock, tellMac} from './mac.js';
+import {showOnDock, tellMac, tellShare} from './mac.js';
 import {showManual} from './manual.js';
+import {closePlayer, showPlayer} from './player.js';
 import {refreshOverview, showOverview} from './overview.js';
 import {refreshSettings, showSettings} from './settings.js';
 import {CLOUDS, KINDS, onServer, reload, store} from './store.js';
@@ -88,6 +89,8 @@ function open() {
     return openMagnet(link);
   }
   const [name, id] = location.hash.slice(1).split('/');
+  if (name === 'play' && id) return showPlayer(decodeURIComponent(id));
+  closePlayer();
   const title = name === 'open' && id;
   if (!title && (!PAGES[name] || (CLOUDS[name] && !isConnected(name)))) return history.replaceState(null, '', '#overview'), open();
   if (byId('dialog').open) byId('dialog').close();
@@ -173,6 +176,7 @@ async function draw(status) {
     page.refresh();
   }
   tellMac(status);
+  tellShare(status.share);
   tellReady(status);
 }
 

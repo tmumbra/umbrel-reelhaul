@@ -5,6 +5,7 @@ import {button, make} from './dom.js';
 import {attempt} from './notice.js';
 import {cover} from './pictures.js';
 import {entries, KINDS, store} from './store.js';
+import {canPlay, playAddress} from './player.js';
 
 const list = make('div', 'jobs');
 const clear = button('', 'Clear list', () => attempt(() => send('forget')));
@@ -15,6 +16,7 @@ let drawn = '';
 export const arrivedCard = () => card;
 
 const fileOf = arrival => store.files.find(file => file.key === 'local:' + arrival.file);
+const playable = arrival => arrival.number === 1 && Boolean(fileOf(arrival)) && canPlay(fileOf(arrival));
 
 /** Emby's own poster, or else the one that is looked up by its title. */
 export function posterFor(arrival) {
@@ -60,7 +62,7 @@ function act(name, label, action) {
 
 export function drawArrived(status) {
   const now = readyTitles(status);
-  const look = JSON.stringify(now.map(each => [each.id, each.number, each.text, addressOf(each), posterFor(each)]));
+  const look = JSON.stringify(now.map(each => [each.id, each.number, each.text, addressOf(each), posterFor(each), playable(each)]));
   if (look === drawn) return;
   drawn = look;
   card.hidden = !now.length;
@@ -70,7 +72,7 @@ export function drawArrived(status) {
     const address = addressOf(each);
     return make('div', 'job', cover('mini', each.title, [fileOf(each)].filter(Boolean), each),
       make('div', 'grow', make('div', 'ends', make('b', '', each.title), make('span', 'dim', when(each.when))), make('div', 'ends dim', make('span', '', about), make('span', '', hour(each.when)))),
-      make('div', 'buttons', ...(address ? [act('folder', 'Show in the library', address)] : []),
+      make('div', 'buttons', ...(playable(each) ? [act('play', 'Play', playAddress(fileOf(each)))] : address ? [act('folder', 'Show in the library', address)] : []),
         act('close', 'Take off the list. The file stays.', async () => {
           for (const id of each.ids) await send('forget', {id});
         })));

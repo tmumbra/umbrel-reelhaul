@@ -29,6 +29,8 @@ const ICONS = {
   resume: '<path d="M8 5.5v13l11-6.5z"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   back: '<path d="m14 6-6 6 6 6"/>',
+  play: '<path d="M8 5.5v13l11-6.5z"/>',
+  airplay: '<path d="M6 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1M12 15l5 6H7z"/>',
 };
 
 const SUNSETS = [  // sky, three hills, sun

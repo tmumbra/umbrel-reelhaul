@@ -21,8 +21,31 @@ const SPEEDS = {fast: ['Full', 'No speed limit'], night: ['Scheduled', 'Full spe
 const VPNS = {'': 'None', proton: 'Proton', mullvad: 'Mullvad', other: 'Other'};
 let drawn = '';
 
-const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles}) =>
-  JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, updates, home.on, home.speed, home.vpn, search, missing, subtitles.languages]);
+const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles, share, feed}) =>
+  JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, updates, home.on, home.speed, home.vpn, search, missing, subtitles.languages, share, feed]);
+
+/** A feed is named by its site, so its private address stays off the screen. */
+const feedName = url => {
+  try {
+    return 'From ' + new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return 'Feed';
+  }
+};
+
+/** Paste a feed link, or remove it. */
+function chooseFeed() {
+  const url = input('url', 'url', 'Paste a feed link', store.status.feed.url);
+  const leave = store.status.feed.url && button('', 'Remove', () => attempt(async () => {
+    await send('feed', {url: ''});
+    byId('dialog').close();
+  }));
+  form('Feed', [['Open the site where you follow shows, and copy its feed link (RSS).'], ['Paste it here. What appears in the feed from now on downloads by itself.']],
+    [url], async ({url: field}) => send('feed', {url: field.value}), undefined, leave, 'Save');
+}
+
+/** Where a TV, tablet or phone in the same home finds the films. */
+const shareText = ({on, port}) => (on && port ? `Open reelhaul.local${port === 80 ? '' : ':' + port} on a TV, iPad or phone` : 'Watch your films on a TV, iPad or phone at home');
 
 export function showSettings() {
   const {status} = store;
@@ -48,6 +71,8 @@ export function showSettings() {
     make('div', 'head', make('h1', '', 'Settings'), make('p', 'dim', 'Changes are saved automatically')),
     ...group('Downloads', ...folderRows,
       row('search', 'Search sources', Object.values(search.sources).join(', ') || 'None selected', button('', 'Change', () => chooseSources())),
+      row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'New items in a feed you paste download by themselves'),
+        button('', status.feed.url ? 'Change' : 'Add', chooseFeed)),
       row('quality', 'Preferred quality', 'Shown first in the results', segmented('Preferred quality',
         ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => send('options', {quality})))),
       ...(status.mac ? [] : [row('download', 'Local downloads', `Download links directly to ${here()}`, toggle('Local downloads', home.on, on => attempt(() => send('home', {on}))))]),
@@ -64,6 +89,7 @@ export function showSettings() {
     })),
     ...group('App',
       row('bell', 'Notifications', 'When a title is ready, or a download stops', option('notify', 'Notifications')),
+      ...(status.share?.ready ? [row('airplay', 'Share to TV', shareText(status.share), toggle('Share to TV', status.share.on, on => attempt(() => send('share', {on}))))] : []),
       row('up', 'Updates', `Reelhaul ${status.running}. Tells you when a new version is out`, option('updates', 'Updates')),
       row('sun', 'Theme', 'Light or dark', segmented('Theme', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme)))));
 }
@@ -98,10 +124,10 @@ function input(type, name, label, value = '') {
 }
 
 /** A window with steps, fields and one button. `save` gets the fields. */
-function form(title, list, fields, save, closed = () => {}, leave = null) {
+function form(title, list, fields, save, closed = () => {}, leave = null, word = 'Connect') {
   const said = make('p', 'bad');
   said.setAttribute('role', 'status');
-  const go = make('button', 'main', 'Connect');
+  const go = make('button', 'main', word);
   const element = make('form', '', steps(list), ...fields, said, make('div', 'pair', leave || button('', 'Cancel', () => byId('dialog').close()), go));
   const dialog = ask(title, element);
   dialog.addEventListener('close', closed, {once: true});
@@ -109,7 +135,7 @@ function form(title, list, fields, save, closed = () => {}, leave = null) {
   element.onsubmit = async event => {
     event.preventDefault();
     go.disabled = true;
-    go.textContent = 'Connecting…';
+    go.textContent = word === 'Connect' ? 'Connecting…' : 'Saving…';
     said.textContent = '';
     try {
       await save(element.elements);
@@ -118,7 +144,7 @@ function form(title, list, fields, save, closed = () => {}, leave = null) {
       said.textContent = error.message;
     }
     go.disabled = false;
-    go.textContent = 'Connect';
+    go.textContent = word;
   };
 }
 

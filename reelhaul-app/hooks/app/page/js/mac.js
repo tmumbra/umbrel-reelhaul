@@ -15,6 +15,16 @@ export function showOnDock(news, progress) {
   if (app) app.postMessage({dock: {news, progress}});
 }
 
+let shared = '';
+
+/** While sharing is on, the Mac app gives this Mac the name reelhaul.local at home. */
+export function tellShare(share) {
+  const now = JSON.stringify(share?.on ? share.port : 0);
+  if (!app || now === shared) return;
+  shared = now;
+  app.postMessage({share: share?.on ? share.port : 0});
+}
+
 const told = new Set(JSON.parse(localStorage.getItem('told') || '[]'));
 
 /** Every title that is ready or stopped becomes one Mac notification. */

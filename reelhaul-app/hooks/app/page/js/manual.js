@@ -7,7 +7,7 @@ import {store} from './store.js';
 /** The way in: a sunny note for everyone who is honest. */
 export function confess() {
   const sun = make('div', 'sunny', sunset('Good morning', 412, 190));
-  ask('Good.', sun, make('p', '', 'Admitting it is the first step.'), make('p', 'dim', 'The other ten are below, with pictures. None of them involve a towel, and nobody will know. We have already forgotten.'),
+  ask('Good.', sun, make('p', '', 'Admitting it is the first step.'), make('p', 'dim', 'The other steps are below, with pictures. None of them involve a towel, and nobody will know. We have already forgotten.'),
     make('div', 'pair', button('', 'I am fine', () => byId('dialog').close()), button('main', 'Help me', () => (location.hash = '#manual'))));
   byId('dialog').classList.add('confession');
   byId('dialog').addEventListener('close', () => byId('dialog').classList.remove('confession'), {once: true});
@@ -60,6 +60,13 @@ const steps = () => {
     {name: 'Find your things later', text: 'Movies, TV shows, Music and Other media live in the menu on the left. The left. Your other left. '
       + 'Each has its own small search. A show keeps all its seasons together, like a family that actually gets along.',
     picture: screen(bit('movie', 'Movies', pill('12')), bit('tv', 'TV shows', pill('4'))), done: true, go: ['Open Movies', '#movie']},
+    {name: 'Follow a show', text: 'Open a show in your library and press Follow. Every new episode now downloads by itself, the way a cat comes home: '
+      + 'unasked, and at odd hours. Got a feed from a site where you follow shows? Paste it in Settings, under Feed. Same idea, less cat.',
+    picture: screen(bit('tv', 'Example Show', pill('Follow', 'here')), bit('list', 'Feed', pill('Add'))),
+    done: store.status.schedule.some(wish => wish.kind === 'tv' && !wish.only.length) || !!store.status.feed?.url, go: ['Open TV shows', '#tv']},
+    ...(store.status.player ? [{name: 'Watch it', text: 'Press Play on a poster or an episode. Subtitles appear in your language, a half-watched film goes on where you left it, '
+      + 'and the next episode starts by itself. For a TV, iPad or phone at home: turn on Share to TV in Settings and open reelhaul.local. Popcorn is not included. We looked into it.',
+    picture: screen(bit('play', 'Sintel', pill('Play', 'here')), bit('airplay', 'Share to TV', pill('On'))), done: !!store.status.share?.on, go: ['Open Movies', '#movie']}] : []),
     {name: 'Tell Emby, if you have it', text: 'Settings, then Accounts, then Emby, then Connect. New titles appear in Emby by themselves, with subtitles. '
       + 'No Emby? Then this step is already done. Have a biscuit.',
     picture: screen(bit('tv', 'Emby', pill('Connect', 'here')), bit('check', 'New title added')), done: services.emby.set || mac, go: ['Open Settings', '#settings']},
