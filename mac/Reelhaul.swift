@@ -1,5 +1,5 @@
 // Reelhaul for the Mac. Everything it needs is inside the app: this file shows the window and starts the rest.
-// It adds what a web page cannot do: open every magnet link, choose a folder, and show notifications while the window is closed.
+// It adds what a web page cannot do: open every magnet link, choose a folder, show news on the Dock and in notifications, and update itself.
 import AppKit
 import ServiceManagement
 import UserNotifications
@@ -7,6 +7,8 @@ import WebKit
 
 private let folderKey = "folder"
 private let usualPort = 7335  // the page keeps what it remembers only at the same address
+private let latestRelease = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip")!
+private let releasesPage = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest")!
 
 /// The page that shows this magnet link. The user still decides there.
 func page(for magnet: URL, on address: URL) -> URL? {
@@ -218,14 +220,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
-        guard let address, origin.host == address.host, origin.port == address.port, let news = message.body as? [String: String] else { return }
-        if news["ask"] == "folder" { return chooseFolder() }
-        guard let title = news["title"] else { return }
+        guard let address, origin.host == address.host, origin.port == address.port, let news = message.body as? [String: Any] else { return }
+        if news["ask"] as? String == "folder" { return chooseFolder() }
+        if let version = news["update"] as? String { return update(to: version) }
+        if let dock = news["dock"] as? [String: Any] { return showOnDock(news: dock["news"] as? Int ?? 0, progress: dock["progress"] as? Double ?? -1) }
+        guard let title = news["title"] as? String else { return }
         let content = UNMutableNotificationContent()
         content.title = String(title.prefix(100))
-        content.body = String((news["text"] ?? "").prefix(200))
+        content.body = String((news["text"] as? String ?? "").prefix(200))
         content.sound = .default
-        if let poster = picture(from: news["picture"] ?? "") { content.attachments = [poster] }
+        if let poster = picture(from: news["picture"] as? String ?? "") { content.attachments = [poster] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
@@ -243,6 +247,82 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         await MainActor.run { show() }
+    }
+
+    // MARK: the Dock
+
+    private lazy var dockPicture = DockPicture()
+
+    /// A number for news the user has not seen, and one bar for everything that is downloading.
+    private func showOnDock(news: Int, progress: Double) {
+        NSApp.dockTile.badgeLabel = news > 0 ? String(min(news, 99)) : nil
+        let wanted = progress >= 0 ? dockPicture : nil
+        if NSApp.dockTile.contentView !== wanted { NSApp.dockTile.contentView = wanted }
+        dockPicture.progress = max(0, min(1, progress))
+        NSApp.dockTile.display()
+    }
+
+    // MARK: updates
+
+    /// Fetches the newest Reelhaul from GitHub, checks that it is Reelhaul at that version, and swaps it in after quitting.
+    /// The user's folder, settings and downloads live outside the app and stay as they are.
+    private func update(to version: String) {
+        let place = Bundle.main.bundleURL
+        guard !place.path.contains("/AppTranslocation/"), FileManager.default.isWritableFile(atPath: place.deletingLastPathComponent().path) else {
+            tell("Move Reelhaul to Applications first", "macOS runs it from a locked place now, so it cannot update itself. Drag it into Applications, open it again, and press Update.")
+            return
+        }
+        URLSession.shared.downloadTask(with: latestRelease) { [weak self] file, response, _ in
+            let worked = (response as? HTTPURLResponse)?.statusCode == 200
+            let new = worked ? file.flatMap { self?.unpack($0, expecting: version) } : nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard let new else { return self.updateFailed() }
+                self.swap(place, for: new)
+            }
+        }.resume()
+    }
+
+    /// The app inside the download, if it is Reelhaul at the expected version and its seal is whole.
+    private func unpack(_ zip: URL, expecting version: String) -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("reelhaul-update-" + UUID().uuidString)
+        let app = folder.appendingPathComponent("Reelhaul.app")
+        guard run("/usr/bin/ditto", "-x", "-k", zip.path, folder.path), let info = Bundle(url: app)?.infoDictionary,
+              info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier, info["CFBundleShortVersionString"] as? String == version,
+              run("/usr/bin/codesign", "--verify", "--deep", app.path) else { return nil }
+        return app
+    }
+
+    /// After Reelhaul quits, a small script puts the new app in place of the old one and opens it.
+    private func swap(_ place: URL, for new: URL) {
+        let old = FileManager.default.temporaryDirectory.appendingPathComponent("Reelhaul-previous-" + UUID().uuidString + ".app")
+        let script = """
+        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+        mv "$2" "$4" && mv "$3" "$2" || { [ -d "$2" ] || mv "$4" "$2"; }
+        open "$2"
+        """
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = ["-c", script, "reelhaul-update", String(getpid()), place.path, new.path, old.path]
+        guard (try? helper.run()) != nil else { return updateFailed() }
+        NSApp.terminate(nil)
+    }
+
+    private func updateFailed() {
+        tell("The update did not work", "Nothing changed. You can download the new Reelhaul from GitHub instead.")
+        NSWorkspace.shared.open(releasesPage)
+        load()
+    }
+
+    private func run(_ tool: String, _ arguments: String...) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
     }
 
     // MARK: the menu
@@ -302,6 +382,24 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         alert.messageText = title
         alert.informativeText = text
         alert.runModal()
+    }
+}
+
+/// The app icon with one thin bar under it, drawn on the Dock while something downloads.
+final class DockPicture: NSView {
+    var progress = 0.0 { didSet { needsDisplay = true } }
+
+    init() { super.init(frame: NSRect(x: 0, y: 0, width: 128, height: 128)) }
+    required init?(coder: NSCoder) { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSApp.applicationIconImage.draw(in: bounds)
+        let track = NSRect(x: 18, y: 10, width: bounds.width - 36, height: 12)
+        NSColor(calibratedRed: 0.98, green: 0.96, blue: 0.92, alpha: 0.95).setFill()
+        NSBezierPath(roundedRect: track, xRadius: 4, yRadius: 4).fill()
+        NSColor(calibratedRed: 0.81, green: 0.45, blue: 0.25, alpha: 1).setFill()
+        let done = NSRect(x: track.minX + 2, y: track.minY + 2, width: max(8, (track.width - 4) * progress), height: track.height - 4)
+        NSBezierPath(roundedRect: done, xRadius: 3, yRadius: 3).fill()
     }
 }
 
