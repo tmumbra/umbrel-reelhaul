@@ -13,12 +13,14 @@ import {refreshOverview, showOverview} from './overview.js';
 import {refreshSettings, showSettings} from './settings.js';
 import {CLOUDS, KINDS, onServer, reload, store} from './store.js';
 import {drawSchedule} from './schedule.js';
+import {refreshCalendar, showCalendar} from './shelf.js';
 import {showTheme} from './theme.js';
 
 const CHECK_EVERY = 2000;
 const PAGES = {
   overview: {name: 'Overview', show: showOverview, refresh: refreshOverview},
   download: {name: 'Downloads', show: showDownload, refresh: refreshDownload},
+  calendar: {name: 'Calendar', show: showCalendar, refresh: refreshCalendar},
   ...Object.fromEntries(Object.entries(KINDS).map(([kind, {name}]) => [kind, {name, show: () => showShelf(kind), refresh: refreshLibrary, group: 'Library', shelf: true}])),
   ...Object.fromEntries(Object.entries(CLOUDS).map(([service, name]) => [service, {name, show: () => showCloud(service), refresh: refreshLibrary, group: 'Sources', picture: 'cloud'}])),
   settings: {name: 'Settings', show: showSettings, refresh: refreshSettings},

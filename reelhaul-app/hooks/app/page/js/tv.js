@@ -1,5 +1,5 @@
-// Share to TV: the films on the Mac, for a TV, tablet or phone in the same home. Only watching, nothing else.
-import {getFiles} from './api.js';
+// Watch on other screens: the films on the Mac, for a TV, tablet or phone in the same home. Only watching, nothing else.
+import {getFiles, send} from './api.js';
 import {icon} from './art.js';
 import {button, make} from './dom.js';
 import {cover} from './pictures.js';
@@ -32,6 +32,27 @@ function drawHome() {
     shelf('TV shows', [...shows].sort(([a], [b]) => a.localeCompare(b)).map(([title, episodes]) =>
       tile(title, episodes, 'tv', () => (location.hash = '#show/' + encodeURIComponent(title)), `${episodes.length} episodes`))));
   if (!movies.length && !shows.size) document.getElementById('content').append(make('p', 'dim', 'Nothing to watch yet.'));
+  document.getElementById('content').append(sendCard());
+}
+
+/** Found something on the phone? Its magnet link goes to the Mac, which downloads it. */
+function sendCard() {
+  const field = make('input', 'field');
+  Object.assign(field, {type: 'url', placeholder: 'Paste a magnet link', autocomplete: 'off', spellcheck: false});
+  field.setAttribute('aria-label', 'Magnet link');
+  const said = make('p', 'dim', 'Found something on your phone? Send it home, and the Mac downloads it.');
+  const go = button('main', 'Send', async () => {
+    go.disabled = true;
+    try {
+      await send('send', {url: field.value});
+      field.value = '';
+      said.textContent = 'Sent. The Mac is on it.';
+    } catch (error) {
+      said.textContent = error.message;
+    }
+    go.disabled = false;
+  });
+  return make('section', 'shelf', make('h2', '', 'Send to the Mac'), make('div', 'card send', field, go), said);
 }
 
 function drawShow(title) {

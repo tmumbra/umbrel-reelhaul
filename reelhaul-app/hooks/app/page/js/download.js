@@ -6,6 +6,7 @@ import {button, byId, make, segmented} from './dom.js';
 import {busyText, downloadsCard} from './downloads.js';
 import {attempt, notice} from './notice.js';
 import {resultsCard} from './results.js';
+import {comingFilm} from './showpage.js';
 import {drawSchedule, scheduleCard} from './schedule.js';
 import {cover} from './pictures.js';
 import {chooseSources} from './sources.js';
@@ -84,15 +85,19 @@ async function search(query) {
   byId('found').replaceChildren(make('section', 'card wait', make('b', '', query), said));
   const patience = setTimeout(() => (said.textContent = 'Still searching. The first search takes a little longer.'), 8000);
   try {
+    const coming = comingFilm(query);  // a film that is not out yet comes first, with its date
     let result = await send('search', {query});
     if (asked !== query) return;
-    const {card, show} = resultsCard(query);
+    const page = make('div', 'found-page');
+    const {card, show} = resultsCard(query, () => byId('found')?.replaceChildren(page));
     show(result);
-    last = {query, card};
-    byId('found')?.replaceChildren(card);
+    page.append(card);
+    last = {query, card: page};
+    byId('found')?.replaceChildren(page);
+    coming.then(hero => hero && last?.card === page && page.prepend(hero));
     while (result.busy.length) {
       result = await send('search', {id: result.id, known: result.known});
-      if (last?.card !== card) return;  // the user searched something else
+      if (last?.card !== page) return;  // the user searched something else
       show(result);
     }
   } catch (error) {

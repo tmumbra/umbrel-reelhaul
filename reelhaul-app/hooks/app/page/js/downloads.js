@@ -84,7 +84,9 @@ function fillRow(line) {
 
 /** The folder from Settings this is saved in. The whole path shows when the pointer rests on it. */
 function shelfOf(folder) {
-  return Object.values(store.status.folders).find(shelf => (folder + '/').startsWith(shelf + '/')) || folder;
+  const shelves = Object.values(store.status.folders).filter(shelf => !shelf || (folder + '/').startsWith(shelf + '/'));
+  const closest = shelves.sort((a, b) => b.length - a.length)[0];
+  return closest === undefined ? folder : closest ? closest.split('/').at(-1) : store.status.root;
 }
 
 async function remove(line) {

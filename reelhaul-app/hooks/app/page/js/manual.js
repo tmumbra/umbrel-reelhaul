@@ -2,7 +2,7 @@
 import {icon, sunset} from './art.js';
 import {button, byId, make} from './dom.js';
 import {ask} from './notice.js';
-import {store} from './store.js';
+import {savedWhere, store} from './store.js';
 
 /** The way in: a sunny note for everyone who is honest. */
 export function confess() {
@@ -29,13 +29,13 @@ const steps = () => {
   const where = mac ? 'this Mac' : 'your Umbrel';
   return [
     {name: 'Connect a cloud. Optional, like a moustache.', text: 'Put.io and Offcloud fetch things for you while you sleep, which is more than most relatives do. '
-      + 'Open Settings, find Accounts, press Connect. A small window explains where the key lives. Copy it, paste it, press Connect. '
+      + 'Open Settings, find Friends with keys, press Connect. A small window explains where the key lives. Copy it, paste it, press Connect. '
       + 'No cloud? Carry on. Nobody expects a cloud.',
     picture: screen(bit('cloud', 'Put.io', pill('Connect', 'here')), bit('cloud', 'Offcloud', pill('Connect'))),
     done: services.putio.set || services.offcloud.set, go: ['Open Settings', '#settings']},
-    {name: 'Know where things go', text: `Everything lands in ${root} on ${where} and sorts itself into Movies, TV shows, Music and Other. `
-      + 'You do nothing. Savour this step. It may be the only one in the history of software that asks nothing of you.',
-    picture: screen(bit('movie', `${root} / ${folders.movie}`), bit('tv', `${root} / ${folders.tv}`)), done: true, go: ['Open Settings', '#settings']},
+    {name: 'Know where things go', text: `${savedWhere()}, on ${where}. ${store.status.folder_groups.length > 1 ? 'Somewhere else?' : 'Want Movies and TV shows apart?'} Settings, Home sweet folder, Change. `
+      + 'What is already there stays put: moving house is your job. Otherwise you do nothing. Savour this step. It may be the only one in the history of software that asks nothing of you.',
+    picture: screen(...store.status.folder_groups.slice(0, 2).map(([kinds, folder]) => bit(kinds.length > 1 ? 'folder' : kinds[0], folder ? `${root} / ${folder}` : root))), done: true, go: ['Open Settings', '#settings']},
     {name: 'Tell Reelhaul where to look', text: 'Settings, then Search sources, then Change. Tick two or three. Not forty-two. '
       + 'Forty-two is the answer to a different question, and it makes every search slow.',
     picture: screen(bit('search', 'Search sources', pill('Change', 'here')), bit('quality', 'Preferred quality', pill('1080p'))),
@@ -65,8 +65,8 @@ const steps = () => {
     picture: screen(bit('tv', 'Example Show', pill('Follow', 'here')), bit('list', 'Feed', pill('Add'))),
     done: store.status.schedule.some(wish => wish.kind === 'tv' && !wish.only.length) || !!store.status.feed?.url, go: ['Open TV shows', '#tv']},
     ...(store.status.player ? [{name: 'Watch it', text: 'Press Play on a poster or an episode. Subtitles appear in your language, a half-watched film goes on where you left it, '
-      + 'and the next episode starts by itself. For a TV, iPad or phone at home: turn on Share to TV in Settings and open reelhaul.local. Popcorn is not included. We looked into it.',
-    picture: screen(bit('play', 'Sintel', pill('Play', 'here')), bit('airplay', 'Share to TV', pill('On'))), done: !!store.status.share?.on, go: ['Open Movies', '#movie']}] : []),
+      + 'and the next episode starts by itself. For a TV, iPad or phone at home: turn on Watch on other screens in Settings and open reelhaul.local. Popcorn is not included. We looked into it.',
+    picture: screen(bit('play', 'Sintel', pill('Play', 'here')), bit('airplay', 'Watch on other screens', pill('On'))), done: !!store.status.share?.on, go: ['Open Movies', '#movie']}] : []),
     {name: 'Tell Emby, if you have it', text: 'Settings, then Accounts, then Emby, then Connect. New titles appear in Emby by themselves, with subtitles. '
       + 'No Emby? Then this step is already done. Have a biscuit.',
     picture: screen(bit('tv', 'Emby', pill('Connect', 'here')), bit('check', 'New title added')), done: services.emby.set || mac, go: ['Open Settings', '#settings']},

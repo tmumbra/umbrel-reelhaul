@@ -11,6 +11,15 @@ export const CLOUDS = {putio: 'Put.io', offcloud: 'Offcloud'};
 export const HERE = 'Local';  // the source of everything on this server or Mac
 export const here = () => (store.status?.mac ? 'this Mac' : 'this server');
 
+/** Where downloads go, as it really is: "Everything is saved in Downloads", or one part per folder. */
+export function savedWhere(status = store.status) {
+  const {folder_groups: groups = [], root} = status;
+  const place = folder => (folder ? `${root} / ${folder.replaceAll('/', ' / ')}` : root);
+  if (groups.length <= 1) return `Everything is saved in ${place(groups[0]?.[1] || '')}`;
+  return groups.map(([kinds, folder]) => `${kinds.map(kind => KINDS[kind].name).join(' and ')} in ${place(folder)}`)
+    .map((text, i) => (i ? text.replace(/^([MTO])(?=[a-z ])/, letter => (text.startsWith('TV') ? letter : letter.toLowerCase())) : text)).join(', ');
+}
+
 export const store = {status: null, files: [], missing: {}, version: 0, picked: new Set()};
 
 export async function reload() {

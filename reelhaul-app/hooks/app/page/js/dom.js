@@ -25,7 +25,7 @@ export function readable(bytes) {
   return Math.max(1, Math.round(bytes / 1e6)) + ' MB';
 }
 
-export const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
+export const count = (number, word) => `${number} ${number === 1 ? word : word.replace(/([^aeiou])y$/, '$1ie') + 's'}`;
 
 /** "3, 5 and 7 to 9" */
 export function ranges(numbers) {

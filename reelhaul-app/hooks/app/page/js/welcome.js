@@ -2,7 +2,7 @@
 import {button, make} from './dom.js';
 import {chooseRoot} from './mac.js';
 import {chooseSources} from './sources.js';
-import {here, store} from './store.js';
+import {here, savedWhere, store} from './store.js';
 
 const DONE = 'welcomed';
 
@@ -23,7 +23,7 @@ export function welcomeCard() {
   find.href = '#download';
   card.append(make('div', 'beside', make('div', '', make('h2', '', 'Welcome to Reelhaul'), make('p', 'dim', 'Three steps, about a minute. Nothing is downloaded until you choose it.')), close),
     make('div', 'steps',
-      step(1, 'Where things go', `Everything is saved in ${status.root} on ${here()}, sorted into Movies, TV shows, Music and Other.`, true,
+      step(1, 'Where things go', `${savedWhere(status)}, on ${here()}. Change it in Settings whenever you like.`, true,
         ...(chooseRoot ? [button('', 'Change', chooseRoot)] : [])),
       step(2, 'Where to search', 'Choose two or three sources. You can change them any time in Settings.', sources,
         button(sources ? '' : 'main', 'Choose', () => chooseSources())),

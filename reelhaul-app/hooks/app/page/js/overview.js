@@ -9,6 +9,7 @@ import {confess} from './manual.js';
 import {attempt} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, onServer, reload, store} from './store.js';
+import {drawShelf} from './shelf.js';
 import {updateLine} from './update.js';
 import {welcomeCard} from './welcome.js';
 
@@ -33,8 +34,9 @@ export function showOverview() {
   byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', 'Overview'), make('p', 'dim', today)), button('', 'I’m an idiot', confess)),
     place('warns'), place('update'), welcomeCard(),
     make('div', 'strip', number('movies', 'movies', '#movie'), number('shows', 'TV shows', '#tv'), number('active', 'downloading', '#download'), number('free', 'free')),
-    downloadsCard(), place('new-movie'), place('new-tv'));
+    place('shelf'), downloadsCard(), place('new-movie'), place('new-tv'));
   refreshOverview();
+  drawShelf(byId('shelf'), true);
 }
 
 export function refreshOverview() {
@@ -44,6 +46,7 @@ export function refreshOverview() {
   byId('active').textContent = activeDownloads(status);
   byId('free').textContent = readable(status.disk.free) || 'No space';
   updateLine(byId('update'));
+  drawShelf(byId('shelf'));
   const questions = issues();
   const now = JSON.stringify([questions.map(({name, text}) => [name, text]), newest('movie').map(entry => entry.id), newest('tv').map(entry => entry.id)]);
   if (now === drawn) return;

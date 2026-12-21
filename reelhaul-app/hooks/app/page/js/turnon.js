@@ -13,7 +13,7 @@ export function turnOn() {
       byId('dialog').close();
     });
     const vpn = store.status.mac ? 'Others can see your IP address, unless your Mac uses a VPN.' : store.status.home.vpn ? 'Your IP address stays hidden.' : 'You have no VPN, so your IP address is visible to others.';
-    ask('Turn on local downloads?', make('p', 'dim', `Reelhaul downloads directly to ${here()}. ${vpn}`),
+    ask(`Download to ${here()}?`, make('p', 'dim', `Reelhaul downloads directly to ${here()}. ${vpn}`),
       make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), yes)).addEventListener('close', () => answer(on), {once: true});
   });
 }

@@ -22,7 +22,7 @@ let words = '';     // what is typed in the search field
 let inside = '';    // the id of the open title
 const tiles = new Map();  // id -> a tile that is used again, so pictures never load twice or flash
 
-const where = source => (source === HERE ? `On ${here()}` : source);
+const where = source => (source === HERE ? `On ${here()}` : source);  // a line of its own, so it starts with a capital
 const pickedIn = files => files.filter(file => store.picked.has(file.key));
 const opens = entry => entry.files.length > 1 || ((entry.kind === 'tv' || entry.kind === 'music') && entry.files[0].videos === 1);
 
@@ -57,7 +57,7 @@ function filteredBy(name, list) {
 
 // ---------- the places ----------
 export function showShelf(kind) {
-  show({title: KINDS[kind].name, find: () => onServer(kind), empty: `No ${KINDS[kind].name.toLowerCase()} on ${here()}`,
+  show({title: KINDS[kind].name, kind, find: () => onServer(kind), empty: `No ${KINDS[kind].name.toLowerCase()} on ${here()}`,
     filters: Object.keys(FILTERS).filter(name => kind === 'tv' || (kind === 'movie' && name !== 'missing'))});
 }
 
@@ -111,7 +111,7 @@ function drawPlace() {
 
 function drawItems() {
   const found = matching(filtered(place.find()));
-  byId('number').textContent = only === 'missing' ? `${count(found.reduce((sum, entry) => sum + missingIn(entry), 0), 'episode')} missing` : count(found.length, 'item');
+  byId('number').textContent = only === 'missing' ? `${count(found.reduce((sum, entry) => sum + missingIn(entry), 0), 'episode')} missing` : count(found.length, {movie: 'movie', tv: 'show', music: 'album'}[place.kind] || 'item');
   const items = byId('items');
   if (!found.length) {
     const text = words.trim();
@@ -250,8 +250,8 @@ function drawActions(box, files, number, unit, everything = '') {
     buttons.push(button('main', 'Download ' + label, () => download(inside && !everything ? cloud : worthDownloading(cloud))));
   }
   if (files.length && files.every(file => file.source === HERE && file.low)) {
-    buttons.push(button('main', 'Get better version', async () => {
-      if (!await lookFor('schedule/better', {keys: files.map(file => file.key)}, 'Reelhaul is looking for a better version. The current one stays until you delete it.')) return;
+    buttons.push(button('main', 'Find a better copy', async () => {
+      if (!await lookFor('schedule/better', {keys: files.map(file => file.key)}, 'Reelhaul is looking for a better copy. The current one stays until you delete it.')) return;
       store.picked.clear();
       refreshLibrary();
     }));
@@ -349,7 +349,7 @@ function drawInside(entry) {
       });
       box.dataset.key = file.key;
       const row = make('label', 'episode', box, make('span', 'name', nameOf(file, twice)),
-        make('span', 'dim', [file.source !== HERE && file.have && `On ${here()}`, file.worse && 'Duplicate', file.watched?.length && `Watched by ${file.watched.join(', ')}`, file.low && file.quality, readable(file.size)].filter(Boolean).join(', ')));
+        make('span', 'dim', [file.source !== HERE && file.have && `on ${here()}`, file.worse && 'Duplicate', file.watched?.length && `Watched by ${file.watched.join(', ')}`, file.low && file.quality, readable(file.size)].filter(Boolean).join(', ')));
       if (canPlay(file)) row.append(playButton(file));
       row.title = file.name;
       return row;
