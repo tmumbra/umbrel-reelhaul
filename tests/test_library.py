@@ -48,11 +48,11 @@ class Library(AppTest):
         self.until(lambda: "Kids" in self.get("/api/files")["folders"])
 
     def test_extras_stay_with_their_movie(self):
-        self.services.offcloud = {"inception": ("Inception.2010.1080p", [
-            ("Inception.2010.1080p/Inception.mkv", EPISODE),
-            ("Inception.2010.1080p/Extras/Making Of.mkv", EPISODE + b"2")])}
+        self.services.offcloud = {"charade": ("Charade.1963.1080p", [
+            ("Charade.1963.1080p/Charade.mkv", EPISODE),
+            ("Charade.1963.1080p/Extras/Making Of.mkv", EPISODE + b"2")])}
         self.connect("offcloud")
-        self.assertEqual(self.files()["offcloud:inception"]["to"], "Movies/Inception (2010)")
+        self.assertEqual(self.files()["offcloud:charade"]["to"], "Movies/Charade (1963)")
 
     def test_a_shared_cloud_folder_does_not_name_the_movies(self):
         self.services.putio = {f["id"]: f for f in (

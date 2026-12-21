@@ -24,7 +24,7 @@ class Names(unittest.TestCase):
     def test_movies(self):
         for name, expected in {
                 "Some.Film.2011.1080p.BluRay.mkv": ("Some Film", "2011"),
-                "Blade Runner 2049 (2017).mkv": ("Blade Runner 2049", "2017"),
+                "Example Film 2049 (2017).mkv": ("Example Film 2049", "2017"),
                 "1917.1080p.mkv": ("1917", ""),
                 "Plain name.mp4": ("Plain name", ""),
                 "Film.720p.WEB.mkv": ("Film", "")}.items():

@@ -256,9 +256,9 @@ class Search(Local):
 
     def test_a_number_can_belong_to_a_title_or_be_its_year(self):
         self.choose()
-        films = [result(1, "Blade.Runner.1982.1080p", seeders=900), result(2, "Blade.Runner.2049.2017.1080p")]
-        self.assertEqual(self.find("blade runner 2049", *films)[0]["title"], "Blade Runner 2049")
-        self.assertEqual(self.find("blade runner 1982", *films)[0]["year"], "1982")
+        films = [result(1, "Example.Film.1982.1080p", seeders=900), result(2, "Example.Film.2049.2017.1080p")]
+        self.assertEqual(self.find("example film 2049", *films)[0]["title"], "Example Film 2049")
+        self.assertEqual(self.find("example film 1982", *films)[0]["year"], "1982")
 
     def schedule(self, **wish):
         return self.post("/api/schedule", wish)[0]

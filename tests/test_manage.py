@@ -136,9 +136,9 @@ class Manage(HomeTest):
     def test_a_magnet_is_explained_before_it_starts(self):
         link = "magnet:?xt=urn:btih:%040x&dn=" % 1
         for name, title, details, kind in (
-                ("Twin.Peaks.S01E05.1080p.WEB", "Twin Peaks", "Season 1, Episode 5, 1080p", "tv"),
+                ("Old.Example.Show.S01E05.1080p.WEB", "Old Example Show", "Season 1, Episode 5, 1080p", "tv"),
                 ("Cool.Show.S02.720p", "Cool Show", "Season 2, 720p", "tv"),
-                ("Blade.Runner.1982.2160p", "Blade Runner", "1982, 2160p", "movie"),
+                ("Metropolis.1927.2160p", "Metropolis", "1927, 2160p", "movie"),
                 ("Some+Writer+-+Some+Book+epub", "Some Writer - Some Book epub", "", "other"),
                 ("Some+Band+Best+Album+FLAC", "Some Band Best Album FLAC", "", "music")):
             code, answer = self.post("/api/preview", {"url": link + name})
