@@ -35,7 +35,10 @@ Both are complete, and neither needs the other. New here? Read [the guide for id
 - **One library:** movies, TV shows, music and other media in one place, next to your Put.io and Offcloud
 - **Downloads:** search the sources you choose, or paste a magnet link. Everything goes into the right folder
 - **Ready to watch:** with Emby connected, Reelhaul checks that a new video opens and is not too short, and only then tells you. If it is faulty, it looks for another version
-- **Schedule:** choose a title that is not available yet, and Reelhaul downloads it when it is
+- **Schedule and follow:** choose a title that is not available yet, and Reelhaul downloads it when it is. Follow a show, and every new episode downloads by itself. Each title has its own quality, and can go to Put.io or Offcloud instead
+- **Feed:** paste a feed from a site where you follow shows. What appears in it from now on downloads by itself
+- **Watch on a Mac:** press Play. Subtitles in your language, the film goes on where it stopped, the next episode follows, and AirPlay sends it to an Apple TV
+- **Share to TV:** on a Mac, turn it on and open reelhaul.local on a TV, iPad or phone at home. It only plays: settings and keys stay on the Mac
 - **Missing episodes:** see the gaps in your shows, each with a download that is ready to add
 - **Cleanup:** see duplicates, watched titles and low quality, and get a better version
 - **Subtitles:** the ones in a download come along, and Emby finds the rest in your languages
@@ -63,7 +66,7 @@ You need an external disk with a media folder. Emby on the same Umbrel, Put.io a
 
 ## Install on your Mac
 
-It runs on macOS 14 or newer, with an Apple or an Intel chip. Everything it needs is inside: no server, and nothing else to install.
+It runs on a Mac with Apple silicon (M1 or newer) and macOS 14 or newer. Everything it needs is inside, the player too: no server, and nothing else to install.
 
 1. [Download Reelhaul for Mac](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip), and move **Reelhaul** to your Applications folder.
 2. Open it. The app has no paid Apple certificate, so macOS stops it the first time. Open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
@@ -98,7 +101,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 - **Your clouds:** an item is deleted only when you ask. After a download, that happens only when every copied file is on your disk at its full size.
 - **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
 - **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. There is no tracking.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. With Share to TV on, devices on your home network can watch your films, and nothing else. There is no tracking.
 
 ## Troubleshooting
 
@@ -115,6 +118,8 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 | "Waiting for VPN" | Check the key in **Settings**. A new key from your VPN often helps |
 | The disk is fuller than expected | Unfinished downloads are kept in the hidden folder `.reelhaul-incoming`. When nothing is downloading, you can delete it |
 | Something is missing in Emby | Check that its folder belongs to a library in Emby |
+| A TV cannot open reelhaul.local | Turn on **Share to TV** on the Mac, and keep the Mac awake. If macOS asks whether Reelhaul may accept connections, press **Allow**. Some TVs do not know .local names: open the address shown in **Settings** with the Mac's name instead |
+| "This link is not a feed" | Copy the RSS link of the feed, not the address of the page |
 
 Something else? [Open an issue](https://github.com/tmumbra/umbrel-reelhaul/issues). Please leave out your keys.
 

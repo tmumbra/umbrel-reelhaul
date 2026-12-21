@@ -1,7 +1,13 @@
 # Changelog
 
-## 2.3.0
+## 2.4.0
 
+- Watch on your Mac: press Play on a movie or an episode. Subtitles beside the film or inside it appear in your language, a half-watched film goes on where it stopped, and the next episode follows by itself. AirPlay sends it to an Apple TV
+- Share to TV: turn it on in Settings, and a TV, iPad or phone at home opens reelhaul.local to watch your films
+- Follow a show: every new episode downloads by itself
+- Each scheduled title has its own quality, and downloads to this Mac or Umbrel, to Put.io or to Offcloud
+- Paste a feed: what appears in it from now on downloads by itself
+- Reelhaul for Mac is made for Apple silicon, and is half the size
 - New design: smaller, calmer and aligned on one grid, in light and dark, on desktop and phone
 - Overview shows your numbers in one line, a problem only when there is one, what is downloading, and your newest movies and TV shows
 - Downloads shows what is downloading, what comes next and what is ready, in the same rows. Clear the list without touching the files
