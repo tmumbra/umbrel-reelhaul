@@ -7,9 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from fakes import APP
 
-os.environ["ALLOW_HTTP"] = "1"  # the pretend GitHub below has no certificate
 sys.path.insert(0, APP)
-from reelhaul import __version__, arrivals, finder, state, updates  # noqa: E402
+from reelhaul import __version__, arrivals, finder, net, state, updates  # noqa: E402
 
 
 class Release(BaseHTTPRequestHandler):
@@ -32,9 +31,11 @@ class Updates(unittest.TestCase):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Release)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         updates.LATEST = "http://127.0.0.1:%d/releases/latest" % cls.server.server_port
+        cls.allowed, net.ALLOW_HTTP = net.ALLOW_HTTP, True  # the pretend GitHub has no certificate
 
     @classmethod
     def tearDownClass(cls):
+        net.ALLOW_HTTP = cls.allowed
         cls.server.shutdown()
         cls.server.server_close()
 
