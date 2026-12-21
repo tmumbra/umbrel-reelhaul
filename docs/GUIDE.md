@@ -90,7 +90,11 @@ There are three ways, and they all end at the same Download button.
 
 **Click a magnet link on a website (Mac only).** In the **Reelhaul** menu, choose **Open Magnet Links with Reelhaul**. From then on, every magnet link you click opens in Reelhaul. Nothing starts until you press **Download**. Reelhaul is helpful, not presumptuous.
 
-**Not out yet?** Search for it anyway, and press **Schedule** under the results. Reelhaul checks now and then, and downloads it the moment it exists. It only checks what you scheduled, nothing else.
+**Not out yet?** Search for it anyway, and press **Schedule** under the results. Reelhaul checks now and then, and downloads it the moment it exists. It only checks what you scheduled, nothing else. In the same window you choose the quality for this one title, and, if a cloud is connected, where it goes: here, Put.io or Offcloud.
+
+**Follow a show.** Open a show in your library and press **Follow**. Every new episode now downloads by itself, the way a cat comes home: without being asked, and at odd hours. Press **Following** to stop it.
+
+**Paste a feed.** Some sites keep a list of the shows you follow there, as a feed (RSS). Copy its link, open **Settings**, and press **Add** next to **Feed**. Whatever appears in it from now on downloads by itself. What was in it before is left alone, so pasting a feed does not start an avalanche.
 
 ## Downloads
 
@@ -129,6 +133,18 @@ A TV show keeps all its seasons together. Click a show to see its episodes.
 
 **Deleting.** Tick the box on a poster, or several, and press **Delete**. Reelhaul asks once more, because deleting is forever, and forever is a long time to regret something.
 
+## Watching (Mac only)
+
+Press the small **Play** button on a poster, next to an episode, or the big **Play** at the top of a movie or show. It plays right there, in Reelhaul. No other app, no codec packs, no tears.
+
+- **Subtitles** next to the film or inside it appear in your language. Choose others with the speech bubble at the bottom.
+- **Stopped halfway?** It goes on where you stopped. Reelhaul remembers, so you do not have to, which is the whole idea of a computer.
+- **A show?** The next episode starts by itself. Responsibility for the rest of your evening lies with you.
+- **AirPlay:** the TV button at the top sends it to an Apple TV.
+- **Esc** or **Close** goes back to your library.
+
+**Share to TV.** In **Settings**, under **App**, turn on **Share to TV**. Now open `reelhaul.local` on a TV, an iPad or a phone in the same house, and your films are there, in a dark room of their own. Those devices can only watch: they never see your settings, keys or clouds. Keep the Mac awake while someone watches. It is a Mac, not a cinema, and it does like a nap.
+
 ## Put.io and Offcloud
 
 Once connected, each cloud has its own page in the menu, with its files and folders. Press **Download** to bring something home. With **Delete from cloud after download** turned on in Settings, Reelhaul removes it from the cloud, but only after every file has arrived at its full size. Not before. Never before.
@@ -156,7 +172,9 @@ Settings has four groups. Every change is saved the moment you make it. There is
 
 **Accounts:** connect **Put.io**, **Offcloud** and **Emby**. Each one shows where to find its key. You paste it, Reelhaul checks it, and nobody ever sees it again, including you.
 
-**App:** **Notifications**, **Updates**, and **Theme**, light or dark.
+**App:** **Notifications**, **Updates**, **Share to TV** (Mac), and **Theme**, light or dark.
+
+**Feed** sits under **Downloads**: paste it once, and forget about it. That is what it is for.
 
 ![Dark](pictures/dark.png)
 
