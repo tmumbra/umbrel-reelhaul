@@ -152,7 +152,7 @@ a.tile .dim { display: block; white-space: nowrap; overflow: hidden; text-overfl
 /* Every picture is the same square, whatever shape it came in. */
 .poster { aspect-ratio: 1; border-radius: var(--radius); }
 .tile .holder { position: absolute; z-index: 1; top: 8px; left: 8px; }
-.tile .check { width: 18px; height: 18px; border-radius: 5px; background: #fffaf0; }
+.tile .check { width: 22px; height: 22px; border-radius: 6px; background: #fffaf0; box-shadow: 0 0 0 1px rgb(43 36 29 / .1); }
 .tile .check:checked, .tile .check:indeterminate { background: #cdd4a8; }
 .tile.picked .poster { box-shadow: 0 0 0 3px var(--checked); }
 .empty { display: grid; justify-items: start; gap: 10px; padding: 8px 0; }
@@ -202,6 +202,7 @@ dialog:has(.versions) > button { width: 100%; }
 .result .mini { width: 40px; height: 40px; border-radius: 8px; }
 .result b { font-weight: 500; }
 .results .top button { width: 88px; padding: 0; }
+.head > button { width: 88px; padding: 0; }
 .show .top { align-items: center; gap: 16px; }
 .show .mini { width: 40px; height: 40px; border-radius: 8px; }
 .show .top p { margin: 0; }
@@ -265,6 +266,9 @@ dialog ol { margin: 12px 0 16px; padding-left: 20px; }
 dialog li { margin: 6px 0; }
 dialog a { color: inherit; }
 dialog .field { margin-bottom: 10px; }
+dialog .pair { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+dialog .pair button { width: 88px; padding: 0; }
+dialog .bad:empty { display: none; }
 dialog > .dim + .field { margin-top: 14px; }
 .folder-list { max-height: 300px; margin: 16px 0 10px; overflow-y: auto; }
 .folder { justify-content: flex-start; gap: 10px; width: 100%; height: 32px; background: none; font-weight: 400; }
@@ -315,6 +319,7 @@ dialog > .dim + .field { margin-top: 14px; }
   .hero .grow { width: 100%; }
   .hero .actions:empty { display: none; }
   .actions button { flex: 1; }
+  dialog .pair button { flex: 1; width: auto; }
   .step { flex-direction: column; align-items: stretch; gap: 16px; }
   .screen { width: 100%; }
   .step .button { width: 100%; }
@@ -352,3 +357,35 @@ dialog > .dim + .field { margin-top: 14px; }
   .enter, dialog[open] { animation: enter .24s ease-out; }
   @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
 }
+
+/* ---------- the player ---------- */
+/* A film fills the window. Apple's own controls play it: subtitles, picture in picture and AirPlay are in them. */
+#player { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #000; color: #f6efe2; }
+#player video { width: 100%; height: 100%; background: #000; }
+.player-top { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px; }
+.player-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.player-top .close { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px 0 6px; background: rgb(255 255 255 / .12); color: #f6efe2; }
+.player-top .air { width: 28px; padding: 0; justify-content: center; }
+.player-top .icon { width: 16px; height: 16px; }
+body.watching { overflow: hidden; }
+/* Play: a round button on a poster, and at the end of a row. */
+.play { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: var(--radius); background: var(--main); color: var(--on-color); }
+.play .icon { width: 12px; height: 12px; margin-left: 2px; fill: currentColor; }
+.tile .play { position: absolute; z-index: 1; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / .18); opacity: 0; transition: opacity .15s; }
+.tile:hover .play, .tile .play:focus-visible { opacity: 1; }
+@media (hover: none) { .tile .play { opacity: 1; } }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.with-icon .icon { width: 12px; height: 12px; fill: currentColor; }
+.episode .play { width: 24px; height: 24px; border-radius: 6px; background: var(--fill); }
+.episode .play:hover { background: var(--main); }
+/* ---------- Share to TV ---------- */
+body.tv { display: block; }
+body.tv main { max-width: 1240px; margin: 0 auto; padding: 32px 32px 48px; }
+body.tv .head { margin-bottom: 24px; }
+body.tv .shelf + .shelf { margin-top: 32px; }
+body.tv .shelf h2 { margin-bottom: 12px; }
+.episode-button { display: flex; justify-content: space-between; width: 100%; height: 44px; padding: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; font-weight: 400; text-align: left; }
+.episode-button:first-child { border-top: 0; }
+@media (max-width: 720px) { body.tv main { padding: 20px 16px 32px; } body.tv .tiles { --columns: 3; } }
+dialog .choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+dialog .choice .bar { width: 240px; }
