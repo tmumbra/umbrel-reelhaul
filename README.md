@@ -71,9 +71,11 @@ You need an external disk with a media folder. Emby on the same Umbrel, Put.io a
 It runs on macOS 14 or newer, with a download for Apple silicon (M1 or newer) and one for Intel. Not sure which? Apple menu, About This Mac: **Chip** means Apple silicon, **Processor** means Intel. Everything it needs is inside, the player too: no server, and nothing else to install.
 
 1. Download Reelhaul for Mac, [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip), and move **Reelhaul** to your Applications folder.
-2. Open it. The app has no paid Apple certificate, so macOS stops it the first time. Open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
-3. Everything is saved in your Downloads folder. To use another folder or disk, press **Change** next to **Save to** in **Settings**.
-4. To download, turn on **Download to this server** in **Settings**, and choose your search sources. Put.io, Offcloud and Emby are optional.
+2. Open it. The app has no paid Apple certificate, so macOS stops it the first time:
+   - If macOS says Reelhaul **is damaged and can't be opened**, press **Cancel** (not Move to Bin). Open **Terminal**, paste `xattr -cr /Applications/Reelhaul.app` and press Return. This removes the "downloaded from the internet" mark from Reelhaul only, and changes no other setting. Then open Reelhaul again.
+   - If macOS says it **cannot verify the developer**, open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
+3. Everything is saved in your Downloads folder. To use another folder or disk, open **Settings** and press **Change** under **Home sweet folder**.
+4. To download, choose your search sources in **Settings**. Put.io, Offcloud and Emby are optional.
 
 When a new version is out, Overview says so, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself.
 
