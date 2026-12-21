@@ -8,7 +8,11 @@ import WebKit
 
 private let folderKey = "folder"
 private let usualPort = 7335  // the page keeps what it remembers only at the same address
+#if arch(x86_64)
+private let latestRelease = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip")!
+#else
 private let latestRelease = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip")!
+#endif
 private let releasesPage = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest")!
 
 /// The page that shows this magnet link. The user still decides there.

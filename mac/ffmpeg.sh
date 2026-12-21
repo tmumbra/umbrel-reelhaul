@@ -3,12 +3,16 @@
 # Only parts that may be shared freely (LGPL); Apple's own frameworks do the audio and any needed video work.
 set -e
 cd "$(dirname "$0")"
-[ -f build/tools/ffmpeg ] && exit 0
+. ./chip.sh
+[ -f "$tools/ffmpeg" ] && exit 0
+mkdir -p "$tools"
+# An Intel ffmpeg is built on any Mac. It goes without hand-written speedups: it mostly copies, and Apple's frameworks do the rest.
+[ "$CHIP" = x86_64 ] && cross="--enable-cross-compile --disable-x86asm" || cross=""
 # ffmpeg cannot be built in a folder whose path has a space, so it is built in a temporary one.
 work=$(mktemp -d /tmp/reelhaul-ffmpeg.XXXXXX)
 tar xJf build/loaded/ffmpeg-9.1.tar.xz -C "$work"
-(cd "$work/ffmpeg-9.1" && ./configure --arch=arm64 --target-os=darwin \
-    --cc="clang -mmacosx-version-min=14.0" --extra-ldflags="-mmacosx-version-min=14.0" \
+(cd "$work/ffmpeg-9.1" && ./configure --arch="$CHIP" --target-os=darwin $cross \
+    --cc="clang -arch $CHIP -mmacosx-version-min=14.0" --extra-ldflags="-arch $CHIP -mmacosx-version-min=14.0" \
     --disable-everything --disable-autodetect --disable-doc --disable-ffplay --disable-ffprobe --disable-network \
     --disable-debug --enable-audiotoolbox --enable-videotoolbox \
     --enable-protocol=file,pipe --enable-demuxer=matroska,mov,avi,mpegts,mpegps,flv,srt,ass,webvtt \
@@ -18,6 +22,6 @@ tar xJf build/loaded/ffmpeg-9.1.tar.xz -C "$work"
     --enable-decoder=h264,hevc,mpeg4,mpeg2video,vc1,av1,vp9 \
     --enable-encoder=aac,aac_at,webvtt,h264_videotoolbox --enable-filter=aresample,scale,format,null,anull,copy \
     >/dev/null && make -j8 ffmpeg >/dev/null)
-strip -o build/tools/ffmpeg "$work/ffmpeg-9.1/ffmpeg" && codesign --force --sign - build/tools/ffmpeg
-cp "$work/ffmpeg-9.1/COPYING.LGPLv2.1" build/tools/FFmpeg-license.txt
+strip -o "$tools/ffmpeg" "$work/ffmpeg-9.1/ffmpeg" && codesign --force --sign - "$tools/ffmpeg"
+cp "$work/ffmpeg-9.1/COPYING.LGPLv2.1" "$tools/FFmpeg-license.txt"
 rm -rf "$work"
