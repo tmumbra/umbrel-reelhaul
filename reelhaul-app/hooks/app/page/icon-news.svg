@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>Reelhaul, with news</title>
+<defs><filter id="r" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="13" xChannelSelector="R" yChannelSelector="G"/></filter></defs>
+<rect width="512" height="512" fill="#dca463"/>
+<g filter="url(#r)">
+<path d="M268 424L292 232H388L364 424z" fill="#b87a40"/><path d="M304 96L412 150 312 208z" fill="#b87a40" stroke="#b87a40" stroke-width="14" stroke-linejoin="round"/>
+<path d="M126 424V256H214V424z" fill="#2c1a12"/>
+<path d="M170 250V222" stroke="#2c1a12" stroke-width="12" stroke-linecap="round"/>
+<path d="M172 104C182 142 212 160 212 190a42 40 0 0 1-84 0C128 160 162 146 172 104z" fill="#b5301c"/>
+<path d="M66 428C170 418 320 434 446 424" fill="none" stroke="#2c1a12" stroke-width="16" stroke-linecap="round"/>
+</g><circle cx="420" cy="92" r="78" fill="#cf7440" stroke="#fbf5ea" stroke-width="22"/></svg>
