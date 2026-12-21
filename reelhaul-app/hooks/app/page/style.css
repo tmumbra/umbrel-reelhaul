@@ -168,7 +168,30 @@ a.tile .dim { display: block; white-space: nowrap; overflow: hidden; text-overfl
 .back { margin-bottom: 16px; padding-left: 8px; }
 .hero { display: flex; align-items: center; gap: 20px; padding: 18px; }
 .hero .poster { flex: none; width: 140px; }
-.hero .actions { justify-content: flex-start; min-height: 40px; margin-top: 16px; }
+.hero .actions { flex-wrap: wrap; justify-content: flex-start; min-height: 40px; margin-top: 16px; }
+/* Controls in one line are one size, and the next one moves down when there is no room. */
+.hero .actions > * { width: 240px; height: 28px; flex: none; }
+.found-page > .hero { margin-bottom: 16px; }
+.row .end { display: flex; flex: none; align-items: center; gap: 8px; }
+.row .end button { width: 112px; }
+.row .end button.wide { width: 240px; }
+.row .chev { display: grid; place-items: center; width: 28px; height: 28px; color: var(--dim); }
+.row .chev .icon { width: 16px; height: 16px; }
+.season-row { width: 100%; height: auto; border-radius: 0; background: none; font-weight: 400; text-align: left; }
+.season-row:hover .chev { color: var(--text); }
+.progress { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .55); }
+.progress::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--done); border-radius: 2px; background: var(--orange); }
+.card > .say { margin-bottom: 8px; }
+.episodes.one { grid-template-columns: 1fr; }
+.end-line { display: flex; justify-content: flex-end; margin-top: 12px; }
+.end-line button { width: 240px; }
+.send { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
+.send .field { flex: 1; min-width: 200px; }
+.send button { width: 112px; }
+.shelf > .dim { margin-top: 8px; }
+.pill-soon { padding: 3px 8px; border-radius: 6px; background: var(--fill); font-size: 12px; }
+.episode .size { min-width: 128px; text-align: right; }
+.episode .have { width: 88px; color: var(--dim); font-size: 13px; text-align: center; }
 .section-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; cursor: pointer; }
 .section-head .dim { margin-left: auto; }
 .episodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: 40px; }
@@ -248,10 +271,14 @@ dialog:has(.versions) > button { width: 100%; }
 /* ---------- settings ---------- */
 .settings > h2 { margin: 24px 0 8px; }
 .settings .card { padding: 0 16px; }
-.row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 0; }
 .row .badge { width: 16px; height: 16px; background: none; }
 .row + .row { border-top: 1px solid var(--line); }
-.row > button:not(.switch) { width: 88px; }
+.row > button:not(.switch) { width: 112px; flex: none; }
+/* Controls in one line are one size, 240 by 28, and move to the next line when they do not fit. */
+.settings .note { margin: -4px 2px 8px; font-size: 12px; color: var(--dim); }
+dialog .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 4px 0 12px; }
+dialog .small { margin: 8px 0 0; font-size: 12px; }
 .row > .bar { width: 240px; }
 .state { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 11px; white-space: nowrap; }
 .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
@@ -359,14 +386,32 @@ dialog > .dim + .field { margin-top: 14px; }
 }
 
 /* ---------- the player ---------- */
-/* A film fills the window. Apple's own controls play it: subtitles, picture in picture and AirPlay are in them. */
-#player { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #000; color: #f6efe2; }
+/* A film fills the window. Apple's own controls play it; one menu at the top chooses subtitles, sound and the screen.
+   The top bar lies over the film and fades away while it plays. */
+#player { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: 52px minmax(0, 1fr); background: #000; color: #f6efe2; }
 #player video { width: 100%; height: 100%; background: #000; }
-.player-top { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px; }
-.player-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.player-top .close { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px 0 6px; background: rgb(255 255 255 / .12); color: #f6efe2; }
-.player-top .air { width: 28px; padding: 0; justify-content: center; }
+.player-top { display: flex; align-items: center; gap: 12px; padding: 0 16px; transition: opacity .3s; }
+.player-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.player-top .close { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; background: rgb(255 255 255 / .14); color: #f6efe2; }
+.player-top .close.on { background: rgb(255 255 255 / .24); }
 .player-top .icon { width: 16px; height: 16px; }
+#player.quiet { cursor: none; }
+#player.quiet .player-top { opacity: 0; }
+.player-menu { position: absolute; z-index: 3; top: 52px; right: 16px; width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow: auto;
+  padding: 8px; border-radius: var(--card-radius); background: rgb(34 30 26 / .94); color: #f6efe2; box-shadow: 0 10px 40px rgb(0 0 0 / .5);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.player-menu h3 { margin: 8px 10px 6px; font-size: 12px; font-weight: 600; color: rgb(255 255 255 / .55); }
+.player-menu .item { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border-radius: var(--radius);
+  background: none; color: inherit; font-size: 14px; text-align: left; }
+.player-menu .item:hover, .player-menu .item.on { background: rgb(255 255 255 / .12); }
+.player-menu .tick { display: grid; place-items: center; width: 16px; flex: none; }
+.player-menu .tick .icon { width: 14px; height: 14px; }
+.player-menu .item .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-menu .detail { margin: 0; color: rgb(255 255 255 / .5); font-size: 12px; white-space: nowrap; }
+.player-menu > .detail, .player-menu .say { padding: 0 10px 6px; }
+.player-menu .say { margin: 0; font-size: 14px; line-height: 1.45; }
+.player-menu .scroll { max-height: 280px; overflow: auto; }
+.player-menu hr { margin: 6px 4px; border: 0; border-top: 1px solid rgb(255 255 255 / .12); }
 body.watching { overflow: hidden; }
 /* Play: a round button on a poster, and at the end of a row. */
 .play { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: var(--radius); background: var(--main); color: var(--on-color); }
