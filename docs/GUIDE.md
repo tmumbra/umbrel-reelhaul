@@ -50,7 +50,17 @@ You may also want, but do not need:
 
 1. Download Reelhaul for Mac: [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip). Which one? Apple menu, **About This Mac**. If it says **Chip**, take Apple silicon. If it says **Processor**, take Intel. If it says nothing, you are looking at a toaster.
 2. Drag **Reelhaul** into your **Applications** folder. Not the Desktop. The Desktop is where apps go to be forgotten.
-3. Open it. macOS will refuse, because Reelhaul did not pay Apple for a certificate. Open **System Settings**, then **Privacy & Security**, scroll down, and press **Open Anyway**. You only do this once. macOS has a long memory and a short temper.
+3. Open it. macOS will refuse, because Reelhaul did not pay Apple for a certificate. macOS has a long memory and a short temper, and two ways of saying no:
+   - **"Reelhaul is damaged and can't be opened."** It is not damaged. It is merely unknown to Apple, which macOS finds upsetting. Press **Cancel**, never **Move to Bin**. Open **Terminal** (Cmd + Space, type *Terminal*, press Return), paste this line and press Return:
+
+     ```
+     xattr -cr /Applications/Reelhaul.app
+     ```
+
+     This peels the "downloaded from the internet" sticker off Reelhaul, and off nothing else. No other setting changes. Open Reelhaul again, and macOS shrugs and lets it in.
+   - **"Apple could not verify Reelhaul."** Open **System Settings**, then **Privacy & Security**, scroll down, and press **Open Anyway**.
+
+   Either way, you only do this once.
 
 Everything you download goes straight into your **Downloads** folder. No subfolders, no surprises. Want Movies and TV shows apart, or on an external disk? See [Settings](#settings). What is already downloaded stays where it is: moving house is your job.
 
