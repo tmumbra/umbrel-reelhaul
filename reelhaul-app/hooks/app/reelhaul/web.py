@@ -7,8 +7,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, arrivals, captions, catalog, downloads, emby, engine, finder, home, library, missing, paths, pictures, posters, schedule,
-               search, subtitles, updates, vpn)
+from . import (__version__, arrivals, captions, catalog, downloads, emby, engine, feeds, finder, home, library, missing, paths, pictures, posters, schedule,
+               search, share, subtitles, updates, vpn, watch)
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
@@ -33,7 +33,7 @@ def status():
             "folders": config["folders"], "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
-            "updates": config["updates"], "update": updates.newer(), "running": __version__,
+            "updates": config["updates"], "player": watch.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES)},
             "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
                      "waiting": home.waiting_for_engine(),
@@ -178,7 +178,8 @@ ACTIONS = {
     "/api/search": find_titles,
     "/api/search/wake": lambda body: finder.wake() if config["sources"] else None,
     "/api/search/download": download_found,
-    "/api/schedule": lambda body: schedule.add(body.get("title"), body.get("kind"), body.get("year")),
+    "/api/schedule": lambda body: schedule.add(body.get("title"), body.get("kind"), body.get("year"), body.get("quality"), body.get("to")),
+    "/api/schedule/change": lambda body: schedule.change(body.get("id"), body.get("quality"), body.get("to")),
     "/api/missing": lambda body: missing.find(body.get("title")),
     "/api/schedule/episodes": lambda body: schedule.add_episodes(body.get("title"), body.get("episodes")),
     "/api/schedule/better": lambda body: schedule.add_better(body.get("keys")),
@@ -197,6 +198,11 @@ ACTIONS = {
     "/api/home/resume": lambda body: home.resume(body.get("id")),
     "/api/home/remove": lambda body: home.remove(body.get("id")),
     "/api/home/retry": lambda body: home.retry(body.get("id")),
+    "/api/watch": lambda body: watch.start(body.get("key")),
+    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
+    "/api/watch/stop": lambda body: watch.stop(),
+    "/api/share": lambda body: share.switch(body.get("on")),
+    "/api/feed": lambda body: feeds.choose(body.get("url")),
 }
 
 
@@ -232,6 +238,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, *picture, cache="private, max-age=604800")
             else:
                 self.reply(404, {"error": "No picture"})
+        elif path.startswith("/watch/"):
+            _, _, number, name = path.split("/", 3) + [""] * (4 - len(path.split("/", 3)))
+            part = watch.file(number, name)
+            if part:
+                self.reply(200, *part, cache="no-cache" if name.endswith(".m3u8") else "private, max-age=3600")
+            else:
+                self.reply(404, {"error": "Not found"})
         elif path in PAGE:
             with open(PAGE[path], "rb") as f:
                 self.reply(200, f.read(), KINDS[os.path.splitext(PAGE[path])[1]])

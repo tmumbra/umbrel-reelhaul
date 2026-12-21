@@ -7,6 +7,7 @@ import uuid
 
 from . import catalog, home, library, search
 from .names import QUALITIES, norm, spaced
+from .clouds import CLOUDS
 from .net import Problem
 from .state import config, lock, save_wishes, wishes
 
@@ -18,8 +19,8 @@ _SOON = 600  # until the next look for the rest of them
 _wake = threading.Event()
 
 
-def add(title, kind, year=""):
-    """For a show this means every new episode from now on."""
+def add(title, kind, year="", quality=None, to=None):
+    """For a show this means every new episode from now on. `quality` and `to` are this title's own choices."""
     title, year = spaced(str(title or ""))[:200], str(year or "").strip()
     if len(norm(title)) < 2:
         raise Problem("Type a title first")
@@ -32,7 +33,26 @@ def add(title, kind, year=""):
     with lock:
         if any(_same(wish, title, kind, year) and not wish.get("only") for wish in wishes.values()):
             raise Problem("Already scheduled")
-        _save(_wish(title, kind, year))
+        _save(dict(_wish(title, kind, year), **_choices(quality, to)))
+    _wake.set()
+
+
+def _choices(quality, to):
+    """The quality and the place a title downloads to. Empty means as in Settings, and this Mac or server."""
+    if quality not in (None, "") and quality not in QUALITIES[:3]:
+        raise Problem("Unknown quality")
+    if to not in (None, "", "here") and (to not in CLOUDS or not config[to + "_key"]):
+        raise Problem("Connect this cloud in Settings first")
+    return {"quality": quality or "", "to": to if to in CLOUDS else ""}
+
+
+def change(wish_id, quality=None, to=None):
+    """Another quality or place for a title that is already on the list."""
+    with lock:
+        wish = wishes.get(str(wish_id))
+        if not wish:
+            raise Problem("This title is not on the list any more")
+        _save(dict(wish, **_choices(quality, to)))
     _wake.set()
 
 
@@ -127,7 +147,8 @@ def remove(wish_id):
 def for_page():
     with lock:
         return [dict({name: wish[name] for name in ("id", "title", "kind", "year", "checked", "last", "problem")},
-                     only=wish.get("only", []), better=wish.get("better", ""), other=bool(wish.get("tried")))
+                     only=wish.get("only", []), better=wish.get("better", ""), other=bool(wish.get("tried")),
+                     quality=wish.get("quality", ""), to=wish.get("to", ""))
                 for wish in sorted(wishes.values(), key=lambda wish: wish["title"].lower())]
 
 
@@ -166,9 +187,9 @@ def _movie(wish):
     """True once its download has started."""
     for title in search.find(" ".join(filter(None, (wish["title"], wish["year"])))):
         if title["kind"] == "movie" and _is(title, wish) and _right_year(title["year"], wish):
-            best = _good(title["parts"][0]["versions"], wish.get("better"), wish.get("tried"))
+            best = _good(title["parts"][0]["versions"], wish.get("better"), wish.get("tried"), wish.get("quality"))
             if best:
-                return _download(best, wish.get("tried"))
+                return _download(best, wish.get("tried"), wish.get("to"))
     return False
 
 
@@ -187,9 +208,9 @@ def _some(wish):
         parts = _parts(wish, "%s S%02d" % (wish["title"], season))
         whole = next((part for part in parts if part["season"] == season and not part["episode"] and part["until"] == season), None)
         wanted = [number for each, number in wish["only"] if each == season]
-        best = _good(whole["versions"], tried=wish.get("tried")) if whole and (season not in owned or wish.get("tried")) and len(wanted) > 2 else None
+        best = _good(whole["versions"], tried=wish.get("tried"), quality=wish.get("quality")) if whole and (season not in owned or wish.get("tried")) and len(wanted) > 2 else None
         if best:
-            _download(best, wish.get("tried"))
+            _download(best, wish.get("tried"), wish.get("to"))
             _got(wish, {(season, number) for number in wanted})
             continue
         for number in wanted:
@@ -248,8 +269,8 @@ def _take(wish, parts, season, number, better):
     """True if this episode needs no more looking."""
     for part in parts:
         if (part["season"], part["episode"]) == (season, number):
-            best = _good(part["versions"], better, wish.get("tried"))
-            if part["have"] and not better and not wish.get("tried") or best and _download(best, wish.get("tried")):
+            best = _good(part["versions"], better, wish.get("tried"), wish.get("quality"))
+            if part["have"] and not better and not wish.get("tried") or best and _download(best, wish.get("tried"), wish.get("to")):
                 _got(wish, {(season, number)})
                 return True
     return False
@@ -291,8 +312,8 @@ def _episode(wish, season, number):
     for title in search.find("%s S%02dE%02d" % (wish["title"], season, number)):
         for part in title["parts"] if title["kind"] == "tv" and _is(title, wish) else ():
             if (part["season"], part["episode"]) == (season, number):
-                best = None if part["have"] else _good(part["versions"])
-                if part["have"] or best and _download(best):
+                best = None if part["have"] else _good(part["versions"], quality=wish.get("quality"))
+                if part["have"] or best and _download(best, to=wish.get("to")):
                     _note(wish, (season, number))
                     return True
     return False
@@ -309,16 +330,23 @@ def _is(title, wish):
     return norm(wish["title"]) in (norm(title["title"]), norm(title["title"]) + title["year"])
 
 
-def _good(versions, better="", tried=()):
-    """A proper copy close to the preferred quality, sharper than `better`, and not one that was `tried`. Else it is worth waiting."""
-    wanted, limit = QUALITIES.index(config["quality"]), QUALITIES.index(better) if better else len(QUALITIES)
+def _good(versions, better="", tried=(), quality=None):
+    """A proper copy close to the preferred quality, sharper than `better`, and not one that was `tried`. Else it is worth waiting.
+
+    A title may have its own quality; else the one in Settings counts."""
+    wanted = QUALITIES.index(quality if quality in QUALITIES else config["quality"])
+    limit = QUALITIES.index(better) if better else len(QUALITIES)
     return next((version for version in versions if not version["filmed"] and version["quality"] in QUALITIES
                  and not (tried and search.identity(version["id"]) in tried)
                  and abs(QUALITIES.index(version["quality"]) - wanted) < 2 and QUALITIES.index(version["quality"]) < limit), None)
 
 
-def _download(version, tried=()):
+def _download(version, tried=(), to=None):
+    """To this Mac or server, or to a cloud the user chose for this title."""
     link, kind = search.link(version["id"])
+    if to in CLOUDS:
+        CLOUDS[to].add(link)
+        return True
     try:
         home.add(link, kind, tried or ())
     except home.Already:

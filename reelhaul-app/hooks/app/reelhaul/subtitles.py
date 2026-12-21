@@ -116,5 +116,11 @@ def _rest(language, role):
     return "".join("." + part for part in (language, role) if part)
 
 
+def full_name(code):
+    """"en" becomes "English", or an empty text."""
+    name = _FULL_NAMES.get(code, "")
+    return "" if name == "Other" else name
+
+
 def is_subtitle(name):
     return ext_of(name) in SUBTITLES
