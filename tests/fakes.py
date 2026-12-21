@@ -259,7 +259,8 @@ class AppTest(unittest.TestCase):
         env = dict(os.environ, STATE_DIR=self.state, LIBRARY_DIR=self.library, PORT=str(port), RETRY_SECONDS="0",
                    PUTIO_API=self.services.url + "/putio", OFFCLOUD_API=self.services.url + "/offcloud",
                    ALLOW_HTTP="1", ALLOW_SAME_DISK="1", NOTIFY_COMMAND="", TVMAZE_API=self.services.url + "/tv", TVMAZE_PAUSE_SECONDS="0", SUBTITLE_SECONDS="0.1",
-                   WIKIPEDIA_API=self.services.url + "/wikipedia", READY_SECONDS="0.1", READY_PATIENCE_SECONDS="1")
+                   WIKIPEDIA_API=self.services.url + "/wikipedia", READY_SECONDS="0.1", READY_PATIENCE_SECONDS="1",
+                   UPDATES_URL=self.services.url + "/releases/latest")
         env.update(settings)
         self.app = subprocess.Popen([sys.executable, "-B", os.path.join(APP, "main.py")], env=env,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
