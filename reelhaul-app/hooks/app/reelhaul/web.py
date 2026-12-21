@@ -7,8 +7,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, arrivals, captions, catalog, downloads, emby, engine, feeds, finder, home, library, missing, paths, pictures, posters, schedule,
-               search, share, subtitles, updates, vpn, watch)
+from . import (__version__, arrivals, captions, catalog, downloads, emby, engine, feeds, finder, home, library, missing, opensubs, paths, pictures,
+               posters, schedule, search, share, shelf, subtitles, titles, updates, vpn, watch)
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
@@ -30,11 +30,13 @@ def status():
             "disk": {"problem": problem, "free": None if problem else shutil.disk_usage(library.ROOT).free},
             "services": {s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems},
             "emby_url": config["emby_url"],
-            "folders": config["folders"], "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
+            "folders": config["folders"], "folder_groups": library.groups(), "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
             "updates": config["updates"], "player": watch.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
-            "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES)},
+            "opensubtitles": opensubs.for_page(), "space_guard": config["space_guard"],
+            "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES),
+                          "fetch": opensubs.ready()},
             "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
                      "waiting": home.waiting_for_engine(),
                      "videos": len(library.found["videos"]) + len(library.found["others"]), "items": home.for_page()}}
@@ -109,7 +111,7 @@ def set_home(body):
 
 def set_options(body):
     """The settings that need nothing but their new value."""
-    allowed = {"clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "updates": (True, False), "quality": search.QUALITIES[:3]}
+    allowed = {"space_guard": (True, False), "clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "updates": (True, False), "quality": search.QUALITIES[:3]}
     new = {name: body[name] for name in allowed if name in body}
     if not new or not all(any(value is choice or isinstance(choice, str) and value == choice for choice in allowed[name])
                           for name, value in new.items()):
@@ -132,7 +134,10 @@ def files():
 
 
 def choose_folder(body):
-    library.choose_folder(body.get("kind"), body.get("folder"))
+    if "folders" in body:
+        library.choose_folders(body.get("folders"))
+    else:
+        library.choose_folder(body.get("kind"), body.get("folder"))
     catalog.suggest_all()
 
 
@@ -181,7 +186,9 @@ ACTIONS = {
     "/api/schedule": lambda body: schedule.add(body.get("title"), body.get("kind"), body.get("year"), body.get("quality"), body.get("to")),
     "/api/schedule/change": lambda body: schedule.change(body.get("id"), body.get("quality"), body.get("to")),
     "/api/missing": lambda body: missing.find(body.get("title")),
-    "/api/schedule/episodes": lambda body: schedule.add_episodes(body.get("title"), body.get("episodes")),
+    "/api/schedule/episodes": lambda body: schedule.add_episodes(body.get("title"), body.get("episodes"), "", body.get("quality"), body.get("to")),
+    "/api/show": lambda body: titles.show(body.get("title")),
+    "/api/film": lambda body: titles.film(body.get("title"), body.get("year")),
     "/api/schedule/better": lambda body: schedule.add_better(body.get("keys")),
     "/api/subtitles": lambda body: captions.choose(body.get("languages")),
     "/api/schedule/remove": lambda body: schedule.remove(body.get("id")),
@@ -198,17 +205,32 @@ ACTIONS = {
     "/api/home/resume": lambda body: home.resume(body.get("id")),
     "/api/home/remove": lambda body: home.remove(body.get("id")),
     "/api/home/retry": lambda body: home.retry(body.get("id")),
-    "/api/watch": lambda body: watch.start(body.get("key")),
+    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound")),
+    "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
     "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
     "/api/watch/stop": lambda body: watch.stop(),
     "/api/share": lambda body: share.switch(body.get("on")),
     "/api/feed": lambda body: feeds.choose(body.get("url")),
+    "/api/opensubtitles": lambda body: opensubs.connect(body.get("key"), body.get("username"), body.get("password")),
+    "/api/opensubtitles/disconnect": lambda body: opensubs.disconnect(),
+    "/api/watchlist": lambda body: schedule.add_list(body.get("items")),
+    "/api/shelf": lambda body: {"continuing": shelf.continuing(), "space": shelf.space(), "copies": shelf.copies(), "sets": shelf.sets()},
+    "/api/calendar": lambda body: shelf.calendar(),
+    "/api/sets/complete": lambda body: shelf.complete(body.get("series")),
+    "/api/reveal": lambda body: library.reveal(body.get("folder")),
 }
 
 
 class Handler(BaseHTTPRequestHandler):
+    # One connection carries many requests. A TV that opens a new one for every part of a film looks up
+    # reelhaul.local again each time, and that lookup can take longer than the part itself.
+    protocol_version = "HTTP/1.1"
+    timeout = 60  # a connection nobody uses closes
+
     def reply(self, code, body, kind="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        if code >= 400:
+            self.close_connection = True  # whatever the request still had unread must not become the next one
         self.send_response(code)
         for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))),
                             ("Cache-Control", cache), ("X-Content-Type-Options", "nosniff"),

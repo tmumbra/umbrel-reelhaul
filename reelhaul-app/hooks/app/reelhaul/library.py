@@ -2,30 +2,63 @@
 import errno
 import os
 import re
+import subprocess
 import time
 
 from . import paths, subtitles
 from .identify import identify_all
 from .names import AUDIO, KNOWN_JUNK, VIDEO, clean, episode, ext_of, is_sample, movie_key, norm, show_name, stem
 from .net import Problem
-from .state import STATE_DIR, config, lock, save_config
+from .state import STATE_DIR, config, lock, mine, save_config, save_mine
 
 ROOT = paths.LIBRARY
 
+_DEEPEST = 4  # in the media folder itself: Show/Season 01/Extras is as deep as Reelhaul saves
 _DISC = re.compile(r"(?i)^(?:cd|dis[ck])[ ._-]?\d+$")  # "CD1" is a part of an album, not its name
 
 found = {"folders": [], "shows": {}, "movies": {}, "episodes": set(), "files": set(), "videos": [], "others": []}
 
 
 def shelf(kind):
-    """The folder the user chose for "movie", "tv", "music" or "other"."""
+    """The folder the user chose for "movie", "tv", "music" or "other". "" is the media folder itself."""
     return config["folders"][kind]
+
+
+def _top(kind):
+    return shelf(kind).split("/") if shelf(kind) else []
 
 
 def _on_shelf(parts, kind):
     """The folders inside this shelf, or None if `parts` lies elsewhere."""
-    top = shelf(kind).split("/")
+    top = _top(kind)
     return parts[len(top):] if parts[:len(top)] == top else None
+
+
+def _owners(parts):
+    """The kinds whose folder holds this place most closely, and how deep that folder is (-1 for none)."""
+    fits = [(len(_top(kind)), kind) for kind in config["folders"] if _on_shelf(parts, kind) is not None]
+    deepest = max((depth for depth, _ in fits), default=-1)
+    return {kind for depth, kind in fits if depth == deepest}, deepest
+
+
+def _by_content(parts):
+    """True where kinds share a folder, or where it is the media folder itself: there a file is sorted by what it is."""
+    owners, depth = _owners(parts)
+    return len(owners) > 1 or depth == 0
+
+
+def _only_mine(parts):
+    """The media folder itself, such as Downloads on a Mac, also holds the user's own files: only what Reelhaul saved counts there."""
+    owners, depth = _owners(parts)
+    return depth == 0
+
+
+def groups():
+    """[[kinds], folder] for the page: kinds that share a folder share a line."""
+    found_groups = {}
+    for kind in ("movie", "tv", "music", "other"):
+        found_groups.setdefault(shelf(kind), []).append(kind)
+    return [[kinds, folder] for folder, kinds in found_groups.items()]
 
 
 def problem():
@@ -53,15 +86,18 @@ def _may_look():
 
 def read():
     """Look at what is already on the disk, so suggestions can be smart."""
-    new = {"folders": set(config["folders"].values()), "shows": {}, "movies": {}, "episodes": set(), "files": set(),
+    new = {"folders": {shelf for shelf in config["folders"].values() if shelf}, "shows": {}, "movies": {}, "episodes": set(), "files": set(),
            "videos": [], "others": []}
     if not problem():
         for folder, subfolders, files in os.walk(ROOT):
-            subfolders[:] = [s for s in subfolders if not s.startswith(".") and s != "lost+found"]
             path = os.path.relpath(folder, ROOT)
             parts = [] if path == "." else path.split(os.sep)
+            deep = _only_mine(parts) and len(parts) >= _DEEPEST  # Downloads may hold a whole life: look only where Reelhaul saves
+            subfolders[:] = [] if deep else [s for s in subfolders if not s.startswith(".") and s != "lost+found"]
             _note_folder(new, parts)
             for name in files:
+                if _only_mine(parts) and "/".join(parts + [name]) not in mine:
+                    continue
                 kind = _kind_by_place(parts, name)
                 if kind:
                     _note_other(new, kind, parts, folder, name)
@@ -73,9 +109,11 @@ def read():
 
 
 def _note_folder(new, parts):
-    in_tv, in_movies = _on_shelf(parts, "tv"), _on_shelf(parts, "movie")
-    if len(parts) == 1:
+    if len(parts) == 1 and not _only_mine(parts):
         new["folders"].add(parts[0])
+    if _by_content(parts):
+        return  # there a folder says nothing: a show or a movie is known by the videos in it
+    in_tv, in_movies = _on_shelf(parts, "tv"), _on_shelf(parts, "movie")
     if in_tv and len(in_tv) == 1:
         new["shows"][norm(in_tv[0])] = in_tv[0]
         new["folders"].add("/".join(parts))
@@ -87,11 +125,18 @@ def _kind_by_place(parts, name):
     """"music" or "other" for what is not a movie or a show, or an empty text."""
     if name.startswith("."):
         return ""
-    if _on_shelf(parts, "other") is not None:
+    ext = ext_of(name)
+    if _by_content(parts):
+        if ext in VIDEO or ext in KNOWN_JUNK or subtitles.is_subtitle(name):
+            return ""
+        return "music" if ext in AUDIO else "other"
+    owners, _ = _owners(parts)
+    owner = next(iter(owners), None)
+    if owner == "other":
         return "other"
-    if ext_of(name) in AUDIO:  # a soundtrack beside a film belongs to the film
-        return "" if _on_shelf(parts, "movie") is not None or _on_shelf(parts, "tv") is not None else "music"
-    return "music" if ext_of(name) in VIDEO and _on_shelf(parts, "music") is not None else ""
+    if ext in AUDIO:  # a soundtrack beside a film belongs to the film
+        return "" if owner in ("movie", "tv") else "music"
+    return "music" if ext in VIDEO and owner == "music" else ""
 
 
 def _note_other(new, kind, parts, folder, name):
@@ -99,8 +144,11 @@ def _note_other(new, kind, parts, folder, name):
         info = os.stat(os.path.join(folder, name))
     except OSError:
         return
-    inside = _on_shelf(parts, kind)
-    around = [part for part in (parts if inside is None else inside) if not _DISC.match(part)]
+    inside = None if _by_content(parts) else _on_shelf(parts, kind)
+    if inside is None:
+        owners, depth = _owners(parts)
+        inside = parts[max(depth, 0):]
+    around = [part for part in inside if not _DISC.match(part)]
     title = around[0] if around and kind == "other" else around[-1] if around else os.path.splitext(name)[0]
     new["others"].append({"file": "/".join(parts + [name]), "path": parts, "name": name, "size": info.st_size,
                           "kind": kind, "title": title, "extra": name if kind == "other" else os.path.splitext(name)[0],
@@ -120,13 +168,18 @@ def _note_video(new, parts, folder, name):
     if not is_sample(name, info.st_size):
         new["videos"].append({"file": "/".join(parts + [name]), "path": parts, "name": name, "size": info.st_size,
                               "created": _date(info)})
-    ep = episode(name)
+    ep, shared = episode(name), _by_content(parts)
+    in_tv, in_movies = _on_shelf(parts, "tv"), _on_shelf(parts, "movie")
     if ep:
-        in_tv = _on_shelf(parts, "tv")
         show = in_tv[0] if in_tv else ep[0]
         new["episodes"].add((norm(show), ep[1], ep[2]))
-    elif _on_shelf(parts, "movie") is not None:
+        if shared and in_tv:
+            new["shows"][norm(in_tv[0])] = in_tv[0]
+            new["folders"].add("/".join(parts[:len(parts) - len(in_tv) + 1]))
+    elif in_movies is not None:
         new["movies"].setdefault(movie_key(name), "")
+        if shared and in_movies:
+            new["movies"][movie_key(in_movies[0])] = new["movies"].get(movie_key(in_movies[0])) or in_movies[0]
 
 
 def _show_folder(show):
@@ -237,26 +290,42 @@ def repair_subtitles(records):
     return renamed
 
 
-def choose_folder(kind, value):
-    """The user says where movies, shows, music or other media are saved from now on. Nothing is moved."""
-    if kind not in config["folders"]:
+def choose_folders(chosen):
+    """Where movies, shows, music and other media are saved from now on: a folder inside the media folder, or "" for the
+    media folder itself. Kinds may share a folder. Nothing is moved: what is already there stays where it is."""
+    if not isinstance(chosen, dict) or not chosen or any(kind not in config["folders"] for kind in chosen):
         raise Problem("Unknown media type")
-    folder = safe_choice(value)
-    if not folder:
-        raise Problem("Choose a folder first")
-    for other, taken in config["folders"].items():
-        one, two = folder.lower() + "/", taken.lower() + "/"
-        if other != kind and (one.startswith(two) or two.startswith(one)):
-            raise Problem("Another media type already uses the folder %s" % taken)
+    if not paths.ON_MAC and "" in [str(value).strip(" /") for value in chosen.values()]:
+        raise Problem("Choose a folder inside the media folder, so Emby can tell movies from TV shows")
+    new = dict(config["folders"], **{kind: safe_choice(value) for kind, value in chosen.items()})
+    for kind, folder in new.items():
+        for other, place in new.items():
+            inside = place and folder != place and folder.startswith(place + "/")
+            if inside or (not paths.ON_MAC and other != kind and folder == place):
+                raise Problem("Give each kind its own folder, not one inside another")
     with lock:
         before = config["folders"]
-        config["folders"] = dict(before, **{kind: folder})
+        config["folders"] = new
         try:
             save_config()
         except Problem:
             config["folders"] = before
             raise
     read()
+
+
+def reveal(folder):
+    """Show a folder of the library in Finder. Only on a Mac, and only a folder that was chosen in Settings."""
+    if not paths.ON_MAC or folder not in config["folders"].values():
+        raise Problem("Only on a Mac")
+    path = os.path.join(ROOT, folder) if folder else ROOT
+    os.makedirs(path, exist_ok=True)
+    subprocess.run(["/usr/bin/open", path], timeout=10, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def choose_folder(kind, value):
+    """One kind at a time, as older pages ask."""
+    choose_folders({kind: value})
 
 
 def delete(paths):
@@ -280,7 +349,11 @@ def delete(paths):
             pass  # somebody was faster
         except OSError as error:
             raise Problem("Could not delete %s (%s)" % (name, error.strerror))
+        with lock:
+            mine.discard(path)
         _tidy(os.path.dirname(path))
+    with lock:
+        save_mine()
 
 
 def _subtitles_of(folder, name):
@@ -336,7 +409,30 @@ def place(unfinished, path):
         if error.errno == errno.EXDEV:
             raise Problem("That folder is on a different disk than your media folder. Choose another folder.")
         raise
+    _remember(path)
     return path
+
+
+def adopt(paths_saved):
+    """Files that older versions saved count as Reelhaul's own too."""
+    with lock:
+        before = len(mine)
+        mine.update(path for path in paths_saved if path and not path.startswith(".."))
+        if len(mine) != before:
+            save_mine()
+
+
+def _remember(path):
+    """Note a file that Reelhaul saved, so it counts as media even in a folder that also holds the user's own files."""
+    relative = os.path.relpath(path, ROOT)
+    if relative.startswith(".."):
+        return
+    with lock:
+        mine.add(relative.replace(os.sep, "/"))
+        try:
+            save_mine()
+        except Problem:
+            pass  # the download itself is fine
 
 
 def _claim_name(path):

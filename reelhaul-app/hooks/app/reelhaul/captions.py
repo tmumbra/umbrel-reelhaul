@@ -1,4 +1,5 @@
-"""Missing subtitles, found and saved by Emby with the Open Subtitles account the user has there. Newest videos first."""
+"""Missing subtitles, newest videos first. Fetched with the user's own Open Subtitles account when it is connected
+in Reelhaul, otherwise found and saved by Emby with the account the user has there."""
 import json
 import os
 import threading
@@ -6,7 +7,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import catalog, emby, library, subtitles
+from . import catalog, emby, library, opensubs, subtitles, watch
 from .names import episode, norm, spaced, stem
 from .net import Problem
 from .state import config, load, lock, save
@@ -27,7 +28,7 @@ def worker():
         _wake.wait(EVERY)
         _wake.clear()
         try:
-            if config["subtitles"] and config["emby_key"] and time.time() > problem["until"] and not library.problem():
+            if config["subtitles"] and (config["emby_key"] or opensubs.ready()) and time.time() > problem["until"] and not library.problem():
                 _next()
         except Exception:  # an extra may never stop the app
             traceback.print_exc()
@@ -56,9 +57,12 @@ def settled(path):
 
 
 def _next():
+    own = opensubs.ready()
     for row in sorted(catalog.at_home(), key=lambda row: row["created"], reverse=True):
-        known = emby.find(row["file"])
-        if not known or row["kind"] not in ("movie", "tv") or row["extra"]:
+        if row["kind"] not in ("movie", "tv") or row["extra"]:
+            continue
+        known = emby.find(row["file"]) if config["emby_key"] else None
+        if not own and not known:
             continue
         for language in config["subtitles"]:
             name = language + " " + row["file"]
@@ -66,7 +70,8 @@ def _next():
             if times > len(_AGAIN) or (times and time.time() - last < _AGAIN[times - 1]):
                 continue
             try:
-                there = _is_there(row, known["id"], language) or _get(row, known["id"], language)
+                there = _is_there(row, known and known["id"], language) or (
+                    _fetch(row, language) if own else _get(row, known["id"], language))
             except Problem as error:
                 problem.update(text=str(error), until=time.time() + (_REST if error.code else 300))
                 return
@@ -81,9 +86,33 @@ def _is_there(row, item, language):
     """Inside the video, beside it, or where Emby keeps its own."""
     if language in subtitles.beside(os.path.join(library.ROOT, *row["path"]), row["name"]):
         return True
+    if not item:
+        return _inside(row, language)
     items = json.loads(emby.call("GET", "/Items?Fields=MediaStreams&Ids=" + urllib.parse.quote(item)))["Items"]
     return any(stream.get("Type") == "Subtitle" and not stream.get("IsForced") and subtitles.code_of(stream.get("Language")) == language
                for each in items for stream in each.get("MediaStreams") or [])
+
+
+def _inside(row, language):
+    """Without Emby, the film itself says which subtitles it has, where the player can read it."""
+    if not watch.ready():
+        return False
+    try:
+        found = watch._inspect(os.path.join(library.ROOT, row["file"]))
+    except (Problem, OSError, ValueError):
+        return False
+    return any(stream["language"] == language and "forced" not in stream["rest"] for stream in found["text"])
+
+
+def _fetch(row, language):
+    """True if Open Subtitles had one and it is saved beside the video."""
+    path = os.path.join(library.ROOT, row["file"])
+    if not os.path.isfile(path):
+        return False
+    saved = opensubs.fetch(row, language, path)
+    if saved and config["emby_key"]:
+        emby.look_now()  # Emby sees the new file sooner
+    return saved
 
 
 def _get(row, item, language):

@@ -6,7 +6,7 @@ import traceback
 import uuid
 
 from . import catalog, home, library, search
-from .names import QUALITIES, norm, spaced
+from .names import QUALITIES, movie_key, norm, spaced
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, lock, save_wishes, wishes
@@ -37,6 +37,31 @@ def add(title, kind, year="", quality=None, to=None):
     _wake.set()
 
 
+def add_list(items):
+    """A watchlist from Letterboxd or IMDb: every film on it that is not here yet nor scheduled. Shows are followed."""
+    if not isinstance(items, list) or not items or len(items) > 2000:
+        raise Problem("This file has no films in it")
+    if not config["sources"]:
+        raise Problem("Choose your sources in Settings first")
+    added = had = 0
+    with lock:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            title, year = spaced(str(item.get("title") or ""))[:200], str(item.get("year") or "").strip()
+            kind = "tv" if item.get("kind") == "tv" else "movie"
+            if len(norm(title)) < 2 or year and not (year.isdigit() and len(year) == 4):
+                continue
+            here = movie_key("%s (%s)" % (title, year) if year else title) in library.found["movies"] if kind == "movie" else norm(title) in library.found["shows"]
+            if here or any(_same(wish, title, kind, year) for wish in wishes.values()):
+                had += 1
+                continue
+            _save(_wish(title, kind, year))
+            added += 1
+    _wake.set()
+    return {"added": added, "had": had}
+
+
 def _choices(quality, to):
     """The quality and the place a title downloads to. Empty means as in Settings, and this Mac or server."""
     if quality not in (None, "") and quality not in QUALITIES[:3]:
@@ -56,18 +81,19 @@ def change(wish_id, quality=None, to=None):
     _wake.set()
 
 
-def add_episodes(title, episodes, better=""):
-    """Chosen episodes of a show, each of them once. `better` is the quality the user has, and wants to replace."""
-    title, pairs = str(title or ""), _pairs(episodes)
+def add_episodes(title, episodes, better="", quality=None, to=None):
+    """Chosen episodes of a show, each of them once. `better` is the quality the user has, and wants to replace.
+    `quality` and `to` are the choices for these episodes, as for a title."""
+    title, pairs, choices = str(title or ""), _pairs(episodes), _choices(quality, to)
     if not config["sources"]:
         raise Problem("Choose your sources in Settings first")
     with lock:
         wish = next((wish for wish in wishes.values() if _same(wish, title, "tv", "", better) and wish.get("only")), None)
         if wish:
             pairs = sorted(pairs | {tuple(pair) for pair in wish["only"]})
-            _save(dict(wish, only=[list(pair) for pair in pairs], checked=0))
+            _save(dict(wish, only=[list(pair) for pair in pairs], checked=0, **choices))
         else:
-            _save(dict(_wish(title, "tv", "", better), only=[list(pair) for pair in sorted(pairs)]))
+            _save(dict(_wish(title, "tv", "", better), only=[list(pair) for pair in sorted(pairs)], **choices))
     _wake.set()
 
 

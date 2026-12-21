@@ -8,7 +8,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import catalog, pictures, posters, watch
+from . import catalog, home, opensubs, pictures, posters, shelf, subtitles, watch
 from .names import VIDEO, ext_of
 from .net import Problem
 from .state import config, lock, save_config
@@ -66,13 +66,28 @@ def library():
     rows = [row for row in catalog.at_home() if ext_of(row["file"]) in VIDEO and row.get("kind") in ("movie", "tv") and not row.get("worse")]
     return [{"key": "local:" + row["file"], "title": row.get("title") or row["name"], "year": row.get("year", ""),
              "kind": row["kind"], "season": row.get("season", 0), "episode": row.get("episode", 0), "extra": row.get("extra", ""),
-             "source": "Local", "videos": 1, "picture": False, "seen": watch.seen("local:" + row["file"])}
+             "source": "Local", "videos": 1, "picture": False, "seen": shelf.seen_anywhere("local:" + row["file"])}
             for row in rows]
 
 
+def send_link(body):
+    """A magnet link sent from a phone at home: it downloads on the Mac, as if it was pasted there. Nothing else can be sent."""
+    link = str(body.get("url") or "").strip()
+    if not link.lower().startswith("magnet:?") or len(link) > 8000:
+        raise Problem("Only a magnet link can be sent")
+    home.add(link, "")
+
+
 class Handler(BaseHTTPRequestHandler):
+    # One connection carries many requests. A TV that opens a new one for every part of a film looks up
+    # reelhaul.local again each time, and that lookup can take longer than the part itself.
+    protocol_version = "HTTP/1.1"
+    timeout = 60  # a connection nobody uses closes
+
     def reply(self, code, body, kind="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        if code >= 400:
+            self.close_connection = True  # whatever the request still had unread must not become the next one
         self.send_response(code)
         for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))), ("Cache-Control", cache),
                             ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", _POLICY)):
@@ -88,7 +103,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(_PAGE_DIR, name), "rb") as f:
                 return self.reply(200, f.read(), kind)
         if path == "/api/status":
-            return self.reply(200, {"player": watch.ready(), "subtitles": {"languages": config["subtitles"]}, "tv": True})
+            return self.reply(200, {"player": watch.ready(), "tv": True, "subtitles": {
+                "languages": config["subtitles"], "all": list(subtitles.LANGUAGES), "fetch": opensubs.ready()}})
         if path == "/api/files":
             return self.reply(200, {"files": library(), "version": 1, "missing": {}})
         if path in ("/api/picture", "/api/poster"):
@@ -103,9 +119,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("X-Reelhaul") != "1":
             return self.reply(403, {"error": "Forbidden"})
-        actions = {"/api/watch": lambda body: watch.start(body.get("key")),
+        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound")),
+                   "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
                    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
-                   "/api/watch/stop": lambda body: watch.stop()}
+                   "/api/watch/stop": lambda body: watch.stop(),
+                   "/api/send": send_link}
         action = actions.get(self.path)
         if not action:
             return self.reply(404, {"error": "Not found"})

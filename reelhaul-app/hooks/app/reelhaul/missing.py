@@ -91,6 +91,18 @@ def _episodes_of(title, mine):
     return best
 
 
+def upcoming():
+    """{title: [[season, episode, airtime]]} of episodes of shows on the disk that are not out yet, or came out today."""
+    soon = time.time() - 86400
+    found = {}
+    for title in _shows():
+        episodes = (_lists.get(norm(title)) or {}).get("episodes") or []
+        later = [each for each in episodes if each[2] > soon]
+        if later:
+            found[title] = later
+    return found
+
+
 def for_page():
     """{title: [{"season", "episodes", "whole"}]} of what was on television and is not on the disk."""
     if not config["missing"]:

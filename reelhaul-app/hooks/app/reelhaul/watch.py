@@ -26,44 +26,68 @@ _PLAYS = {"h264", "hevc"}  # what Apple's player shows on every Apple silicon Ma
 _DONE = 0.92  # past this part of a film, it counts as watched
 
 _lock = threading.Lock()
-_now = {"id": "", "process": None}
+_now = {"id": "", "process": None, "path": "", "folder": "", "texts": None}
 
 
 def ready():
     return bool(FFMPEG) and os.path.isfile(FFMPEG)
 
 
-def start(key):
-    """Prepare a video from the library and say where it can be played."""
+def start(key, sound=None):
+    """Prepare a video from the library and say where it can be played. `sound` is the number of a sound track."""
     if not ready():
         raise Problem("Playing needs Reelhaul for Mac")
     path = _video(key)
     found = _inspect(path)
-    number = hashlib.sha256(("%s|%s" % (path, os.path.getmtime(path))).encode()).hexdigest()[:16]
+    chosen = _audio(found, sound)
+    number = hashlib.sha256(("%s|%s|%s" % (path, os.path.getmtime(path), chosen and chosen["index"])).encode()).hexdigest()[:16]
     folder = os.path.join(CACHE, number)
     with _lock:
         if _now["id"] != number:
             _stop()
             _forget_others(number)
             os.makedirs(folder, exist_ok=True)
-            texts = _texts(path, found, folder)
             if not os.path.exists(os.path.join(folder, "done")):
-                _now["process"] = _package(path, found, folder)
-            _now["id"] = number
-            save_texts(folder, texts)
+                _now["process"] = _package(path, found, folder, chosen)
+            _now.update(id=number, path=path, folder=folder)
+            save_texts(folder, _texts(path, found, folder))
         texts = load_texts(folder)
     at = _position(key)
     _wait_for_start(folder, at)
-    return {"id": number, "title": _title(key), "duration": found["duration"], "at": at,
-            "texts": texts, "key": key, "audio": [(_audio(found) or {}).get("language", "")]}
+    return {"id": number, "title": _title(key), "duration": found["duration"], "at": at, "texts": texts, "key": key,
+            "audio": [dict(zip(("name", "detail"), _sound_name(each, i + 1)), index=each["index"]) for i, each in enumerate(found["audio"])],
+            "sound": chosen and chosen["index"]}
+
+
+def more_texts(key, language):
+    """Fetch subtitles in another language from Open Subtitles, for the video that is playing."""
+    from . import opensubs
+    path = _video(key)
+    if subtitles.code_of(language) != language or language not in subtitles.LANGUAGES:
+        raise Problem("Unknown language")
+    row = next((row for row in catalog.at_home() if row["file"] == key[6:]), None)
+    if not row:
+        raise Problem("This video is gone. Reelhaul will look again.")
+    if not opensubs.fetch(row, language, path):
+        raise Problem("Open Subtitles has nothing in %s for this one yet" % subtitles.full_name(language))
+    with _lock:
+        if _now.get("path") != path:
+            raise Problem("Start the video again")
+        save_texts(_now["folder"], _texts(path, _inspect(path), _now["folder"]))
+        return load_texts(_now["folder"])
 
 
 def file(number, name):
     """One part of a prepared video: (bytes, kind), or None."""
     if not re.fullmatch(r"[0-9a-f]{16}", str(number)) or not _SAFE.match(str(name)):
         return None
+    where = os.path.join(CACHE, number, name)
+    if name.endswith(".vtt"):
+        making = _now["texts"]
+        if making and making.is_alive() and _now["id"] == number and not os.path.exists(where):
+            making.join(180)  # subtitles inside the film are read in the background, while it already plays
     try:
-        with open(os.path.join(CACHE, number, name), "rb") as f:
+        with open(where, "rb") as f:
             data = f.read()
     except OSError:
         return None
@@ -79,9 +103,13 @@ def note(key, seconds, duration):
     places = load("watching.json")
     if duration > 0 and seconds / duration > _DONE:
         places.pop(key, None)
+        first = key not in places.get("_seen", {})
         places.setdefault("_seen", {})[key] = time.time()
+        if first:
+            from . import shelf
+            shelf.tell_emby(key)
     elif seconds > 30:
-        places[key] = round(seconds)
+        places[key] = [round(seconds), round(duration), round(time.time())]
     save("watching.json", places)
 
 
@@ -90,7 +118,8 @@ def seen(key):
 
 
 def _position(key):
-    return load("watching.json").get(key, 0)
+    place = load("watching.json").get(key, 0)
+    return place[0] if isinstance(place, list) else place
 
 
 def stop():
@@ -136,15 +165,24 @@ def _inspect(path):
     return dict(streams, duration=(int(duration[1]) * 3600 + int(duration[2]) * 60 + float(duration[3])) if duration else 0)
 
 
-def _audio(found):
-    """The sound in the language of the film: the first one, unless the user's own language is there too."""
+def _audio(found, sound=None):
+    """The sound track the viewer chose, or the one in the language of the film: the first one, unless the user's own language is there too."""
     sounds = found["audio"]
+    picked = [each for each in sounds if each["index"] == sound]
+    if picked:
+        return picked[0]
     mine = [sound for sound in sounds if sound["language"] and sound["language"] in config["subtitles"]]
     return (mine or sounds or [None])[0]
 
 
-def _package(path, found, folder):
-    video, sound = found["video"][0], _audio(found)
+def _sound_name(sound, number):
+    """("English", "5.1"), or ("Sound 2", "stereo") for a track that does not say its language."""
+    channels = re.search(r"\b(5\.1|7\.1|stereo|mono)\b", sound["rest"])
+    return subtitles.full_name(sound["language"]) or "Sound %d" % number, channels[1] if channels else ""
+
+
+def _package(path, found, folder, sound):
+    video = found["video"][0]
     command = [FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", path, "-map", "0:%d" % video["index"]]
     if video["codec"] in _PLAYS:
         command += ["-c:v", "copy"] + (["-tag:v", "hvc1"] if video["codec"] == "hevc" else [])
@@ -202,27 +240,52 @@ def _forget_others(keep):
 
 # ---------- subtitles ----------
 def _texts(path, found, folder):
-    """Every subtitle for this video: the files beside it, then those inside it. The user's language comes first."""
+    """Every subtitle for this video: the files beside it, then those inside it. The user's language comes first.
+
+    Files beside it are small and ready at once. Those inside are read in one pass in the background: reading them
+    means reading the whole film, and the film should not wait for that."""
     texts, own = [], stem(os.path.basename(path)).lower() + "."
     folder_of_video = os.path.dirname(path)
     for name in sorted(os.listdir(folder_of_video)):
         if subtitles.is_subtitle(name) and name.lower().startswith(own) and ext_of(name) in (".srt", ".vtt"):
             language = subtitles.code_of(stem(name)[len(own) - 1:].strip(".").split(".")[0])
-            texts.append({"language": language, "from": os.path.join(folder_of_video, name)})
+            texts.append({"language": language, "from": os.path.join(folder_of_video, name), "where": "beside"})
     for stream in found["text"]:
         if stream["codec"] in ("subrip", "ass", "ssa", "webvtt", "mov_text", "text"):
-            texts.append({"language": stream["language"], "stream": stream["index"]})
+            texts.append({"language": stream["language"], "stream": stream["index"], "where": "inside"})
     texts.sort(key=lambda text: text["language"] not in config["subtitles"])
-    shown = []
+    shown, inside = [], []
     for number, text in enumerate(texts[:20]):
         name = "text%d.vtt" % number
-        if not os.path.exists(os.path.join(folder, name)):
-            try:
-                _make_vtt(path, text, os.path.join(folder, name))
-            except (OSError, subprocess.SubprocessError, ValueError):
-                continue
-        shown.append({"file": name, "language": text["language"], "name": _language_name(text["language"], len(shown) + 1)})
+        out = os.path.join(folder, name)
+        if not os.path.exists(out):
+            if "stream" in text:
+                inside.append((text["stream"], out))
+            else:
+                try:
+                    _make_vtt(path, text, out)
+                except (OSError, ValueError):
+                    continue
+        shown.append({"file": name, "language": text["language"], "name": _language_name(text["language"], len(shown) + 1),
+                      "where": text["where"]})
+    if inside:
+        _now["texts"] = threading.Thread(target=_read_inside, args=(path, inside), daemon=True)
+        _now["texts"].start()
     return shown
+
+
+def _read_inside(path, streams):
+    """All subtitles inside a film, in one reading of it."""
+    command = [FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", path]
+    for stream, out in streams:
+        command += ["-map", "0:%d" % stream, "-c:s", "webvtt", "-f", "webvtt", out + ".part"]
+    try:
+        subprocess.run(command, timeout=900, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for _, out in streams:
+        if os.path.exists(out + ".part"):
+            os.replace(out + ".part", out)
 
 
 def _make_vtt(path, text, out):
@@ -234,10 +297,6 @@ def _make_vtt(path, text, out):
             words = "WEBVTT\n\n" + re.sub(r"(\d\d:\d\d:\d\d),(\d\d\d)", r"\1.\2", words.replace("\r\n", "\n"))
         with open(out, "w", encoding="utf-8") as f:
             f.write(words)
-    else:
-        subprocess.run([FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", path, "-map",
-                        "0:%d" % text["stream"], "-c:s", "webvtt", "-f", "webvtt", out], check=True, timeout=300,
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def _is_utf8(raw):
