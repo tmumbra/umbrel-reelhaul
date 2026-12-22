@@ -34,15 +34,25 @@ class MacFolders(test_home.LocalApp):
         self.assertTrue(os.path.isfile(os.path.join(self.library, "Some Film (2011)", "Some.Film.2011.1080p.mkv")))
         self.until(lambda: "Some.Film.2011.1080p.mkv" in self.files())
 
-    def test_the_users_own_files_in_downloads_are_not_media(self):
-        for name in ("Invoice.pdf", "Screen Recording.mov", "Song.mp3", "Holiday/Clip.mp4"):
+    def test_films_and_music_already_in_downloads_show_and_papers_do_not(self):
+        for name in ("Invoice.pdf", "Holiday/Photo.jpg", "Notes.txt", "Some.app/Contents/Beep.mp3", ".hidden.mp4"):
+            self.put(name, b"x" * 2000)
+        for name in ("My Film.mp4", "Song.mp3", "Holiday/Clip.mp4"):
             self.put(name, b"x" * 2000)
         self.post("/api/refresh", {})
         self.on()
         self.add("Some.Book", ("Some.Book/Some.Book.epub", b"book"), number=2)
         self.item("done")
         self.until(lambda: "Some.Book.epub" in self.files())
-        self.assertEqual(sorted(self.files()), ["Some.Book.epub"])
+        self.assertEqual(sorted(self.files()), ["Clip.mp4", "My Film.mp4", "Some.Book.epub", "Song.mp3"])
+
+    def test_deleting_the_users_own_film_leaves_everything_around_it(self):
+        self.put("Holiday/Clip.mp4", b"x" * 2000)
+        self.put("Holiday/Photo.jpg", b"x" * 2000)
+        self.post("/api/refresh", {"disk": True})
+        self.until(lambda: "Clip.mp4" in self.files())
+        self.assertEqual(self.post("/api/delete", {"keys": [self.files()["Clip.mp4"]["key"]]})[0], 200)
+        self.assertEqual(os.listdir(os.path.join(self.library, "Holiday")), ["Photo.jpg"])
 
     def test_each_kind_may_get_its_own_folder_and_two_may_share_one(self):
         self.assertEqual(self.post("/api/folder", {"folders": {"movie": "Films", "tv": "Films", "music": "Music"}})[0], 200)
