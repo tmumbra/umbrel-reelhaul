@@ -19,7 +19,7 @@ export function resultsCard(query, back = () => {}) {
   const said = make('p', 'dim');
   const later = make('div', 'later');
   const known = new Map();  // title -> {now, tile}
-  const card = make('section', 'card results', make('div', 'top', make('h2', '', 'Results'), total), tiles, said, later);
+  const card = make('section', 'card results', make('div', 'top', make('h2', '', 'Look what the cat dragged in'), total), tiles, said, later);
   const show = ({titles, silent, busy, resting = []}) => {
     const fresh = new Set();
     for (const title of titles) {
@@ -39,12 +39,12 @@ export function resultsCard(query, back = () => {}) {
       known.delete(id);
     }
     total.textContent = known.size ? count(known.size, 'title') : '';
-    const texts = [!known.size && !busy.length && `Nothing found for “${query}”`, busy.length && `Still searching ${busy.join(', ')}`,
+    const texts = [!known.size && !busy.length && `Nothing found for “${query}”. Try fewer words, or check the spelling. We won’t tell`, busy.length && `Still searching ${busy.join(', ')}`,
       silent.length && `No answer from ${silent.join(', ')}`,
       resting.length && `${resting.join(', ')} ${resting.length > 1 ? 'are' : 'is'} skipped for half an hour, because ${resting.length > 1 ? 'they' : 'it'} did not answer twice`].filter(Boolean);
     said.textContent = texts.join('. ');
     said.hidden = !texts.length;
-    later.replaceChildren(make('p', 'dim', 'Not available yet? Schedule it, and it downloads as soon as it is.'),
+    later.replaceChildren(make('p', 'dim', 'Not out yet? Reelhaul waits, so you don’t have to'),
       button('', 'Schedule', () => askSchedule(query, titles[0]?.kind === 'tv' ? 'tv' : 'movie')));
   };
   return {card, show};
@@ -59,8 +59,8 @@ function titleTile(title, back) {
   const open = button('title', cover('poster', name, [], {kind, title: name, year}), press);
   open.title = name;
   open.append(make('b', '', name), make('span', 'dim', (single ? [year, ...about(versions[0])] : [year, kind === 'tv' ? 'TV show' : `${parts.length} versions`]).filter(Boolean).join(', ')),
-    make('span', 'dim', single ? have ? `On ${here()}` : label || count(versions.length, 'version') : kind === 'tv' ? 'Seasons and episodes' : 'Choose what you need'));
-  return make('div', 'tile', open, single ? get(versions[0]) : button('', kind === 'tv' ? 'Seasons' : 'Choose', press));
+    make('span', 'dim', single ? have ? `On ${here()}` : label || count(versions.length, 'version') : kind === 'tv' ? 'Binge responsibly' : 'Same film, different outfits'));
+  return make('div', 'tile', open, single ? get(versions[0]) : button('', kind === 'tv' ? 'Pick seasons' : 'Pick a version', press));
 }
 
 /** Everything that can be downloaded of one title. */
@@ -86,10 +86,10 @@ function partLine({label, have, versions}) {
   }
   const inside = make('div', 'inside');
   inside.hidden = true;
-  const opener = button('', 'Versions', () => {
+  const opener = button('', 'More versions', () => {
     if (!inside.children.length) inside.append(...others.map(versionLine));
     inside.hidden = !inside.hidden;
-    opener.textContent = inside.hidden ? 'Versions' : 'Hide';
+    opener.textContent = inside.hidden ? 'More versions' : 'Fewer versions';
     opener.setAttribute('aria-expanded', !inside.hidden);
   });
   opener.setAttribute('aria-expanded', false);

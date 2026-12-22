@@ -51,7 +51,7 @@ export function missingCard({title, files}, inside = false) {
     if (all.disabled) [all, ...list.querySelectorAll('button')].forEach(added);
   });
   const list = make('div', 'found');
-  const name = inside ? [make('h2', '', 'Missing')] : [cover('mini', title, files), make('div', 'grow', make('h2', '', title), make('p', 'dim', `${count(missingIn({title}), 'episode')} missing`))];
+  const name = inside ? [make('h2', '', 'Holes in the cheese')] : [cover('mini', title, files), make('div', 'grow', make('h2', '', title), make('p', 'dim', `${count(missingIn({title}), 'episode')} missing`))];
   const card = make('section', 'card results show', make('div', 'top', ...name, all), list);
   let again = null;
   if (hasSources()) {

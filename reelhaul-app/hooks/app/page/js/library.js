@@ -1,4 +1,5 @@
 // The titles of one place: a shelf of the library, a cloud, or what a search found. And one title from the inside.
+import {followButton} from './journey.js';
 import {send} from './api.js';
 import {icon} from './art.js';
 import {all, button, byId, checkbox, count, enter, make, readable, segmented} from './dom.js';
@@ -8,7 +9,6 @@ import {attempt, confirmDelete, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, entries, HERE, here, KINDS, lines, onServer, reload, store, videosIn, withCopies, worthDownloading} from './store.js';
 import {canPlay, playAddress, playButton} from './player.js';
-import {turnOn} from './turnon.js';
 
 /** The one search field. It belongs to the page it searches, under its title. */
 export const field = byId('search');
@@ -37,10 +37,10 @@ function sizeOf({kind, files, size}) {
 /** name -> [label, which files count, what an empty list says] */
 const FILTERS = {
   all: ['All', () => true],
-  missing: ['Missing', null, 'No missing episodes'],
-  worse: ['Duplicates', file => file.worse, 'No duplicates'],
-  watched: ['Watched', file => file.watched?.length, 'Nothing watched yet'],
-  low: ['Low quality', file => file.low, 'Nothing below your preferred quality'],
+  missing: ['Missing', null, 'No missing episodes. A complete collection, how rare'],
+  worse: ['Duplicates', file => file.worse, 'No duplicates. Every film is one of a kind. Like you'],
+  watched: ['Watched', file => file.watched?.length, 'Nothing watched yet. All work and no popcorn'],
+  low: ['Low quality', file => file.low, 'Nothing below your quality. Crisp all the way down'],
 };
 
 /** In a filter an entry holds only the files that fit, so "Delete" never touches another one. */
@@ -299,7 +299,7 @@ export function showTitle(id) {
   const hero = make('section', 'card hero', cover('poster', entry.title, entry.files),
     make('div', 'grow', make('h1', '', entry.title), make('p', 'dim'), make('div', 'actions')));
   const back = button('back', icon('back'), () => history.back());
-  back.append('Back');
+  back.append(`Back to ${KINDS[entry.kind].name}`);
   byId('content').replaceChildren(back, hero, make('div', 'sections'));
   drawInside(entry);
   return entry;
@@ -309,12 +309,12 @@ function sections({kind, files}) {
   const order = (a, b) => a.season - b.season || a.episode - b.episode || (a.episode && lines(b) - lines(a)) || a.path.join('/').localeCompare(b.path.join('/'), undefined, {numeric: true})
     || a.name.localeCompare(b.name, undefined, {numeric: true});
   const sorted = [...files].sort(order);
-  if (kind === 'music') return [['Tracks', sorted]];
+  if (kind === 'music') return [['Side A', sorted]];
   if (kind === 'other') return [['Files', sorted]];
   const [main, extras] = [sorted.filter(file => !file.extra), sorted.filter(file => file.extra)];
-  const found = kind === 'movie' ? [['Movie', main]]
+  const found = kind === 'movie' ? [['The main feature', main]]
     : [...new Set(main.map(file => file.season))].map(season => [season ? 'Season ' + season : 'Episodes', main.filter(file => file.season === season)]);
-  return [...found, ['Extras', extras]].filter(([, inner]) => inner.length);
+  return [...found, ['Bonus round', extras]].filter(([, inner]) => inner.length);
 }
 
 function nameOf(file, twice) {
@@ -369,22 +369,7 @@ function drawInside(entry) {
     play.classList.add('with-icon');
     byId('content').querySelector('.hero .actions').prepend(play);
   }
-  if (entry.kind === 'tv' && entry.source === HERE && !picked.length) byId('content').querySelector('.hero .actions').append(followButton(entry));
-}
-
-/** Follow a show: every new episode downloads by itself. Pressed again, it stops. */
-function followButton(entry) {
-  const wish = store.status.schedule.find(each => each.kind === 'tv' && !each.only.length && !each.better && each.title.toLowerCase() === entry.title.toLowerCase());
-  const element = button('', wish ? 'Following' : 'Follow', () => attempt(async () => {
-    if (wish) await send('schedule/remove', {id: wish.id});
-    else {
-      if (!store.status.home.on && !await turnOn()) return;
-      await send('schedule', {title: entry.title, kind: 'tv'});
-    }
-    refreshLibrary();
-  }));
-  element.title = wish ? 'New episodes download by themselves. Press to stop.' : 'Download every new episode by itself';
-  return element;
+  if (entry.kind === 'tv' && entry.source === HERE && !picked.length) byId('content').querySelector('.hero .actions').append(followButton(entry.title));
 }
 
 // ---------- when something changed ----------

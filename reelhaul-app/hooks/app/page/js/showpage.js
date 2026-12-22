@@ -7,8 +7,10 @@ import {attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, here, store} from './store.js';
 import {turnOn} from './turnon.js';
+import {followButton, offerFollow, wishFor} from './journey.js';
+import {QUALITIES, lastQuality, qualityLine, rememberQuality} from './quality.js';
 
-const QUALITIES = ['2160p', '1080p', '720p'];
+const short = seconds => new Date(seconds * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
 const day = seconds => new Date(seconds * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
 const month = seconds => new Date(seconds * 1000).toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
 const listed = words => (words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words.at(-1) : words[0] || '');
@@ -34,7 +36,7 @@ export async function openShow(found, back) {
   try {
     show = await send('show', {title: found.year ? `${found.title} ${found.year}` : found.title});
   } catch (error) {
-    place.replaceChildren(backButton('Results', back), make('section', 'card wait', make('p', 'bad', error.message)));
+    place.replaceChildren(backButton('Back to results', back), make('section', 'card wait', make('p', 'bad', error.message)));
     return;
   }
   drawShow(show, found, back);
@@ -52,26 +54,15 @@ function drawShow(show, found, back) {
   const about = ['TV show', show.year && `since ${show.year}`].filter(Boolean).join(', ') + '. '
     + [`${count(out.length, 'season')} out`, coming && `Season ${coming.season} comes on ${day(coming.starts)}`,
       !coming && show.status === 'Ended' && 'The end. No more seasons'].filter(Boolean).join(', ');
-  const follow = button('main', show.following ? 'Following' : 'Follow', async () => {
-    if (await attempt(() => send('schedule', {title: show.title, kind: 'tv'}))) {
-      Object.assign(follow, {textContent: 'Following', disabled: true});
-      notice('Every new episode downloads by itself');
-    }
-  });
-  follow.disabled = show.following || show.status === 'Ended';
+  const follow = followButton(show.title);
+  if (show.status === 'Ended' && !wishFor(show.title)) follow.disabled = true;
   const rows = show.seasons.filter(season => season.out || season.starts > Date.now() / 1000).map(season => {
     const {whole, episodes} = versionsOf(found.parts, season.season);
     const qualities = qualitiesIn([...whole, ...[...episodes.values()].flat()]);
     if (!season.out) {
-      const soon = button('', 'Schedule', () => attempt(async () => {
-        await send('schedule', {title: show.title, kind: 'tv'});
-        Object.assign(soon, {textContent: 'Scheduled', disabled: true});
-      }));
-      soon.disabled = show.following;
-      if (show.following) soon.textContent = 'Scheduled';
       return make('div', 'row', make('span', 'badge', icon('calendar')), make('div', 'grow', make('b', '', `Season ${season.season}`),
         make('p', 'dim', season.starts ? `Not out yet. Comes on ${day(season.starts)}` : 'Not out yet')),
-      make('div', 'end', make('span', 'pill-soon', 'Upcoming'), soon));
+      make('div', 'end', make('span', 'pill-soon', season.starts ? `Comes ${short(season.starts)}` : 'Coming soon')));
     }
     const complete = season.out === season.episodes.length;
     const text = [count(season.episodes.length, 'episode'), complete ? 'complete' : `${season.out} out since ${month(season.starts)}`].join(', ')
@@ -82,16 +73,16 @@ function drawShow(show, found, back) {
       make('div', 'end', ...(have ? [make('span', 'dim', have)] : []), make('span', 'chev', icon('next'))));
     return line;
   });
-  byId('found').replaceChildren(backButton('Results', back),
+  byId('found').replaceChildren(backButton('Back to results', back),
     make('section', 'card hero', cover('poster', show.title, [], {kind: 'tv', title: show.title, year: show.year}),
-      make('div', 'grow', make('h1', '', show.title), make('p', 'dim', about), make('div', 'actions', follow))),
-    make('section', '', label('Seasons', make('span', 'dim', 'Choose a season to see its episodes')), make('div', 'card list', ...rows)));
+      make('div', 'grow', make('h1', '', show.title), make('p', 'dim', about), make('div', 'actions', follow), ...(follow.disabled ? [] : [qualityLine(() => wishFor(show.title))]))),
+    make('section', '', label('Pick a season, any season', make('span', 'dim', 'Its episodes are inside')), make('div', 'card list', ...rows)));
 }
 
 function drawSeason(show, season, found, back) {
   const {whole, episodes} = versionsOf(found.parts, season.season);
   const offered = qualitiesIn([...whole, ...[...episodes.values()].flat()]);
-  let quality = offered.includes(store.status.search.quality) ? store.status.search.quality : offered[0] || store.status.search.quality;
+  let quality = offered.includes(lastQuality()) ? lastQuality() : offered[0] || lastQuality();
   const missing = season.episodes.filter(episode => episode.out && !episode.have);
   const picked = new Set(missing.map(episode => episode.episode));
   const about = make('p', 'dim');
@@ -120,11 +111,11 @@ function drawSeason(show, season, found, back) {
       });
       box.disabled = !episode.out || episode.have;
       return make('label', 'episode', box, make('span', 'name', `Episode ${episode.episode}${episode.name ? ', ' + episode.name : ''}`),
-        make('span', 'dim size', detail), make('span', 'have', episode.have ? 'In library' : ''));
+        make('span', 'dim size', detail), make('span', 'have', episode.have ? 'In your library' : ''));
     }));
   };
   const qualities = segmented('Quality', QUALITIES.map(each => [each, each]), quality, value => {
-    quality = value;
+    rememberQuality(quality = value);
     draw();
   });
 
@@ -146,6 +137,7 @@ function drawSeason(show, season, found, back) {
       notice(later.length && !single.length && !usePack ? 'Scheduled. They download as soon as they are found'
         : later.length ? `Added to your downloads. ${count(later.length, 'episode')} follow when found` : 'Added to your downloads');
       picked.clear();
+      if (season === show.seasons.filter(each => each.out).at(-1)) offerFollow(show);
     }
     draw();
   }
@@ -156,8 +148,8 @@ function drawSeason(show, season, found, back) {
     if (on) missing.forEach(episode => picked.add(episode.episode));
     draw();
     head.querySelector('input').checked = on;
-  }), make('h2', '', 'Episodes'), make('span', 'dim', 'Tick what you want'));
-  byId('found').replaceChildren(backButton(show.title, back),
+  }), make('h2', '', 'Take your pick'), make('span', 'dim', 'Tick the episodes you want'));
+  byId('found').replaceChildren(backButton(`Back to ${show.title}`, back),
     make('section', 'card hero', cover('poster', show.title, [], {kind: 'tv', title: show.title, year: show.year}),
       make('div', 'grow', make('h1', '', `Season ${season.season}`), about, make('div', 'actions', qualities, go))),
     make('section', 'card', head, list));
@@ -172,7 +164,7 @@ export async function comingFilm(query) {
     return null;
   }
   if (!film?.date || film.out) return null;
-  let quality = store.status.search.quality;
+  let quality = lastQuality();
   let to = 'here';
   const clouds = Object.entries(CLOUDS).filter(([service]) => store.status.services[service].set);
   const go = button('main', 'Schedule', () => attempt(async () => {
@@ -180,10 +172,10 @@ export async function comingFilm(query) {
     Object.assign(go, {textContent: 'Scheduled', disabled: true});
     notice(`Scheduled for ${day(film.date)}`);
   }));
-  const place = here() === 'this Mac' ? 'This Mac' : 'This server';
+  const place = here() === 'this Mac' ? 'This Mac' : 'This Umbrel';
   return make('section', 'card hero', cover('poster', film.title, [], {kind: 'movie', title: film.title, year: film.year}),
     make('div', 'grow', make('h1', '', film.title),
       make('p', 'dim', `Movie, ${film.year}. In cinemas on ${day(film.date)}. Reelhaul downloads it as soon as it is out`),
-      make('div', 'actions', segmented('Quality', QUALITIES.map(each => [each, each]), quality, value => (quality = value)),
-        ...(clouds.length ? [segmented('Save to', [['here', place], ...clouds], to, value => (to = value))] : []), go)));
+      make('div', 'actions', segmented('Quality', QUALITIES.map(each => [each, each]), quality, value => rememberQuality(quality = value)),
+        ...(clouds.length ? [segmented('Download to', [['here', place], ...clouds], to, value => (to = value))] : []), go)));
 }

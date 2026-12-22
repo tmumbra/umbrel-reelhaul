@@ -28,10 +28,10 @@ function drawHome() {
   const shows = new Map();
   for (const file of store.files.filter(each => each.kind === 'tv' && !each.extra)) shows.set(file.title, [...(shows.get(file.title) || []), file]);
   document.getElementById('content').replaceChildren(
-    shelf('Movies', movies.map(film => tile(film.title, [film], 'movie', () => (location.hash = playAddress(film)), film.seen ? 'Watched' : film.year))),
-    shelf('TV shows', [...shows].sort(([a], [b]) => a.localeCompare(b)).map(([title, episodes]) =>
+    shelf('Tonight’s feature presentation', movies.map(film => tile(film.title, [film], 'movie', () => (location.hash = playAddress(film)), film.seen ? 'Watched' : film.year))),
+    shelf('Just one more episode', [...shows].sort(([a], [b]) => a.localeCompare(b)).map(([title, episodes]) =>
       tile(title, episodes, 'tv', () => (location.hash = '#show/' + encodeURIComponent(title)), `${episodes.length} episodes`))));
-  if (!movies.length && !shows.size) document.getElementById('content').append(make('p', 'dim', 'Nothing to watch yet.'));
+  if (!movies.length && !shows.size) document.getElementById('content').append(make('p', 'dim', 'Nothing to watch yet. The popcorn can wait.'));
   document.getElementById('content').append(sendCard());
 }
 
@@ -52,7 +52,7 @@ function sendCard() {
     }
     go.disabled = false;
   });
-  return make('section', 'shelf', make('h2', '', 'Send to the Mac'), make('div', 'card send', field, go), said);
+  return make('section', 'shelf', make('h2', '', 'Phone home'), make('div', 'card send', field, go), said);
 }
 
 function drawShow(title) {

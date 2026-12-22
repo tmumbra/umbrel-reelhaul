@@ -83,7 +83,7 @@ async function search(query) {
   last = null;
   const said = make('p', 'dim', `Searching ${Object.values(sources).join(', ')}`);
   byId('found').replaceChildren(make('section', 'card wait', make('b', '', query), said));
-  const patience = setTimeout(() => (said.textContent = 'Still searching. The first search takes a little longer.'), 8000);
+  const patience = setTimeout(() => (said.textContent = 'Still searching. The first search is always slow, like the first pancake.'), 8000);
   try {
     const coming = comingFilm(query);  // a film that is not out yet comes first, with its date
     let result = await send('search', {query});
@@ -112,7 +112,7 @@ function offer(link, {title, details, kind: guess}) {
   const saves = make('p', 'dim');
   const picture = cover('mini', title || 'Download', [], {kind: guess, title});
   const draw = () => {
-    saves.textContent = `Saves to ${store.status.root} / ${store.status.folders[kind]}`;
+    saves.textContent = `Saves to ${[store.status.root, store.status.folders[kind]].filter(Boolean).join(' / ')}`;
   };
   const off = !store.status.home.on;
   const go = button('main', off ? 'Turn on and download' : 'Download', async () => {
@@ -127,13 +127,18 @@ function offer(link, {title, details, kind: guess}) {
     byId('found').replaceChildren();
     byId('get').focus();
   });
-  const choice = segmented('Media type', Object.entries(KINDS).map(([value, {one}]) => [value, one]), kind, value => {
+  const choice = segmented('Type', Object.entries(KINDS).map(([value, {one}]) => [value, one]), kind, value => {
     kind = value;
     draw();
   });
   draw();
+  choice.hidden = true;
+  const change = button('', 'Change', () => {
+    choice.hidden = false;
+    change.remove();
+  });
   byId('found').replaceChildren(make('section', 'card offer', picture,
-    make('div', 'grow', make('b', '', title), ...(details ? [make('p', 'dim', details)] : []), saves), choice, go));
+    make('div', 'grow', make('b', '', title), ...(details ? [make('p', 'dim', details)] : []), saves), change, choice, go));
 }
 
 /** Shows a magnet link that comes from another page or from the Mac. The user still presses Download. */

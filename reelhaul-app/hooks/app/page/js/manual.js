@@ -51,7 +51,7 @@ const steps = () => {
     done: home.items.length > 0, go: ['Open Downloads', '#download']},
     {name: 'Watch it arrive', text: 'Downloads shows a bar that grows, the time left, and buttons to pause or stop. '
       + 'When it is done, a small dot appears next to Downloads in the menu. A dot. Not a brass band. The brass band was considered, and found to be too loud.',
-    picture: screen(bar('Nosferatu, 4 min left', 64), bit('check', 'Ready', pill('Open'))),
+    picture: screen(bar('Nosferatu, 4 min left', 64), bit('check', 'Fresh out of the oven', pill('Open'))),
     done: store.files.some(file => file.source === 'Local'), go: ['Open Downloads', '#download']},
     {name: 'Not out yet?', text: 'Search for it anyway. Under the results, press Schedule. Reelhaul checks quietly and downloads it the moment it exists. '
       + 'You may now stop refreshing websites at three in the morning and go to bed like a reasonable person.',
@@ -60,14 +60,14 @@ const steps = () => {
     {name: 'Find your things later', text: 'Movies, TV shows, Music and Other media live in the menu on the left. The left. Your other left. '
       + 'Each has its own small search. A show keeps all its seasons together, like a family that actually gets along.',
     picture: screen(bit('movie', 'Movies', pill('12')), bit('tv', 'TV shows', pill('4'))), done: true, go: ['Open Movies', '#movie']},
-    {name: 'Follow a show', text: 'Open a show in your library and press Follow. Every new episode now downloads by itself, the way a cat comes home: '
+    {name: 'Follow a show', text: 'Open a show and press Follow. It goes on your Calendar, and Unfollow is right there too. Every new episode now downloads by itself, the way a cat comes home: '
       + 'unasked, and at odd hours. Got a feed from a site where you follow shows? Paste it in Settings, under Feed. Same idea, less cat.',
     picture: screen(bit('tv', 'Example Show', pill('Follow', 'here')), bit('list', 'Feed', pill('Add'))),
     done: store.status.schedule.some(wish => wish.kind === 'tv' && !wish.only.length) || !!store.status.feed?.url, go: ['Open TV shows', '#tv']},
     ...(store.status.player ? [{name: 'Watch it', text: 'Press Play on a poster or an episode. Subtitles appear in your language, a half-watched film goes on where you left it, '
       + 'and the next episode starts by itself. For a TV, iPad or phone at home: turn on Watch on other screens in Settings and open reelhaul.local. Popcorn is not included. We looked into it.',
     picture: screen(bit('play', 'Sintel', pill('Play', 'here')), bit('airplay', 'Watch on other screens', pill('On'))), done: !!store.status.share?.on, go: ['Open Movies', '#movie']}] : []),
-    {name: 'Tell Emby, if you have it', text: 'Settings, then Accounts, then Emby, then Connect. New titles appear in Emby by themselves, with subtitles. '
+    {name: 'Tell Emby, if you have it', text: 'Settings, then Friends with keys, then Emby, then Connect. New titles appear in Emby by themselves, with subtitles. '
       + 'No Emby? Then this step is already done. Have a biscuit.',
     picture: screen(bit('tv', 'Emby', pill('Connect', 'here')), bit('check', 'New title added')), done: services.emby.set || mac, go: ['Open Settings', '#settings']},
     {name: 'Stay up to date', text: `When a new Reelhaul is out, Overview says so in a green line. ${mac ? 'Press Update. Reelhaul fetches itself, closes, and opens again a little wiser.'

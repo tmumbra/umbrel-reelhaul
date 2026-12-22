@@ -1,12 +1,13 @@
-// The extras of the Overview: continue watching, a nearly full disk, copies of the same film and film series with a gap.
+// The extras of the Overview: a nearly full disk, copies of the same film and film series with a gap.
 // And the Calendar page. Each list ends in one button, and nothing happens until it is pressed.
 import {send} from './api.js';
 import {icon} from './art.js';
 import {button, byId, checkbox, count, make, readable} from './dom.js';
 import {ask, attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
-import {playAddress} from './player.js';
+import {looks} from './schedule.js';
 import {store} from './store.js';
+import {drop, followButton, setHalf, wishFor} from './journey.js';
 
 let asked = 0;
 let shown = '';
@@ -21,30 +22,15 @@ export async function drawShelf(place, now = false) {
   } catch {
     return;
   }
+  setHalf(shelf.continuing[0]);
   const drawn = JSON.stringify(shelf);
   if (drawn === shown && place.children.length) return;
   shown = drawn;
-  place.replaceChildren(...[continuing(shelf.continuing), space(shelf.space), copies(shelf.copies), sets(shelf.sets)].filter(Boolean));
+  place.replaceChildren(...[space(shelf.space), copies(shelf.copies), sets(shelf.sets)].filter(Boolean));
 }
 
 const label = (title, ...end) => make('div', 'label', make('h2', '', title), ...end);
 const named = ({title, kind, season, episode}) => (kind === 'tv' && season ? `${title}, Season ${season}, Episode ${episode}` : title);
-
-function continuing(list) {
-  if (!list.length || !store.status.player) return null;
-  return make('section', '', label('Continue watching'), make('div', 'row-of-posters', ...list.map(item => {
-    const left = item.duration && item.at ? Math.max(1, Math.round((item.duration - item.at) / 60)) : 0;
-    const tile = make('a', 'tile', cover('poster', item.title, [], item), make('b', '', item.title),
-      make('span', 'dim', item.next ? `Next: Episode ${item.episode}` : left ? `${left} min left` : item.kind === 'tv' ? `Episode ${item.episode}` : 'Go on'));
-    if (item.duration && item.at) {
-      const bar = make('span', 'progress');
-      bar.style.setProperty('--done', `${Math.round(item.at / item.duration * 100)}%`);
-      tile.firstChild.append(bar);
-    }
-    tile.href = playAddress(item);
-    return tile;
-  })));
-}
 
 /** Pressing Delete asks once more: deleted files are gone for good. */
 function confirmDelete(keys, what, done) {
@@ -72,7 +58,7 @@ function space(disk) {
     picked[on ? 'add' : 'delete'](item.key);
     draw();
   }), make('span', 'name', named(item)), make('span', 'dim size', `${readable(item.size)}, watched by ${item.who.join(' and ')}`)));
-  return make('section', '', label('Running out of room', make('span', 'dim', `${readable(disk.free)} left`)),
+  return make('section', '', label('The disk is getting cosy', make('span', 'dim', `${readable(disk.free)} left`)),
     make('div', 'card', make('p', 'dim say', disk.watched.length
       ? 'These were watched already, biggest first. Tick what can go, and the disk can breathe again.'
       : 'Nothing was watched yet, so Reelhaul has nothing to suggest. The disk is still nearly full.'),
@@ -92,7 +78,7 @@ function copies(groups) {
 
 function sets(list) {
   if (!list.length) return null;
-  return make('section', '', label('Complete the set'), make('div', 'card list', ...list.map(set => {
+  return make('section', '', label('So close to complete'), make('div', 'card list', ...list.map(set => {
     const go = button('wide', `Schedule ${count(set.missing.length, 'film')}`, async () => {
       try {
         const {added} = await send('sets/complete', {series: set.series});
@@ -118,31 +104,81 @@ const dayName = seconds => {
   return date.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
 };
 
+const shortDay = seconds => new Date(seconds * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'});
+let picked = 0;      // the day that was pressed
+let shownMonth = null;
+
+/** The month holds only what the user follows or scheduled. Under it are all of those, each with the button that takes it off. */
 export async function showCalendar() {
-  const list = make('div', '', make('section', 'card wait', make('p', 'dim', 'Looking at what comes…')));
-  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Calendar'),
-    make('p', 'dim', 'What comes in the next three months, for your shows and what you scheduled. Popcorn planning')), list);
+  const place = make('div', '', make('section', 'card wait', make('p', 'dim', 'Looking at what comes…')));
+  place.id = 'calendar';
+  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Calendar'), make('p', 'dim', 'What you follow, and when it comes. Popcorn planning, basically')), place);
+  picked = 0;
+  shownMonth = null;
+  await drawCalendar(place);
+}
+
+async function drawCalendar(place) {
   let days;
   try {
     days = await send('calendar');
   } catch (error) {
-    list.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
+    place.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
     return;
   }
-  if (!days.length) {
-    list.replaceChildren(make('section', 'card wait', make('b', '', 'A quiet season'),
-      make('p', 'dim', 'Nothing comes soon. Follow a show or schedule a film from a search, and its dates appear here.')));
-    return;
-  }
-  const groups = new Map();
-  for (const day of days) {
-    const name = dayName(day.date);
-    groups.set(name, [...groups.get(name) || [], day]);
-  }
-  list.replaceChildren(...[...groups].map(([name, items]) => make('section', '', label(name), make('div', 'card list', ...items.map(item =>
-    make('div', 'row', make('span', 'badge', icon(item.kind === 'tv' ? 'tv' : 'movie')), make('div', 'grow', make('b', '', item.title),
-      make('p', 'dim', item.what)), make('div', 'end', make('span', 'pill-soon', item.followed ? (item.kind === 'tv' ? 'Following' : 'Scheduled') : 'In your library'))))))));
+  const isMine = item => Boolean(wishFor(item.title, item.kind));
+  const mine = days.filter(isMine);
+  const start = seconds => new Date(seconds * 1000).setHours(0, 0, 0, 0);
+  shownMonth ||= new Date(mine.length ? start(mine[0].date) : Date.now());
+  const month = make('h2', '');
+  const grid = make('div', 'month');
+  const inside = make('div');
+  const takeOff = wish => (wish.kind === 'tv' ? followButton(wish.title) : button('', 'Remove', () => drop(wish)));
+  const row = (item, text, end) => make('div', 'row', cover('mini', item.title, [], item), make('div', 'grow', make('b', '', item.title), make('p', 'dim', text)), make('div', 'end', end));
+  const onDay = at => mine.filter(item => start(item.date) === at);
+  const pick = at => {
+    picked = at;
+    grid.querySelectorAll('button').forEach(each => each.setAttribute('aria-pressed', Number(each.dataset.at) === at));
+    const items = at ? onDay(at) : [];
+    inside.replaceChildren(...(at ? [label(dayName(at / 1000)), make('div', 'card list', ...(items.length
+      ? items.map(item => row(item, item.what, takeOff(wishFor(item.title, item.kind)))) : [make('p', 'dim row', 'Nothing on this day. Go outside, it is nice there')]))] : []));
+  };
+  const drawMonth = () => {
+    month.textContent = shownMonth.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+    const first = new Date(shownMonth.getFullYear(), shownMonth.getMonth(), 1);
+    const length = new Date(shownMonth.getFullYear(), shownMonth.getMonth() + 1, 0).getDate();
+    grid.replaceChildren(...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => make('span', 'dim', name)), ...Array.from({length: (first.getDay() + 6) % 7}, () => make('span')),
+      ...Array.from({length}, (_, i) => {
+        const at = new Date(first.getFullYear(), first.getMonth(), i + 1).getTime();
+        const items = onDay(at);
+        const element = button('', make('span', '', String(i + 1)), () => pick(at));
+        element.dataset.at = at;
+        element.setAttribute('aria-pressed', at === picked);
+        if (items.length) element.append(make('span', 'what', items.length > 1 ? `${items[0].title} +${items.length - 1}` : items[0].title));
+        return element;
+      }));
+  };
+  const turn = (name, by) => {
+    const element = button('round', icon(name), () => {
+      shownMonth = new Date(shownMonth.getFullYear(), shownMonth.getMonth() + by, 1);
+      drawMonth();
+    });
+    element.setAttribute('aria-label', by < 0 ? 'Previous month' : 'Next month');
+    return element;
+  };
+  const wishes = store.status.schedule.filter(wish => !wish.only.length);
+  const next = wish => mine.find(item => item.kind === wish.kind && item.title.toLowerCase() === wish.title.toLowerCase());
+  const rows = wishes.map(wish => ({wish, item: next(wish)})).sort((a, b) => (a.item?.date || Infinity) - (b.item?.date || Infinity))
+    .map(({wish, item}) => row(wish, item ? `${item.what}, ${shortDay(item.date)}` : wish.date && wish.pace ? 'Out already, ' + looks(wish) : 'No date yet. It appears above as soon as there is one', takeOff(wish)));
+  const others = [...new Map(days.filter(item => item.kind === 'tv' && !isMine(item)).map(item => [item.title, item])).values()];
+  place.replaceChildren(make('section', 'card', make('div', 'month-head', turn('back', -1), month, turn('next', 1)), grid), inside,
+    label('What you follow'), make('div', 'card list', ...(rows.length ? rows : [make('p', 'dim row', 'Nothing yet. Press Follow on a show, and its dates appear here')])),
+    ...(others.length ? [label('Coming, but not followed', make('span', 'dim', 'You have these shows already')), make('div', 'card list', ...others.map(item => row(item, `${item.what}, ${shortDay(item.date)}`, followButton(item.title))))] : []));
+  drawMonth();
+  pick(picked);
 }
+
+addEventListener('follows', () => byId('calendar') && drawCalendar(byId('calendar')));
 
 export const refreshCalendar = () => {};
 

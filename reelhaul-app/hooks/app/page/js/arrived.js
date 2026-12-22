@@ -6,12 +6,19 @@ import {attempt} from './notice.js';
 import {cover} from './pictures.js';
 import {entries, KINDS, store} from './store.js';
 import {canPlay, playAddress} from './player.js';
+import {offerUndo} from './journey.js';
 
 const list = make('div', 'jobs');
-const clear = button('', 'Clear list', () => attempt(() => send('forget')));
+const clear = button('', 'Clear list', () => takeOff('The list is clear. The files stay', readyTitles(store.status).flatMap(each => each.ids)));
 clear.title = 'Takes the titles off this list. The files stay.';
-const card = make('section', '', make('div', 'label', make('h2', '', 'Ready'), clear), make('div', 'card list', list));
+const card = make('section', '', make('div', 'label', make('h2', '', 'Fresh out of the oven'), clear), make('div', 'card list', list));
 let drawn = '';
+
+async function takeOff(said, ids) {
+  if (await attempt(async () => {
+    for (const id of ids) await send('forget', {id});
+  })) offerUndo(said, () => attempt(() => send('forget/undo', {ids})));
+}
 
 export const arrivedCard = () => card;
 
@@ -23,6 +30,9 @@ export function posterFor(arrival) {
   const file = fileOf(arrival);
   return 'api/' + (file?.picture ? 'picture?' + new URLSearchParams({key: file.key}) : 'poster?' + new URLSearchParams({kind: arrival.kind, title: arrival.title, year: arrival.year}));
 }
+
+/** The address that plays it, or nothing when it cannot be played here. */
+export const playOf = arrival => (fileOf(arrival) && canPlay(fileOf(arrival)) ? playAddress(fileOf(arrival)) : '');
 
 /** The address of the page of this title in the library. */
 export function addressOf(arrival) {
@@ -73,8 +83,6 @@ export function drawArrived(status) {
     return make('div', 'job', cover('mini', each.title, [fileOf(each)].filter(Boolean), each),
       make('div', 'grow', make('div', 'ends', make('b', '', each.title), make('span', 'dim', when(each.when))), make('div', 'ends dim', make('span', '', about), make('span', '', hour(each.when)))),
       make('div', 'buttons', ...(playable(each) ? [act('play', 'Play', playAddress(fileOf(each)))] : address ? [act('folder', 'Show in the library', address)] : []),
-        act('close', 'Take off the list. The file stays.', async () => {
-          for (const id of each.ids) await send('forget', {id});
-        })));
+        act('close', 'Take off the list. The file stays.', () => takeOff(`${each.title} is off the list. The file stays`, each.ids))));
   }));
 }

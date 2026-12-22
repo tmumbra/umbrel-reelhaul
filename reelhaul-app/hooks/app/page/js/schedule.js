@@ -6,9 +6,11 @@ import {ask, attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, store} from './store.js';
 import {turnOn} from './turnon.js';
+import {drop} from './journey.js';
+import {QUALITIES, lastQuality, rememberQuality} from './quality.js';
 
 const list = make('div', 'jobs');
-const card = make('section', '', make('div', 'label', make('h2', '', 'Up next')), make('div', 'card list', list));
+const card = make('section', '', make('div', 'label', make('h2', '', 'Next in line')), make('div', 'card list', list));
 let drawn = '';
 
 export const scheduleCard = () => card;
@@ -24,9 +26,13 @@ function chosen(only) {
 
 const PLACES = {putio: 'to Put.io', offcloud: 'to Offcloud'};
 
-function about({kind, year, checked, last, problem, only, better, other, quality, to}) {
+/** How often it is looked for, once it is out or when nobody knows the day. */
+export const looks = ({pace}) => (pace && pace <= 3600 ? 'looks every hour' : pace && pace < 86400 ? 'looks every 6 hours' : 'looks once a day');
+
+function about({kind, year, date, pace, checked, last, problem, only, better, other, quality, to}) {
   if (problem) return problem;
-  const when = checked ? 'checked ' + new Date(checked * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}) : 'first check in a moment';
+  const when = !checked ? 'first look in a moment' : date && !pace ? `looks again on ${new Date(date * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'})}`
+    : [date && 'out already', looks({pace})].filter(Boolean).join(', ');
   const what = only.length ? chosen(only) : kind === 'movie' ? 'Movie' : last?.[0] ? `New episodes after Season ${last[0]}${last[1] ? `, Episode ${last[1]}` : ''}` : 'New episodes';
   return [what, year, quality, PLACES[to], better && `better than ${better}`, other && 'another version', when].filter(Boolean).join(', ');
 }
@@ -37,7 +43,7 @@ export function drawSchedule({schedule}) {
   drawn = now;
   card.hidden = !schedule.length;
   list.replaceChildren(...schedule.map(wish => {
-    const remove = button('round', icon('close'), () => attempt(() => send('schedule/remove', {id: wish.id})));
+    const remove = button('round', icon('close'), () => drop(wish));
     remove.title = 'Remove';
     remove.setAttribute('aria-label', 'Remove ' + wish.title);
     return make('div', 'job', cover('mini', wish.title, [], wish), make('div', 'grow', make('b', '', wish.title), make('p', 'dim', about(wish))), make('div', 'buttons', remove));
@@ -67,12 +73,12 @@ export function askSchedule(query, likely = 'movie') {
     year.hidden = kind === 'tv';
   };
   const go = make('button', 'main', 'Schedule');
-  let quality = store.status.search.quality;
+  let quality = lastQuality();
   let to = 'here';
   const clouds = Object.entries(CLOUDS).filter(([service]) => store.status.services[service].set);
   const choices = [
-    choice('Quality', segmented('Quality', ['2160p', '1080p', '720p'].map(each => [each, each]), quality, value => (quality = value))),
-    ...(clouds.length ? [choice('Download to', segmented('Download to', [['here', store.status.mac ? 'This Mac' : 'Umbrel'], ...clouds], to, value => (to = value)))] : [])];
+    choice('Quality', segmented('Quality', QUALITIES.map(each => [each, each]), quality, value => rememberQuality(quality = value))),
+    ...(clouds.length ? [choice('Download to', segmented('Download to', [['here', store.status.mac ? 'This Mac' : 'This Umbrel'], ...clouds], to, value => (to = value)))] : [])];
   const form = make('form', 'plan', segmented('Type', [['movie', 'Movie'], ['tv', 'TV show']], kind, value => {
     kind = value;
     draw();
@@ -91,5 +97,5 @@ export function askSchedule(query, likely = 'movie') {
     }
   };
   draw();
-  ask('Schedule a download', form);
+  ask('Save me a seat', make('p', 'dim', 'Name it now, get it the day it is out'), form);
 }

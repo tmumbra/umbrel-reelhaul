@@ -9,7 +9,7 @@ export const KINDS = {
 };
 export const CLOUDS = {putio: 'Put.io', offcloud: 'Offcloud'};
 export const HERE = 'Local';  // the source of everything on this server or Mac
-export const here = () => (store.status?.mac ? 'this Mac' : 'this server');
+export const here = () => (store.status?.mac ? 'this Mac' : 'this Umbrel');
 
 /** Where downloads go, as it really is: "Everything is saved in Downloads", or one part per folder. */
 export function savedWhere(status = store.status) {

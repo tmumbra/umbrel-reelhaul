@@ -10,6 +10,7 @@ import {attempt} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, onServer, reload, store} from './store.js';
 import {drawShelf} from './shelf.js';
+import {drawFriday, drawNow} from './journey.js';
 import {updateLine} from './update.js';
 import {welcomeCard} from './welcome.js';
 
@@ -31,9 +32,11 @@ export function showOverview() {
     element.id = id;
     return element;
   };
+  const welcome = welcomeCard();  // on the first day it is all that matters now
   byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', 'Overview'), make('p', 'dim', today)), button('', 'I’m an idiot', confess)),
-    place('warns'), place('update'), welcomeCard(),
+    
     make('div', 'strip', number('movies', 'movies', '#movie'), number('shows', 'TV shows', '#tv'), number('active', 'downloading', '#download'), number('free', 'free')),
+    place('update'), place('friday'), ...(welcome.children.length ? [welcome] : [place('now')]), place('warns'),
     place('shelf'), downloadsCard(), place('new-movie'), place('new-tv'));
   refreshOverview();
   drawShelf(byId('shelf'), true);
@@ -46,15 +49,16 @@ export function refreshOverview() {
   byId('active').textContent = activeDownloads(status);
   byId('free').textContent = readable(status.disk.free) || 'No space';
   updateLine(byId('update'));
+  drawFriday(byId('friday'));
+  if (byId('now')) drawNow(byId('now'));
   drawShelf(byId('shelf'));
   const questions = issues();
   const now = JSON.stringify([questions.map(({name, text}) => [name, text]), newest('movie').map(entry => entry.id), newest('tv').map(entry => entry.id)]);
   if (now === drawn) return;
   drawn = now;
-  byId('warns').className = questions.length ? 'warns' : '';
-  byId('warns').replaceChildren(...questions.map(drawIssue));
-  drawNew('movie', 'New movies');
-  drawNew('tv', 'New TV shows');
+  byId('warns').replaceChildren(...(questions.length ? [make('div', 'label', make('h2', '', 'Something needs a grown-up')), make('div', 'card list', ...questions.map(drawIssue))] : []));
+  drawNew('movie', 'Fresh off the reel');
+  drawNew('tv', 'New on the sofa');
 }
 
 /** The titles on the server, newest first. The files arrive newest first. */
@@ -93,8 +97,8 @@ function issues() {
   const {disk, services, jobs, home, arrived} = store.status;
   const found = [];
   const add = (name, text, ...buttons) => found.push({name, text, buttons});
-  if (disk.problem) add('Media folder', disk.problem, ['Settings', () => (location.hash = '#settings')]);
-  for (const [service, {problem}] of Object.entries(services)) if (problem) add(SERVICES[service], problem, ['Check', () => (location.hash = '#settings')]);
+  if (disk.problem) add('Media folder', disk.problem, ['Open Settings', () => (location.hash = '#settings')]);
+  for (const [service, {problem}] of Object.entries(services)) if (problem) add(SERVICES[service], problem, ['Open Settings', () => (location.hash = '#settings')]);
   if (store.status.subtitles.problem) add('Subtitles', store.status.subtitles.problem);
   for (const item of home.items) {
     if (item.state === 'asking') add(item.name, 'Is this a movie or a TV show?', ...kinds(kind => send('home/answer', {id: item.id, kind})));
@@ -133,5 +137,5 @@ function drawIssue({name, text, buttons}) {
   const drawnButtons = buttons.map(([label, action]) => button('', label, async () => {
     if (await attempt(action)) refreshOverview();
   }));
-  return make('div', 'warn', icon(buttons[0]?.[0] === 'Movie' ? 'ask' : 'alert'), make('p', 'grow', make('b', '', name), ' ', text || ''), ...drawnButtons);
+  return make('div', 'row', make('span', 'badge', icon(buttons[0]?.[0] === 'Movie' ? 'ask' : 'alert')), make('div', 'grow', make('b', '', name), make('p', 'dim', text || '')), make('div', 'end', ...drawnButtons));
 }

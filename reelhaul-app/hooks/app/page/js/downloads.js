@@ -9,8 +9,8 @@ import {store} from './store.js';
 const rows = new Map();
 const speed = make('span', 'dim');
 const list = make('div', 'jobs');
-const heading = make('h2', '', 'Downloading');
-const empty = make('p', 'dim', 'Nothing downloading. Type a title above and press Return, or paste a link anywhere.');
+const heading = make('h2', '', 'Coming down the pipe');
+const empty = make('p', 'dim', 'Nothing downloading. The internet is having a quiet night. Type a title above and press Return.');
 const box = make('div', 'card list', list);
 const label = make('div', 'label', heading, speed);
 // Only shown while something is on its way. On Downloads an empty list says so in one line.
@@ -33,9 +33,9 @@ function lines({jobs, home, arrived}) {
   }
   const local = home.items.filter(each => ['waiting', 'downloading', 'paused'].includes(each.state)).reverse()
     .map(item => ({...item, item, keys: [], jobs: [],
-      said: item.state === 'paused' ? 'Paused' : home.waiting ? (home.vpn ? 'Waiting for VPN' : 'Starting') : !home.on ? 'Off' : item.total ? '' : 'Searching'}));
+      said: item.state === 'paused' ? 'Paused' : home.waiting ? (home.vpn ? 'Waiting for VPN' : 'Starting') : !home.on ? 'Waiting, Reelhaul is off' : item.total ? '' : 'Searching'}));
   const checking = arrived.filter(each => each.state === 'checking')
-    .map(each => ({...each, name: each.title, check: each.id, folder: '', keys: ['local:' + each.file], jobs: [], done: 1, total: 1, speed: 0, said: 'Checking'}));
+    .map(each => ({...each, name: each.title, check: each.id, folder: '', keys: ['local:' + each.file], jobs: [], done: 1, total: 1, speed: 0, said: 'Checking it plays'}));
   return [...found.values(), ...local, ...checking];
 }
 
@@ -76,7 +76,7 @@ function fillRow(line) {
   if (buttons.dataset.state !== state) {
     buttons.dataset.state = state;
     buttons.replaceChildren(...(line.item ? [act(state, state === 'pause' ? 'Pause' : 'Continue', () => send('home/' + state, {id: line.item.id}))] : []),
-      act('close', line.check ? 'Skip the check' : 'Remove', () => remove(row.line)));
+      act('close', line.check ? 'Skip the check' : 'Stop and remove', () => remove(row.line)));
   }
   row.line = line;
   return row;

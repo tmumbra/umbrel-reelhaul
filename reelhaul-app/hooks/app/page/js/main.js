@@ -15,6 +15,7 @@ import {CLOUDS, KINDS, onServer, reload, store} from './store.js';
 import {drawSchedule} from './schedule.js';
 import {refreshCalendar, showCalendar} from './shelf.js';
 import {showTheme} from './theme.js';
+import {openSearch, startJourney} from './journey.js';
 
 const CHECK_EVERY = 2000;
 const PAGES = {
@@ -36,6 +37,10 @@ let pageTitle = 'Reelhaul';
 function drawMenu() {
   const menu = byId('menu');
   let group;
+  const seek = make('button', 'seek', icon('search'), make('span', 'name', 'Search'), make('span', 'dim count', '⌘K'));
+  seek.type = 'button';
+  seek.onclick = () => (showMenu(false), openSearch());
+  menu.append(seek);
   for (const [id, each] of Object.entries(PAGES).filter(([, {hidden}]) => !hidden)) {
     if (each.group && each.group !== group) {
       menu.append(make('p', 'dim', each.group));
@@ -173,6 +178,7 @@ async function draw(status) {
   drawSchedule(status);
   if (first) {
     open();
+    startJourney();
     send('refresh').catch(() => {});
   } else if (changed || page.refresh !== refreshLibrary) {
     page.refresh();
@@ -181,6 +187,14 @@ async function draw(status) {
   tellShare(status.share);
   tellReady(status);
 }
+
+/** On a Mac, films also arrive without Reelhaul: whoever comes back to the window sees them. */
+let looked = Date.now();
+addEventListener('focus', () => {
+  if (!store.status?.mac || Date.now() - looked < 15000) return;
+  looked = Date.now();
+  send('refresh', {disk: true}).catch(() => {});
+});
 
 async function check() {
   try {

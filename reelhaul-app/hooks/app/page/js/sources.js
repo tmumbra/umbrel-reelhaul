@@ -17,7 +17,7 @@ function languageOf(code) {
 /** `done` runs after the choice is saved. */
 export async function chooseSources(done = () => {}) {
   const said = make('p', 'dim said', 'Loading the list. The first time takes about a minute.');
-  const dialog = ask('Search sources', said);
+  const dialog = ask('Where shall we dig?', said);
   try {
     const list = await send('sources');
     if (dialog.open && said.isConnected) showList(list, done);
@@ -76,6 +76,6 @@ function showList(list, done) {
     save.textContent = picked.size ? `Use ${count(picked.size, 'source')}` : 'Save';
   };
   label();
-  ask('Search sources', make('p', 'dim', 'You decide where Reelhaul searches. Two or three are enough. Download only what you have the right to.'),
+  ask('Where shall we dig?', make('p', 'dim', 'You decide where Reelhaul searches. Two or three are enough. Download only what you have the right to.'),
     filter, advanced, make('div', 'folder-list', ...rows.map(each => each.row)), said, make('div', 'pair', no, save));
 }

@@ -21,12 +21,12 @@ export function welcomeCard() {
   const sources = Object.keys(status.search.sources).length > 0, got = status.home.items.length > 0;
   const find = make('a', sources && !got ? 'button main' : 'button', 'Open Downloads');  // only the next step stands out
   find.href = '#download';
-  card.append(make('div', 'beside', make('div', '', make('h2', '', 'Welcome to Reelhaul'), make('p', 'dim', 'Three steps, about a minute. Nothing is downloaded until you choose it.')), close),
+  card.append(make('div', 'beside', make('div', '', make('h2', '', 'Welcome aboard'), make('p', 'dim', 'Three steps, one minute, zero surprises. Nothing downloads until you say so.')), close),
     make('div', 'steps',
-      step(1, 'Where things go', `${savedWhere(status)}, on ${here()}. Change it in Settings whenever you like.`, true,
+      step(1, 'Where things go', `${savedWhere(status)}, on ${here()}. Rearrange the furniture in Settings whenever you like.`, true,
         ...(chooseRoot ? [button('', 'Change', chooseRoot)] : [])),
-      step(2, 'Where to search', 'Choose two or three sources. You can change them any time in Settings.', sources,
+      step(2, 'Where to search', 'Two or three sources are plenty. Forty-two is a different question.', sources,
         button(sources ? '' : 'main', 'Choose', () => chooseSources())),
-      step(3, 'Get something', 'Type a title on Downloads and press Return, or paste a link anywhere.', got, find)));
+      step(3, 'Get something', 'Type a title on Downloads and press Return. Or paste a link anywhere, Reelhaul is not fussy.', got, find)));
   return card;
 }

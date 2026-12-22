@@ -1,4 +1,5 @@
 // Settings: calm rows. Every change is saved at once.
+import {rememberQuality} from './quality.js';
 import {send} from './api.js';
 import {icon} from './art.js';
 import {button, byId, checkbox, make, segmented, toggle} from './dom.js';
@@ -85,7 +86,7 @@ export function showSettings() {
   const subtitles = status.opensubtitles;
   const shared = status.folder_groups.length === 1;
   byId('content').replaceChildren(make('div', 'settings',
-    make('div', 'head', make('h1', '', 'Settings'), make('p', 'dim', 'Changes are saved automatically')),
+    make('div', 'head', make('h1', '', 'Settings'), make('p', 'dim', 'Changes save themselves. There is no button to forget')),
     ...group('Home sweet folder', ...folderRows(status)),
     ...(shared ? [make('p', 'note', 'Want Movies, TV shows and Music apart? Press Change and give each its own folder. '
       + 'What is already downloaded stays where it is: moving house is your job.')] : []),
@@ -95,9 +96,12 @@ export function showSettings() {
       row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed, and whatever appears in it from now on downloads by itself'),
         button('', status.feed.url ? 'Change' : 'Add', chooseFeed)),
       row('quality', 'Preferred quality', 'Shown first in the results. Your eyes, your call', segmented('Preferred quality',
-        ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => send('options', {quality})))),
-      ...(status.mac ? [] : [row('download', 'Download to this server', 'Links download straight here, no cloud in between',
-        toggle('Download to this server', home.on, on => attempt(() => send('home', {on}))))]),
+        ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => {
+          rememberQuality(quality);
+          return send('options', {quality});
+        }))),
+      ...(status.mac ? [] : [row('download', 'Download to this Umbrel', 'Links download straight here, no cloud in between',
+        toggle('Download to this Umbrel', home.on, on => attempt(() => send('home', {on}))))]),
       row('gauge', 'Download speed', speedText, speeds),
       ...(status.mac ? [] : [row('shield', 'VPN', vpnText, vpns)]),
       ...(services.putio.set || services.offcloud.set ? [row('cloud', 'Clean up the cloud',
@@ -317,6 +321,6 @@ function chooseFolder(kinds) {
   show();
   const elsewhere = chooseRoot ? [make('p', 'dim', `All of it lives in ${root}. `, make('a', '', 'Choose another main folder'))] : [];
   if (chooseRoot) Object.assign(elsewhere[0].lastChild, {href: '#settings', onclick: event => (event.preventDefault(), byId('dialog').close(), changeRoot())});
-  ask('Where things go', make('p', 'dim', 'New downloads are saved here. What is already downloaded stays where it is: moving house is your job.'),
+  ask('A place for everything', make('p', 'dim', 'New downloads are saved here. What is already downloaded stays where it is: moving house is your job.'),
     which, make('div', 'folder-list', ...options), name, ...elsewhere, said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), use));
 }
