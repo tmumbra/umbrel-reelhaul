@@ -37,7 +37,7 @@ tar xzf "build/loaded/prowlarr-$CHIP" -C "$tools/$CHIP"
 if [ ! -f "$tools/transmission-daemon" ]; then
   [ -d build/loaded/transmission-4.1.5 ] || tar xJf build/loaded/transmission -C build/loaded
   cmake -G Ninja -S build/loaded/transmission-4.1.5 -B "build/loaded/out-$CHIP" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_OSX_ARCHITECTURES="$CHIP" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DWITH_CRYPTO=ccrypto -DUSE_SYSTEM_DEFAULT=OFF \
+    -DCMAKE_OSX_ARCHITECTURES="$CHIP" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DWITH_CRYPTO=ccrypto -DUSE_SYSTEM_DEFAULT=OFF \
     -DENABLE_DAEMON=ON -DENABLE_MAC=OFF -DENABLE_GTK=OFF -DENABLE_QT=OFF -DENABLE_UTILS=OFF -DENABLE_CLI=OFF -DENABLE_TESTS=OFF \
     -DENABLE_NLS=OFF -DINSTALL_WEB=OFF >/dev/null
   cmake --build "build/loaded/out-$CHIP"

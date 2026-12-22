@@ -8,11 +8,23 @@ import WebKit
 
 private let folderKey = "folder"
 private let usualPort = 7335  // the page keeps what it remembers only at the same address
-#if arch(x86_64)
-private let latestRelease = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip")!
-#else
-private let latestRelease = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip")!
-#endif
+private let downloads = "https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/"
+
+/// The kind of Mac this is, and the kind the programs inside this app are for. There is one app for each.
+enum Chip: String {
+    case apple = "arm64", intel = "x86_64"
+
+    static let mac: Chip = {
+        var apple: Int32 = 0, size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm64", &apple, &size, nil, 0) == 0 && apple == 1 ? .apple : .intel
+    }()
+    static let inside: Chip? = [mac, .apple, .intel].first {
+        FileManager.default.fileExists(atPath: Bundle.main.resourceURL!.appendingPathComponent("tools/\($0.rawValue)").path)
+    }
+    var zip: String { self == .apple ? "Reelhaul-Mac.zip" : "Reelhaul-Mac-Intel.zip" }
+    var disk: String { self == .apple ? "Reelhaul-Mac.dmg" : "Reelhaul-Mac-Intel.dmg" }
+}
+private let latestRelease = URL(string: downloads + Chip.mac.zip)!
 private let releasesPage = URL(string: "https://github.com/tmumbra/umbrel-reelhaul/releases/latest")!
 
 /// The page that shows this magnet link. The user still decides there.
@@ -26,29 +38,37 @@ func page(for magnet: URL, on address: URL) -> URL? {
 final class Worker {
     private var process: Process?
     private var lifeline: Pipe?  // it ends itself when this pipe closes, so nothing stays behind after a crash
+    /// What the programs inside say when something is wrong. Written again at every start, and only on this Mac.
+    static let log = FileManager.default.temporaryDirectory.appendingPathComponent("Reelhaul.log")
+
+    /// The last thing it said, for the window that tells what happened.
+    static var lastWords: String {
+        let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        return String(text.split(separator: "\n").last ?? "").prefix(300).description
+    }
 
     func start(folder: URL, ready: @escaping (URL) -> Void, stopped: @escaping () -> Void) throws {
         let inside = Bundle.main.resourceURL!, tools = inside.appendingPathComponent("tools")
-        var chip = utsname()
-        uname(&chip)
-        let machine = withUnsafeBytes(of: &chip.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let machine = Chip.inside?.rawValue ?? Chip.mac.rawValue
         let process = Process(), output = Pipe(), lifeline = Pipe()
+        FileManager.default.createFile(atPath: Self.log.path, contents: nil)
         process.executableURL = tools.appendingPathComponent(machine + "/python/bin/python3")
         process.arguments = ["-E", "-s", "-B", "-u", inside.appendingPathComponent("app/main.py").path]
         process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "TMPDIR": NSTemporaryDirectory(),
                                "PORT": String(usualPort), "LIBRARY_DIR": folder.path, "TOOLS_DIR": tools.path, "NOTIFY_COMMAND": ""]
         process.standardInput = lifeline
         process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
+        process.standardError = (try? FileHandle(forWritingTo: Self.log)) ?? FileHandle.nullDevice
         var said = ""
         output.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty { return handle.readabilityHandler = nil }
             guard said.count < 10_000 else { return }
             said += String(decoding: data, as: UTF8.self)
-            guard let found = said.firstMatch(of: #/Reelhaul listening on (\d+)\n/#) else { return }
+            guard let line = said.range(of: "Reelhaul listening on [0-9]+\n", options: .regularExpression) else { return }
+            let port = said[line].filter(\.isNumber)
             said = String(repeating: " ", count: 10_000)  // once is enough
-            DispatchQueue.main.async { ready(URL(string: "http://127.0.0.1:\(found.1)/")!) }
+            DispatchQueue.main.async { ready(URL(string: "http://127.0.0.1:\(port)/")!) }
         }
         process.terminationHandler = { [weak self] ended in
             DispatchQueue.main.async { if self?.process === ended { stopped() } }
@@ -80,11 +100,31 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard rightApp() else { return }
         makeMenu()
         makeWindow()
+        let actions = ["Watch", "Open"].map { name in
+            UNNotificationCategory(identifier: name, actions: [UNNotificationAction(identifier: "open", title: name, options: .foreground),
+                                                               UNNotificationAction(identifier: "later", title: "Later")], intentIdentifiers: [])
+        }
+        UNUserNotificationCenter.current().setNotificationCategories(Set(actions))
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         start()
+    }
+
+    /// The app for the other kind of Mac says so, and gets the right one, instead of just not working.
+    private func rightApp() -> Bool {
+        guard Chip.inside != Chip.mac else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Right app, wrong Mac"
+        alert.informativeText = Chip.mac == .intel ? "This Reelhaul is for Apple silicon, and your Mac has an Intel processor. Get the Intel one, it feels right at home here."
+            : "This Reelhaul is for Intel, and your Mac has Apple silicon. Get the Apple silicon one, it is much faster here."
+        alert.addButton(withTitle: "Get the Right One")
+        alert.addButton(withTitle: "Quit")
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(URL(string: downloads + Chip.mac.disk)!) }
+        NSApp.terminate(nil)
+        return false
     }
 
     // MARK: the part that works
@@ -103,11 +143,12 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     /// It should never end by itself. If it does, it starts again, but not forever.
     private func startAgain() {
         starts += 1
-        guard starts <= 5 else { return say("Reelhaul stopped", "Quit and open it again.") }
+        guard starts <= 5 else { return say("Reelhaul could not start", "Take a picture of this and send it to whoever gave you Reelhaul. " + Worker.lastWords) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.start() }
     }
 
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard window != nil else { return .terminateNow }
         worker.stop { app.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
@@ -132,7 +173,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     private func makeWindow() {
         let settings = WKWebViewConfiguration()
         settings.userContentController.add(self, name: "reelhaul")
-        settings.preferences.inactiveSchedulingPolicy = .none  // it keeps looking for news while the window is closed
+        if #available(macOS 14, *) { settings.preferences.inactiveSchedulingPolicy = .none }  // it keeps looking for news while the window is closed
         settings.allowsAirPlayForMediaPlayback = true
         settings.mediaTypesRequiringUserActionForPlayback = []  // a film starts when Play is pressed in the page
         web = WKWebView(frame: .zero, configuration: settings)
@@ -161,8 +202,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     @objc private func show() {
+        guard window != nil else { return }
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
     }
 
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -189,6 +231,13 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         waiting = magnet
         if window != nil { show() }
         openWaiting()
+    }
+
+    /// A page inside Reelhaul that a notification leads to.
+    private func open(page place: String) {
+        guard let address, ["#play/", "#open/", "#download", "#calendar", "#overview"].contains(where: place.hasPrefix),
+              let target = URL(string: place, relativeTo: address)?.absoluteURL else { return }
+        web.load(URLRequest(url: target))
     }
 
     private func openWaiting() {
@@ -238,6 +287,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         content.title = String(title.prefix(100))
         content.body = String((news["text"] as? String ?? "").prefix(200))
         content.sound = .default
+        if let place = news["open"] as? String {
+            content.userInfo = ["open": String(place.prefix(2000))]
+            content.categoryIdentifier = news["button"] as? String == "Watch" ? "Watch" : "Open"
+        }
         if let poster = picture(from: news["picture"] as? String ?? "") { content.attachments = [poster] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
@@ -250,12 +303,25 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         return try? UNNotificationAttachment(identifier: "poster", url: file)
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        await MainActor.run { NSApp.isActive && window.isVisible } ? [] : [.banner, .sound]  // the open page tells it already
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async { done(NSApp.isActive && self.window.isVisible ? [] : [.banner, .sound]) }  // the open page tells it already
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { show() }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let content = response.notification.request.content
+        if response.actionIdentifier == "later" {  // it comes back once, in three hours
+            let again = UNMutableNotificationContent()
+            (again.title, again.body, again.sound, again.userInfo, again.categoryIdentifier) = (content.title, content.body, .default, content.userInfo, content.categoryIdentifier)
+            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: again, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3 * 3600, repeats: false))) { _ in done() }
+            return
+        }
+        let place = content.userInfo["open"] as? String
+        DispatchQueue.main.async {
+            self.show()
+            if let place { self.open(page: place) }
+            done()
+        }
     }
 
     // MARK: the Dock
@@ -306,7 +372,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     private func swap(_ place: URL, for new: URL) {
         let old = FileManager.default.temporaryDirectory.appendingPathComponent("Reelhaul-previous-" + UUID().uuidString + ".app")
         let script = """
-        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+        n=0; while kill -0 "$1" 2>/dev/null; do sleep 0.2; n=$((n + 1)); [ $n = 100 ] && kill "$1"; done
         mv "$2" "$4" && mv "$3" "$2" || { [ -d "$2" ] || mv "$4" "$2"; }
         open "$2"
         """
@@ -314,7 +380,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
         helper.arguments = ["-c", script, "reelhaul-update", String(getpid()), place.path, new.path, old.path]
         guard (try? helper.run()) != nil else { return updateFailed() }
-        NSApp.terminate(nil)
+        // Not from here: this runs on the main queue, and quitting waits for an answer that comes on the same queue.
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
     }
 
     private func updateFailed() {
@@ -350,7 +417,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
             return item
         }
         let login = item("Open at Login", #selector(switchLogin(_:)), to: self)
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        if #available(macOS 13, *) { login.state = SMAppService.mainApp.status == .enabled ? .on : .off } else { login.isHidden = true }
         menu("Reelhaul", [item("About Reelhaul", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
                           item("Choose Download Folder…", #selector(chooseFolder), ",", to: self),
                           item("Open Magnet Links with Reelhaul", #selector(takeMagnets), to: self),
@@ -366,6 +433,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     @objc private func switchLogin(_ item: NSMenuItem) {
+        guard #available(macOS 13, *) else { return }
         do {
             if item.state == .on { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
             item.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -475,9 +543,34 @@ final class DockPicture: NSView {
 @main
 enum Main {
     static func main() {
+        if CommandLine.arguments.contains("--check") { check() }
         let app = NSApplication.shared, delegate = App()
         app.delegate = delegate
         app.setActivationPolicy(.regular)
         withExtendedLifetime(delegate) { app.run() }
+    }
+
+    /// Reelhaul --check starts what is inside without a window, says if it works, and ends. For building, and for a Mac where it does not open.
+    private static func check() -> Never {
+        let system = ProcessInfo.processInfo.operatingSystemVersionString
+        print("Mac: \(Chip.mac.rawValue), macOS \(system). App: \(Chip.inside?.rawValue ?? "nothing inside")")
+        guard Chip.inside == Chip.mac || CommandLine.arguments.contains("--anyway") else { print("This is the app for the other kind of Mac"); exit(1) }
+        let worker = Worker(), folder = FileManager.default.temporaryDirectory.appendingPathComponent("reelhaul-check-\(getpid())")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func end(_ text: String, _ code: Int32) {
+            print(text)
+            worker.stop {
+                try? FileManager.default.removeItem(at: folder)
+                exit(code)
+            }
+        }
+        do {
+            try worker.start(folder: folder, ready: { address in
+                let page = (try? String(contentsOf: address, encoding: .utf8)) ?? ""
+                end(page.contains("Reelhaul") ? "Works" : "The page did not answer", page.contains("Reelhaul") ? 0 : 1)
+            }, stopped: { print("Stopped: " + Worker.lastWords); exit(1) })
+        } catch { print("Could not start: \(error)"); exit(1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { end("No answer in a minute: " + Worker.lastWords, 1) }
+        dispatchMain()
     }
 }

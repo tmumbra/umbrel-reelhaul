@@ -12,7 +12,7 @@ mkdir -p "$tools"
 work=$(mktemp -d /tmp/reelhaul-ffmpeg.XXXXXX)
 tar xJf build/loaded/ffmpeg-9.1.tar.xz -C "$work"
 (cd "$work/ffmpeg-9.1" && ./configure --arch="$CHIP" --target-os=darwin $cross \
-    --cc="clang -arch $CHIP -mmacosx-version-min=14.0" --extra-ldflags="-arch $CHIP -mmacosx-version-min=14.0" \
+    --cc="clang -arch $CHIP -mmacosx-version-min=12.0" --extra-ldflags="-arch $CHIP -mmacosx-version-min=12.0" \
     --disable-everything --disable-autodetect --disable-doc --disable-ffplay --disable-ffprobe --disable-network \
     --disable-debug --enable-audiotoolbox --enable-videotoolbox \
     --enable-protocol=file,pipe --enable-demuxer=matroska,mov,avi,mpegts,mpegps,flv,srt,ass,webvtt \
