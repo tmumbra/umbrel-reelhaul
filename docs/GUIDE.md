@@ -29,7 +29,7 @@ You need one of these:
 | | What you need |
 | --- | --- |
 | **Umbrel** | An Umbrel with an external disk, and a folder on that disk for your media. Most people call it Media, out of a deep respect for tradition. |
-| **Mac** | A Mac with macOS 14 or newer. Apple chip or Intel chip, Reelhaul does not mind, as long as you take the right download. It is not that kind of app. |
+| **Mac** | A Mac with macOS 12 or newer. Apple chip or Intel chip, Reelhaul does not mind, as long as you take the right download. It is not that kind of app. |
 
 You may also want, but do not need:
 
@@ -48,21 +48,19 @@ You may also want, but do not need:
 
 ### On a Mac
 
-1. Download Reelhaul for Mac: [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip). Which one? Apple menu, **About This Mac**. If it says **Chip**, take Apple silicon. If it says **Processor**, take Intel. If it says nothing, you are looking at a toaster.
-2. Drag **Reelhaul** into your **Applications** folder. Not the Desktop. The Desktop is where apps go to be forgotten.
-3. Open it. macOS will refuse, because Reelhaul did not pay Apple for a certificate. macOS has a long memory and a short temper, and two ways of saying no:
-   - **"Reelhaul is damaged and can't be opened."** It is not damaged. It is merely unknown to Apple, which macOS finds upsetting. Press **Cancel**, never **Move to Bin**. Open **Terminal** (Cmd + Space, type *Terminal*, press Return), paste this line and press Return:
+1. Download Reelhaul for Mac: [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.dmg) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.dmg). Which one? Apple menu, **About This Mac**. If it says **Chip**, take Apple silicon. If it says **Processor**, take Intel. If it says nothing, you are looking at a toaster.
+2. Open what you downloaded, and drag **Reelhaul** onto **Applications**. They are in the same window, a finger's width apart. There is also a page called *Start here*, for people who read things.
+3. Open Reelhaul. macOS will refuse, because Reelhaul did not pay Apple for a certificate. Press **Done**, never **Move to Trash**. Open **System Settings**, then **Privacy & Security**, scroll down, and press **Open Anyway**. The button is there for about an hour, and then it sulks: open Reelhaul once more to get it back.
 
-     ```
-     xattr -cr /Applications/Reelhaul.app
-     ```
+You only do this once. Later versions arrive by themselves, with the **Update** button.
 
-     This peels the "downloaded from the internet" sticker off Reelhaul, and off nothing else. No other setting changes. Open Reelhaul again, and macOS shrugs and lets it in.
-   - **"Apple could not verify Reelhaul."** Open **System Settings**, then **Privacy & Security**, scroll down, and press **Open Anyway**.
+**It does not open?** Open **Terminal** (Cmd + Space, type *Terminal*, press Return), paste this line and press Return. It says in one line what is wrong:
 
-   Either way, you only do this once.
+```
+/Applications/Reelhaul.app/Contents/MacOS/Reelhaul --check
+```
 
-Everything you download goes straight into your **Downloads** folder. No subfolders, no surprises. Want Movies and TV shows apart, or on an external disk? See [Settings](#settings). What is already downloaded stays where it is: moving house is your job.
+Everything you download goes straight into your **Downloads** folder. No subfolders, no surprises. Films and music that were already there show up too. Your invoices do not. Want Movies and TV shows apart, or on an external disk? See [Settings](#settings). What is already downloaded stays where it is: moving house is your job.
 
 ## The first minute
 
@@ -100,9 +98,9 @@ There are three ways, and they all end at the same Download button.
 
 **Click a magnet link on a website (Mac only).** In the **Reelhaul** menu, choose **Open Magnet Links with Reelhaul**. From then on, every magnet link you click opens in Reelhaul. Nothing starts until you press **Download**. Reelhaul is helpful, not presumptuous.
 
-**Not out yet?** Search for it anyway, and press **Schedule** under the results. Reelhaul checks now and then, and downloads it the moment it exists. It only checks what you scheduled, nothing else. In the same window you choose the quality for this one title, and, if a cloud is connected, where it goes: here, Put.io or Offcloud.
+**Not out yet?** Search for it anyway, and press **Schedule** under the results. Reelhaul waits for the day it comes out, then looks every hour until it is there. No point knocking before the door exists. It only checks what you scheduled, nothing else. In the same window you choose the quality for this one title, and, if a cloud is connected, where it goes: here, Put.io or Offcloud.
 
-**Follow a show.** Open a show in your library and press **Follow**. Every new episode now downloads by itself, the way a cat comes home: without being asked, and at odd hours. Press **Following** to stop it.
+**Follow a show.** Open a show, from a search or in your library, and press **Follow**. Its dates are on the **Calendar**, with everything else you follow. Every new episode now downloads by itself, the way a cat comes home: without being asked, and at odd hours. **Unfollow**, there or on the Calendar, stops it. What you have stays.
 
 **Paste a feed.** Some sites keep a list of the shows you follow there, as a feed (RSS). Copy its link, open **Settings**, and press **Add** next to **Feed**. Whatever appears in it from now on downloads by itself. What was in it before is left alone, so pasting a feed does not start an avalanche.
 
@@ -173,7 +171,7 @@ Settings has four groups. Every change is saved the moment you make it. There is
 | **Movies, TV shows, Music, Other media** (Umbrel) | A folder for each, on your external disk. |
 | **Search sources** | Where Reelhaul looks. Reelhaul comes with none, on purpose. You choose. |
 | **Preferred quality** | 2160p, 1080p or 720p. That one is shown first. |
-| **Download to this server** (Umbrel) | Lets your Umbrel download by itself. Without it, Reelhaul only manages what is there and what is in your clouds. |
+| **Download to this Umbrel** (Umbrel) | Lets your Umbrel download by itself. Without it, Reelhaul only manages what is there and what is in your clouds. |
 | **Speed** | **Full**, **Scheduled** (full speed from midnight to 7, gentle during the day), or **Limited**. |
 | **VPN** (Umbrel) | Optional. With one chosen, downloads stop if the VPN stops. On a Mac, Reelhaul uses the Mac's own VPN. |
 | **Delete from cloud after download** | See above. Never before. |
@@ -202,7 +200,7 @@ Open the page and the dot goes away. That is the whole system. It was designed b
 
 When a new version is out, a green line on Overview says so.
 
-- **On a Mac**, press **Update**. Reelhaul fetches the new version from this page, checks that it really is Reelhaul, closes, and opens again a little wiser. If you keep Reelhaul in your Applications folder, it can update itself. Anywhere else, macOS will not let it, and Reelhaul will say so.
+- **On a Mac**, press **Update**. Reelhaul fetches the new version from this page, checks that it really is Reelhaul, closes, and opens again a little wiser. The Update button of 2.5.0 and older could stop halfway, so from there, download the new one once by hand. If you keep Reelhaul in your Applications folder, it can update itself. Anywhere else, macOS will not let it, and Reelhaul will say so.
 - **On Umbrel**, press **App Store**, then **Update**, the same as every other app.
 
 Your settings, keys and downloads stay. **Later** hides the line until the next version. You can turn the check off in **Settings**, under **App**.
