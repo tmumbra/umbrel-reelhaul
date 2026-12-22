@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.6.0
+
+- One search for everything: your library, what is coming, and what can be downloaded. Press ⌘K on any page
+- Overview starts with now: what just landed, where you stopped, and what comes next
+- Follow and Unfollow are one button, the same everywhere. The Calendar shows what you follow, with every known date
+- A followed title waits quietly for its day, then Reelhaul looks every hour. No more knocking before the door exists
+- After the last season it asks once if you want to follow the show
+- Reelhaul remembers the quality you picked last
+- Undo, when you take something off a list or unfollow it
+- Messages on the Mac have Watch and Later. On Friday one note says what is new for the weekend
+- Friendlier words on every page
+- Mac: films and music that were already in Downloads show in the library, not only what Reelhaul downloaded
+- Mac: comes as a disk image with a short guide inside, runs on macOS 12 and newer, and says clearly what is wrong if it cannot start
+- Mac: the Update button no longer stops halfway. From 2.5.0 or older, download this version once by hand
+- Mac with Intel: every program inside is signed now, which macOS may require
+- The app for the other kind of Mac says so, and gets the right one
+
 ## 2.5.0
 
 - Search a show and see it season by season: what is out, what is in your library, and when the next season comes. Open a season, tick episodes, choose the quality, download

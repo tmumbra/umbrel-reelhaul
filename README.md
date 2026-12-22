@@ -13,7 +13,7 @@ Reelhaul manages the media on your home server or your Mac: what you have, what 
 | | |
 | --- | --- |
 | **Umbrel** | In the App Store menu, open **Community App Stores** and add `https://github.com/tmumbra/umbrel-reelhaul` |
-| **Mac** | [Apple silicon (M1 or newer)](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip) |
+| **Mac** | [Apple silicon (M1 or newer)](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.dmg) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.dmg) |
 
 Both are complete, and neither needs the other. New here? Read [the guide for idiots](docs/GUIDE.md). It is short, complete, and occasionally funny.
 
@@ -64,20 +64,20 @@ You need an external disk with a media folder. Emby on the same Umbrel, Put.io a
 | Offcloud | [Your account page](https://offcloud.com/#/account), under API Key |
 | Emby | Emby settings, Advanced, API Keys |
 
-5. To download at home, turn on **Download to this server** in **Settings**, and choose your search sources.
+5. To download at home, turn on **Download to this Umbrel** in **Settings**, and choose your search sources.
 
 ## Install on your Mac
 
-It runs on macOS 14 or newer, with a download for Apple silicon (M1 or newer) and one for Intel. Not sure which? Apple menu, About This Mac: **Chip** means Apple silicon, **Processor** means Intel. Everything it needs is inside, the player too: no server, and nothing else to install.
+It runs on macOS 12 or newer, with a download for Apple silicon (M1 or newer) and one for Intel. Not sure which? Apple menu, About This Mac: **Chip** means Apple silicon, **Processor** means Intel. Everything it needs is inside, the player too: no server, and nothing else to install.
 
-1. Download Reelhaul for Mac, [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.zip) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.zip), and move **Reelhaul** to your Applications folder.
-2. Open it. The app has no paid Apple certificate, so macOS stops it the first time:
-   - If macOS says Reelhaul **is damaged and can't be opened**, press **Cancel** (not Move to Bin). Open **Terminal**, paste `xattr -cr /Applications/Reelhaul.app` and press Return. This removes the "downloaded from the internet" mark from Reelhaul only, and changes no other setting. Then open Reelhaul again.
-   - If macOS says it **cannot verify the developer**, open **System Settings**, **Privacy & Security**, and press **Open Anyway**.
+1. Download Reelhaul for Mac, [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.dmg) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.dmg). Open it, and drag **Reelhaul** onto **Applications**.
+2. Open Reelhaul. It has no paid Apple certificate, so macOS stops it the first time. Press **Done**, then open **System Settings**, **Privacy & Security**, scroll down, and press **Open Anyway**. This is needed once.
 3. Everything is saved in your Downloads folder. To use another folder or disk, open **Settings** and press **Change** under **Home sweet folder**.
 4. To download, choose your search sources in **Settings**. Put.io, Offcloud and Emby are optional.
 
-When a new version is out, Overview says so, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself.
+When a new version is out, Overview says so, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself. **From 2.5.0 or older, download it once more by hand:** the Update button of those versions could stop halfway.
+
+It does not open? Run `/Applications/Reelhaul.app/Contents/MacOS/Reelhaul --check` in Terminal. It says in one line what is wrong.
 
 In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet link you click to Reelhaul. Nothing starts until you press **Download**. Downloads run while the app is open. You can also build the app yourself with `sh mac/build.sh`.
 
