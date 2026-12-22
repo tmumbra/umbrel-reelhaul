@@ -13,7 +13,7 @@ folderAccess:
         targetPath: /library
 category: media
 name: Umbrel Reelhaul
-version: "2.5.0"
+version: "2.6.0"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
   Reelhaul manages the media on your home server. Movies, TV shows, music and other media are in one place, next to what you keep on Put.io and Offcloud.
@@ -29,7 +29,7 @@ description: >-
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: Search a show and see it season by season, with what is coming. Schedule films that are not out yet. A Calendar, Continue watching, a nudge when the disk is nearly full, one tap to keep the better of two copies, and the missing films of a series. Import a watchlist, send a magnet link from your phone, and watched in Emby counts in Reelhaul too. A faster player with subtitles, sound tracks and Open Subtitles. Your keys and settings stay.
+releaseNotes: One search for everything. Overview starts with what matters now. Follow a show, see it on the Calendar, unfollow it there. Reelhaul waits for the day an episode comes out, then looks every hour. Undo for every list. Your keys and settings stay.
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
