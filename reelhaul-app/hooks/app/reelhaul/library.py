@@ -14,6 +14,7 @@ from .state import STATE_DIR, config, lock, mine, save_config, save_mine
 ROOT = paths.LIBRARY
 
 _DEEPEST = 4  # in the media folder itself: Show/Season 01/Extras is as deep as Reelhaul saves
+_NOT_MEDIA = re.compile(r"(?i)\.(?:app|bundle|framework|photoslibrary|musiclibrary|tvlibrary|theater|imovielibrary|fcpbundle|logicx|band|xcodeproj)$|^node_modules$")
 _DISC = re.compile(r"(?i)^(?:cd|dis[ck])[ ._-]?\d+$")  # "CD1" is a part of an album, not its name
 
 found = {"folders": [], "shows": {}, "movies": {}, "episodes": set(), "files": set(), "videos": [], "others": []}
@@ -48,7 +49,7 @@ def _by_content(parts):
 
 
 def _only_mine(parts):
-    """The media folder itself, such as Downloads on a Mac, also holds the user's own files: only what Reelhaul saved counts there."""
+    """The media folder itself, such as Downloads on a Mac, also holds the user's own papers: only films, music and what Reelhaul saved count there."""
     owners, depth = _owners(parts)
     return depth == 0
 
@@ -93,10 +94,11 @@ def read():
             path = os.path.relpath(folder, ROOT)
             parts = [] if path == "." else path.split(os.sep)
             deep = _only_mine(parts) and len(parts) >= _DEEPEST  # Downloads may hold a whole life: look only where Reelhaul saves
-            subfolders[:] = [] if deep else [s for s in subfolders if not s.startswith(".") and s != "lost+found"]
+            subfolders[:] = [] if deep else [s for s in subfolders if not s.startswith(".") and s != "lost+found"
+                                             and not (_only_mine(parts) and _NOT_MEDIA.search(s))]
             _note_folder(new, parts)
             for name in files:
-                if _only_mine(parts) and "/".join(parts + [name]) not in mine:
+                if _only_mine(parts) and "/".join(parts + [name]) not in mine and (name.startswith(".") or ext_of(name) not in VIDEO | AUDIO):
                     continue
                 kind = _kind_by_place(parts, name)
                 if kind:
@@ -350,8 +352,10 @@ def delete(paths):
         except OSError as error:
             raise Problem("Could not delete %s (%s)" % (name, error.strerror))
         with lock:
+            own = path in mine
             mine.discard(path)
-        _tidy(os.path.dirname(path))
+        if own or not _only_mine(path.split("/")[:-1]):  # around the user's own file nothing else goes
+            _tidy(os.path.dirname(path))
     with lock:
         save_mine()
 

@@ -171,7 +171,7 @@ def add_link(body):
 
 ACTIONS = {
     "/api/connect": connect,
-    "/api/refresh": lambda body: catalog.refresh(),
+    "/api/refresh": lambda body: catalog.refresh("disk" if body.get("disk") else None),
     "/api/sort": lambda body: catalog.answer(body.get("key"), body.get("kind")),
     "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")),
     "/api/delete": lambda body: catalog.delete(body.get("keys")),
@@ -192,9 +192,11 @@ ACTIONS = {
     "/api/schedule/better": lambda body: schedule.add_better(body.get("keys")),
     "/api/subtitles": lambda body: captions.choose(body.get("languages")),
     "/api/schedule/remove": lambda body: schedule.remove(body.get("id")),
+    "/api/schedule/restore": lambda body: schedule.restore(body.get("id")),
     "/api/seen": seen,
     "/api/keep": lambda body: arrivals.keep(body.get("id")),
     "/api/forget": lambda body: arrivals.forget(body.get("id") if isinstance(body.get("id"), str) else None),
+    "/api/forget/undo": lambda body: arrivals.restore(body.get("ids")),
     "/api/disconnect": disconnect,
     "/api/remove": lambda body: downloads.remove(body.get("id")),
     "/api/retry": lambda body: downloads.retry(body.get("id")),
@@ -295,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "Bad request"})
         except Exception:
             traceback.print_exc()
-            self.reply(500, {"error": "Something went wrong in Reelhaul. Try again."})
+            self.reply(500, {"error": "That did not work. Try again in a moment. Even computers need a breather."})
 
     def log_message(self, *args):
         pass

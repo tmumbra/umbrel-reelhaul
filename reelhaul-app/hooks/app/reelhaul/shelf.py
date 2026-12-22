@@ -54,12 +54,12 @@ def _card(row, seconds, duration):
 
 # ---------- the calendar ----------
 def calendar():
-    """What comes in the next 90 days: new episodes of shows on the disk or followed, and scheduled films."""
-    now, until = time.time(), time.time() + 90 * 86400
+    """Everything that has a date: new episodes of shows on the disk or followed, and scheduled films."""
+    now = time.time()
     days = []
     for title, episodes in missing.upcoming().items():
         for season, number, aired in episodes:
-            if now - 86400 < aired < until:
+            if now - 86400 < aired:
                 days.append({"date": aired, "title": title, "kind": "tv", "what": "Season %d, Episode %d" % (season, number), "followed": _followed(title)})
     with lock:
         followed = [wish["title"] for wish in wishes.values() if wish["kind"] == "tv" and not wish.get("only")]
@@ -74,7 +74,7 @@ def calendar():
             continue
         for season in show["seasons"]:
             for episode in season["episodes"]:
-                if not episode["out"] and now < episode["date"] < until:
+                if not episode["out"] and now < episode["date"]:
                     days.append({"date": episode["date"], "title": show["title"], "kind": "tv", "followed": True,
                                  "what": "Season %d, Episode %d" % (season["season"], episode["episode"])})
     for title, year in films:

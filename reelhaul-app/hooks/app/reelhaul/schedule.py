@@ -5,18 +5,22 @@ import time
 import traceback
 import uuid
 
-from . import catalog, home, library, search
+from . import catalog, home, library, search, titles
 from .names import QUALITIES, movie_key, norm, spaced
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, lock, save_wishes, wishes
 
-EVERY = float(os.environ.get("SCHEDULE_SECONDS", str(6 * 3600)))
+# A title waits quietly for its day. From then on it is looked for every hour, and less often when it takes long.
+_HOUR, _DAY = 3600, 86400
+_PACES = ((3 * _DAY, _HOUR), (14 * _DAY, 6 * _HOUR))  # out for less than this -> the time between two looks. Later, once a day
+_TEST = float(os.environ.get("SCHEDULE_SECONDS", "0"))  # one short pace for everything
 _AT_ONCE = 5  # new episodes of one show in one look
 _LOOKS = 10  # chosen episodes that are searched one by one in one look
 _SOON = 600  # until the next look for the rest of them
 
 _wake = threading.Event()
+_removed = {}  # id -> a wish that was just taken off, so Undo can put it back as it was
 
 
 def add(title, kind, year="", quality=None, to=None):
@@ -77,7 +81,7 @@ def change(wish_id, quality=None, to=None):
         wish = wishes.get(str(wish_id))
         if not wish:
             raise Problem("This title is not on the list any more")
-        _save(dict(wish, **_choices(quality, to)))
+        _save(dict(wish, next=0, **_choices(quality, to)))
     _wake.set()
 
 
@@ -91,7 +95,7 @@ def add_episodes(title, episodes, better="", quality=None, to=None):
         wish = next((wish for wish in wishes.values() if _same(wish, title, "tv", "", better) and wish.get("only")), None)
         if wish:
             pairs = sorted(pairs | {tuple(pair) for pair in wish["only"]})
-            _save(dict(wish, only=[list(pair) for pair in pairs], checked=0, **choices))
+            _save(dict(wish, only=[list(pair) for pair in pairs], checked=0, next=0, date=0, pace=0, **choices))
         else:
             _save(dict(_wish(title, "tv", "", better), only=[list(pair) for pair in sorted(pairs)], **choices))
     _wake.set()
@@ -168,13 +172,28 @@ def remove(wish_id):
         wish = wishes.pop(str(wish_id), None)
         if wish:
             save_wishes()
+            _removed[wish["id"]] = wish
+            while len(_removed) > 20:
+                del _removed[next(iter(_removed))]
+
+
+def restore(wish_id):
+    """Undo: the title is back with everything it knew."""
+    with lock:
+        wish = _removed.pop(str(wish_id), None)
+        if not wish:
+            raise Problem("This title cannot be put back any more")
+        if not any(_same(other, wish["title"], wish["kind"], wish["year"], wish.get("better", "")) and bool(other.get("only")) == bool(wish.get("only"))
+                   for other in wishes.values()):
+            _save(wish)
+    _wake.set()
 
 
 def for_page():
     with lock:
         return [dict({name: wish[name] for name in ("id", "title", "kind", "year", "checked", "last", "problem")},
                      only=wish.get("only", []), better=wish.get("better", ""), other=bool(wish.get("tried")),
-                     quality=wish.get("quality", ""), to=wish.get("to", ""))
+                     quality=wish.get("quality", ""), to=wish.get("to", ""), date=wish.get("date", 0), pace=wish.get("pace", 0))
                 for wish in sorted(wishes.values(), key=lambda wish: wish["title"].lower())]
 
 
@@ -185,7 +204,7 @@ def worker():
             _look()
         except Exception:
             traceback.print_exc()
-        _wake.wait(min(30, EVERY))
+        _wake.wait(min(30, _TEST or 30))
         _wake.clear()
 
 
@@ -193,20 +212,71 @@ def _look():
     for wish in list(wishes.values()):
         if not config["home_on"] or not config["sources"] or library.problem():
             return
-        if time.time() - wish["checked"] < EVERY:
+        if wish["checked"] and time.time() < wish.get("next", wish["checked"] + _HOUR):
             continue
         problem, only = "", wish.get("only")
+        if wish["checked"] and wish.get("date", 0) > time.time():  # still waiting for its day, which may have moved
+            plan = _plan(wish)
+            if plan["date"] > time.time():
+                _remember(wish, plan)
+                continue
         try:
             got = _movie(wish) if wish["kind"] == "movie" else _some(wish) if only else _show(wish)
         except Problem as error:
             got, problem = False, str(error)
-        with lock:
-            if wishes.get(wish["id"]) is not wish:
-                continue  # removed or changed in the meantime
-            wish.update(checked=time.time() - (max(0, EVERY - _SOON) if wish.pop("more", False) else 0), problem=problem)
-            if got:
-                del wishes[wish["id"]]
-            save_wishes()
+        plan = {} if got else _plan(wish)
+        if wish.pop("more", False):
+            plan["next"] = min(plan["next"], time.time() + (_TEST or _SOON)) if plan else 0
+        _remember(wish, dict(plan, checked=time.time(), problem=problem), got)
+
+
+def _remember(wish, new, got=False):
+    with lock:
+        if wishes.get(wish["id"]) is not wish:
+            return  # removed or changed in the meantime
+        wish.update(new)
+        if got:
+            del wishes[wish["id"]]
+        save_wishes()
+
+
+def _plan(wish):
+    """{date, pace, next}: the day it comes (0 if nobody knows), the time between two looks once it is out, and the next look."""
+    now = time.time()
+    try:
+        date = _date(wish)
+    except Problem:  # no connection: what was known still counts
+        date = wish.get("date", 0)
+    if date > now:  # the day may move, so it is asked again every day. That is one small question, not a search
+        return {"date": date, "pace": 0, "next": min(date, now + (_TEST or _DAY))}
+    asked = wish.get("only") or wish.get("tried") or date and wish["kind"] == "movie"  # the user wants exactly this, so it starts with quick looks
+    since = max(date, wish["created"]) if asked else date
+    pace = next((pace for age, pace in _PACES if since and now - since < age), _DAY)
+    return {"date": date, "pace": pace, "next": now + (_TEST or pace)}
+
+
+def _date(wish):
+    """When the thing that is waited for comes out, or came out."""
+    if wish.get("better"):
+        return 0
+    if wish["kind"] == "movie":
+        return titles.film(wish["title"], wish["year"]).get("date", 0)
+    try:
+        show = titles.show(wish["title"])
+    except Problem as error:
+        if error.temporary:
+            raise
+        return 0  # TVmaze does not know it
+    dates = {(season["season"], episode["episode"]): episode["date"] for season in show["seasons"] for episode in season["episodes"]}
+    if wish.get("only"):
+        known = [dates.get(tuple(pair), 0) for pair in wish["only"]]
+        out = [date for date in known if 0 < date <= time.time()]
+        return max(out) if out else 0 if 0 in known else min(known)
+    last = tuple(wish["last"] or (0, 0))
+    after = [date for pair, date in dates.items() if date and (pair > last if last[1] else pair[0] > last[0])]
+    out, coming = max((date for date in after if date <= time.time()), default=0), min((date for date in after if date > time.time()), default=0)
+    # What came while it was followed is wanted first. An old gap from before may not hide the day of the next one.
+    return out if out > min(wish["created"], time.time() - _PACES[-1][0]) or not coming else coming
 
 
 def _movie(wish):

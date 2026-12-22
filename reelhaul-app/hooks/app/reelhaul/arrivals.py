@@ -11,6 +11,7 @@ KEEP = 7 * 86400  # how long a title stays on the page
 # checking: Emby has not confirmed it yet.  ready: it can be watched.  saved: it is on the disk, and nothing checks it.
 # bad: the user should know.
 GOOD = ("ready", "saved")
+_taken = {}  # id -> a title that was just taken off the list, so Undo can put it back
 
 
 def add(arrival_id, name, paths, magnet="", tried=()):
@@ -51,7 +52,19 @@ def forget(arrival_id=None):
     with lock:
         for key, record in list(arrived.items()):
             if record["state"] in GOOD and arrival_id in (None, record["id"]):
-                del arrived[key]
+                _taken[key] = arrived.pop(key)
+        while len(_taken) > 200:
+            del _taken[next(iter(_taken))]
+        save_arrived()
+
+
+def restore(ids):
+    """Undo: these titles are on the list again."""
+    with lock:
+        for arrival_id in ids if isinstance(ids, list) else ():
+            record = _taken.pop(str(arrival_id), None)
+            if record:
+                arrived[record["id"]] = record
         save_arrived()
 
 
