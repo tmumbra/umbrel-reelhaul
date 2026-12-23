@@ -1,5 +1,6 @@
 #!/bin/sh
 # Builds ffmpeg for the player: it repackages a video for the Mac and the TV without converting the picture.
+# It also opens the live streams the user adds, and makes the small pictures over the timeline.
 # Only parts that may be shared freely (LGPL); Apple's own frameworks do the audio and any needed video work.
 set -e
 cd "$(dirname "$0")"
@@ -13,14 +14,14 @@ work=$(mktemp -d /tmp/reelhaul-ffmpeg.XXXXXX)
 tar xJf build/loaded/ffmpeg-9.1.tar.xz -C "$work"
 (cd "$work/ffmpeg-9.1" && ./configure --arch="$CHIP" --target-os=darwin $cross \
     --cc="clang -arch $CHIP -mmacosx-version-min=12.0" --extra-ldflags="-arch $CHIP -mmacosx-version-min=12.0" \
-    --disable-everything --disable-autodetect --disable-doc --disable-ffplay --disable-ffprobe --disable-network \
+    --disable-everything --disable-autodetect --disable-doc --disable-ffplay --disable-ffprobe --enable-network --enable-securetransport \
     --disable-debug --enable-audiotoolbox --enable-videotoolbox \
-    --enable-protocol=file,pipe --enable-demuxer=matroska,mov,avi,mpegts,mpegps,flv,srt,ass,webvtt \
-    --enable-muxer=hls,mp4,mov,webvtt,mpegts --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc,extract_extradata \
+    --enable-protocol=file,pipe,tcp,tls,http,https,crypto --enable-demuxer=matroska,mov,avi,mpegts,mpegps,flv,srt,ass,webvtt,hls,aac \
+    --enable-muxer=hls,mp4,mov,webvtt,mpegts,image2 --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc,extract_extradata \
     --enable-parser=h264,hevc,aac,ac3,mpegaudio,dca,av1,vp9 \
     --enable-decoder=aac,ac3,eac3,dca,mp3,mp2,flac,opus,vorbis,truehd,pcm_s16le,pcm_s24le,subrip,ass,ssa,webvtt,mov_text,text \
     --enable-decoder=h264,hevc,mpeg4,mpeg2video,vc1,av1,vp9 \
-    --enable-encoder=aac,aac_at,webvtt,h264_videotoolbox --enable-filter=aresample,scale,format,null,anull,copy \
+    --enable-encoder=aac,aac_at,webvtt,h264_videotoolbox,mjpeg --enable-filter=aresample,scale,format,null,anull,copy,fps,tile,pad \
     >/dev/null && make -j8 ffmpeg >/dev/null)
 strip -o "$tools/ffmpeg" "$work/ffmpeg-9.1/ffmpeg" && codesign --force --sign - "$tools/ffmpeg"
 cp "$work/ffmpeg-9.1/COPYING.LGPLv2.1" "$tools/FFmpeg-license.txt"

@@ -7,7 +7,7 @@
   <key>CFBundleExecutable</key><string>Reelhaul</string>
   <key>CFBundleIconFile</key><string>Reelhaul</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.6.0</string>
+  <key>CFBundleShortVersionString</key><string>3.0.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -25,6 +25,7 @@
   <key>NSDesktopFolderUsageDescription</key><string>Reelhaul saves your downloads in the folder you chose.</string>
   <key>NSRemovableVolumesUsageDescription</key><string>Reelhaul saves your downloads in the folder you chose.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>Reelhaul saves your downloads in the folder you chose.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Reelhaul connects to your own Emby, if you use it.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Reelhaul finds your Apple TV and Chromecast at home, and your own Emby if you use it.</string>
+  <key>NSBonjourServices</key><array><string>_googlecast._tcp</string><string>_airplay._tcp</string></array>
 </dict>
 </plist>

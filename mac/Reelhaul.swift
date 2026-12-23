@@ -175,6 +175,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         settings.userContentController.add(self, name: "reelhaul")
         if #available(macOS 14, *) { settings.preferences.inactiveSchedulingPolicy = .none }  // it keeps looking for news while the window is closed
         settings.allowsAirPlayForMediaPlayback = true
+        if #available(macOS 12.3, *) { settings.preferences.isElementFullscreenEnabled = true }  // the player, with its own bar
         settings.mediaTypesRequiringUserActionForPlayback = []  // a film starts when Play is pressed in the page
         web = WKWebView(frame: .zero, configuration: settings)
         web.navigationDelegate = self
@@ -183,6 +184,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Reelhaul"
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden  // the page has the name already, and here it could lie over the three buttons
         colors = web.observe(\.themeColor, options: [.initial, .new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.wearPageColors() }
         }
@@ -235,7 +237,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     /// A page inside Reelhaul that a notification leads to.
     private func open(page place: String) {
-        guard let address, ["#play/", "#open/", "#download", "#calendar", "#overview"].contains(where: place.hasPrefix),
+        guard let address, ["#play/", "#live/", "#open/", "#download", "#calendar", "#overview"].contains(where: place.hasPrefix),
               let target = URL(string: place, relativeTo: address)?.absoluteURL else { return }
         web.load(URLRequest(url: target))
     }
@@ -259,8 +261,18 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if url.scheme == "about" || belongs(url) { return decisionHandler(.allow) }
+        if let frame = action.targetFrame, !frame.isMainFrame, action.navigationType != .linkActivated {
+            return decisionHandler(url.scheme == "https" ? .allow : .cancel)  // the player of YouTube or Twitch: the page allows no other frames
+        }
         if action.navigationType == .linkActivated { openOutside(url) }
         decisionHandler(.cancel)
+    }
+
+    /// Lets the person choose a file for the page, such as a saved setup. Without this, macOS shows nothing at all.
+    func webView(_ web: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
     }
 
     func webView(_ web: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
@@ -273,6 +285,43 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         if ["http", "https"].contains(url.scheme) { NSWorkspace.shared.open(url) }
     }
 
+    // MARK: the small window of a film
+
+    /// The window as it was, while a film plays in a small one that stays above the others.
+    private var large: (frame: NSRect, least: NSSize)?
+
+    private func makeWindow(small: Bool) {
+        guard small != (large != nil) else { return }
+        if small {
+            large = (window.frame, window.minSize)
+            window.setFrameAutosaveName("")  // the next start has the large window again
+            window.minSize = NSSize(width: 320, height: 180)
+            window.styleMask.insert(.fullSizeContentView)
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame, size = NSSize(width: 480, height: 270)
+            window.setFrame(NSRect(x: screen.maxX - size.width - 20, y: screen.minY + 20, width: size.width, height: size.height), display: true, animate: true)
+        } else if let before = large {
+            large = nil
+            window.level = .normal
+            window.collectionBehavior = []
+            window.styleMask.remove(.fullSizeContentView)
+            window.minSize = before.least
+            window.setFrame(before.frame, display: true, animate: true)
+            window.setFrameAutosaveName("main")
+        }
+    }
+
+    /// A small file from the page, saved where the user says.
+    private func save(_ text: String, as name: String) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (name as NSString).lastPathComponent
+        panel.beginSheetModal(for: window) { answer in
+            guard answer == .OK, let file = panel.url else { return }
+            do { try Data(text.utf8).write(to: file) } catch { NSAlert(error: error).runModal() }
+        }
+    }
+
     // MARK: notifications
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -280,6 +329,15 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         guard let address, origin.host == address.host, origin.port == address.port, let news = message.body as? [String: Any] else { return }
         if news["ask"] as? String == "folder" { return chooseFolder() }
         if let version = news["update"] as? String { return update(to: version) }
+        if news["airplay"] as? Bool == true {  // from here macOS takes it as a press, also when the film needed a moment
+            return web.evaluateJavaScript("document.querySelector('#player video')?.webkitShowPlaybackTargetPicker(); 0")
+        }
+        if news["settings"] as? String == "network" {
+            _ = NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork")!)
+            return
+        }
+        if let small = news["small"] as? Bool { return makeWindow(small: small) }
+        if let file = news["save"] as? [String: String], let name = file["name"], let text = file["text"] { return save(text, as: name) }
         if let port = news["share"] as? Int { return homeName.announce(port: port) }
         if let dock = news["dock"] as? [String: Any] { return showOnDock(news: dock["news"] as? Int ?? 0, progress: dock["progress"] as? Double ?? -1) }
         guard let title = news["title"] as? String else { return }
@@ -469,6 +527,7 @@ final class HomeName {
     private var record: DNSRecordRef?
     private var port = 0
     private var shared = ""
+    private var taken = false  // another Mac at home has the name too, so both answer to it
     private var timer: Timer?
 
     func announce(port: Int) {
@@ -490,10 +549,24 @@ final class HomeName {
         guard DNSServiceCreateConnection(&connection) == kDNSServiceErr_NoError, let connection else { return }
         DNSServiceSetDispatchQueue(connection, .main)
         var bytes = address.bigEndian
-        _ = DNSServiceRegisterRecord(connection, &record, DNSServiceFlags(kDNSServiceFlagsShared), interface, "reelhaul.local.",
-                                     UInt16(kDNSServiceType_A), UInt16(kDNSServiceClass_IN), 4, &bytes, 120, { _, _, _, _, _ in }, nil)
+        // As the only owner of the name, the Mac may also say that there is no second kind of address (IPv6).
+        // Without that answer, every device waits five seconds for it before it opens the page.
+        let flags = DNSServiceFlags(taken ? kDNSServiceFlagsShared : kDNSServiceFlagsUnique)
+        _ = DNSServiceRegisterRecord(connection, &record, flags, interface, "reelhaul.local.",
+                                     UInt16(kDNSServiceType_A), UInt16(kDNSServiceClass_IN), 4, &bytes, 120, { _, _, _, error, home in
+            guard error == DNSServiceErrorType(kDNSServiceErr_NameConflict), let home else { return }
+            let name = Unmanaged<HomeName>.fromOpaque(home).takeUnretainedValue()
+            DispatchQueue.main.async { name.share() }
+        }, Unmanaged.passUnretained(self).toOpaque())
         _ = DNSServiceRegister(&service, 0, interface, "Reelhaul", "_http._tcp", nil, "reelhaul.local.", UInt16(port).bigEndian, 0, nil, { _, _, _, _, _, _, _ in }, nil)
         if let service { DNSServiceSetDispatchQueue(service, .main) }
+    }
+
+    private func share() {
+        guard !taken else { return }
+        taken = true
+        stop()
+        renew()
     }
 
     private func stop() {
