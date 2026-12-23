@@ -239,6 +239,7 @@ ACTIONS = {
     "/api/live/stop": lambda body: live.stop(body.get("id")),
     "/api/live/remind": live.remind,
     "/api/live/forget": lambda body: live.forget(body.get("id")),
+    "/api/updates": lambda body: updates.check(),
     "/api/setup": lambda body: report.setup(),
     "/api/setup/use": lambda body: report.use(body.get("setup")),
     "/api/report": lambda body: report.text(),

@@ -1,6 +1,6 @@
 """Tells the user when a newer Reelhaul is out.
 
-Twice a day it reads the latest release of the public project on GitHub. Nothing about the user is sent:
+Right after the start, and every six hours, it reads the latest release of the public project on GitHub. Nothing about the user is sent:
 the request carries no key, no name and no list of files. The user can turn this off in Settings.
 """
 import json
@@ -13,8 +13,9 @@ from .net import Problem, open_file
 from .state import config
 
 LATEST = os.environ.get("UPDATES_URL", "https://api.github.com/repos/tmumbra/umbrel-reelhaul/releases/latest")
-FIRST_LOOK = float(os.environ.get("UPDATES_FIRST_SECONDS", "120"))  # after a start, so the start stays quick
-EVERY = float(os.environ.get("UPDATES_EVERY_SECONDS", str(12 * 3600)))
+FIRST_LOOK = float(os.environ.get("UPDATES_FIRST_SECONDS", "3"))  # after a start, so the page comes first
+EVERY = float(os.environ.get("UPDATES_EVERY_SECONDS", str(6 * 3600)))
+AGAIN = 300  # seconds until the next try when GitHub did not answer
 _NOTES = 280  # characters of the release notes that are shown
 
 found = {"version": "", "notes": ""}  # the newest release, once it is known
@@ -43,12 +44,26 @@ def look():
                  notes=notes if len(notes) <= _NOTES else notes[:_NOTES].rsplit(" ", 1)[0] + "…")
 
 
+def check():
+    """The user asked. The newer version, or "" if this is the newest."""
+    try:
+        look()
+    except (OSError, ValueError, Problem):
+        raise Problem("GitHub does not answer. Is the internet on? Try again in a minute") from None
+    return found["version"] if number(found["version"]) > number(__version__) else ""
+
+
+def quietly():
+    """One look by itself, and the seconds until the next one."""
+    if config["updates"]:
+        try:
+            look()
+        except (OSError, ValueError, Problem):
+            return min(AGAIN, EVERY)
+    return EVERY
+
+
 def worker():
     time.sleep(FIRST_LOOK)
     while True:
-        if config["updates"]:
-            try:
-                look()
-            except (OSError, ValueError, Problem):
-                pass  # the next look tries again; an update notice is never urgent
-        time.sleep(EVERY)
+        time.sleep(quietly())
