@@ -9,7 +9,7 @@ from fakes import PICTURE, AppTest
 
 class Web(AppTest):
     def test_the_page_is_served(self):
-        for path in ("/", "/style.css", "/js/main.js", "/icon.svg"):
+        for path in ("/", "/style.css", "/js/main.js", "/icon.svg", "/tab.png", "/touch.png", "/favicon.ico"):
             with urllib.request.urlopen(self.url + path) as response:
                 self.assertTrue(response.read(), path)
                 self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
