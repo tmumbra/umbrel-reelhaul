@@ -33,12 +33,12 @@ class Casting(unittest.TestCase):
             f.write(bytes(range(256)) * 40)
         parts = {"index.m3u8": (b'#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\npart00000.m4s\n#EXTINF:2,\npart00001.m4s\n', "application/vnd.apple.mpegurl")}
 
-        def start(key, sound=None, convert=False):
+        def start(key, sound=None, convert=False, in_one=False):
             self.started.append(convert)
             film = dict(FILM, texts=list(FILM["texts"]))
             return dict(film, id="f" * 16, src="watch/%s/index.m3u8" % ("f" * 16), direct=False) if convert else film
 
-        def file(number, name):
+        def file(number, name, complete=False):
             return (b"WEBVTT\n\n", "text/vtt") if name.endswith(".vtt") else parts.get(name, (b"part", "video/mp4"))
         watch.start, watch.stop, watch.whole, watch._video = start, self.stopped.append, lambda number: True, lambda key: self.path
         watch.note = lambda key, at, duration: self.noted.append(round(at))

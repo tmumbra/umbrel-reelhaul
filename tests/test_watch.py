@@ -90,10 +90,64 @@ class Watching(Private):
         self.assertEqual(watch._audio(found)["index"], 1)
         self.assertIsNone(watch._audio({"audio": []}))
 
+    def test_people_who_talk_about_the_film_wait_until_they_are_asked(self):
+        state.config["subtitles"] = ["en"]
+        talk = {"index": 1, "language": "en", "rest": ", stereo (default)", "title": "Director's Commentary"}
+        film, small = {"index": 2, "language": "en", "rest": ", 5.1(side)", "title": ""}, {"index": 3, "language": "en", "rest": ", stereo", "title": ""}
+        self.assertEqual(watch._audio({"audio": [talk, film, small]})["index"], 2)
+        self.assertEqual(watch._audio({"audio": [talk, film, small]}, 1)["index"], 1)
+        self.assertEqual(watch._audio({"audio": [talk]})["index"], 1)
+        self.assertEqual(watch._sound_name(talk, 1), ("English", "Director's Commentary"))
+        self.assertEqual(watch._sound_name(film, 2), ("English", "5.1"))
+
+    def test_a_track_says_what_it_is_for(self):
+        for title, rest, role in (("Forced", "", "signs"), ("", " (srt) (forced)", "signs"), ("English SDH", "", "sounds"), ("", " (hearing impaired)", "sounds"),
+                                  ("Audio Description", "", "described"), ("Commentary by the crew", "", "commentary"), ("Surround 5.1", " (default)", ""), ("Director's Cut", "", "")):
+            self.assertEqual(watch._role({"title": title, "rest": rest}), role, title + rest)
+
+    def test_two_that_look_the_same_get_a_number(self):
+        rows = watch._numbered([{"name": "English", "detail": ""}, {"name": "English", "detail": "Only signs"}, {"name": "English", "detail": ""}])
+        self.assertEqual([row["name"] for row in rows], ["English", "English", "English 2"])
+
     @unittest.skipUnless(watch.ready(), "needs ffmpeg")
     def test_a_real_video_is_read(self):
         with self.assertRaises(Problem):
             watch._inspect(os.path.join(self.folder, "nothing.mkv"))
+
+
+class Places(unittest.TestCase):
+    def setUp(self):
+        self.ended, self.old = [], (watch._end, dict(watch._open))
+        watch._end = lambda number: self.ended.append(watch._open.pop(number) and number)
+
+    def tearDown(self):
+        watch._end = self.old[0]
+        watch._open.clear()
+        watch._open.update(self.old[1])
+        watch._first.clear()
+
+    def test_a_screen_that_starts_again_gives_its_old_place_back(self):
+        watch._open.update({"a": {"viewers": 1, "screen": "sofa", "used": 0}, "b": {"viewers": 1, "screen": "kitchen", "used": 0}})
+        with self.assertRaises(Exception):
+            watch.start("nonsense", screen="sofa")
+        self.assertEqual(self.ended, ["a"])
+
+    def test_the_film_that_waits_is_given_away_once_and_only_when_it_is_this_one(self):
+        watch._open["f"] = {"viewers": 1, "used": 0}
+        film = {"id": "f"}
+        watch._first.update({"for": ("putio:1", None, 0, True), "film": film})
+        self.assertIsNone(watch._first_seconds("putio:1", 2, 0, True))
+        self.assertIsNone(watch._first_seconds("putio:2", None, 0, True))
+        self.assertIs(watch._first_seconds("putio:1", None, 0, True), film)
+        self.assertIsNone(watch._first_seconds("putio:1", None, 0, True))
+        watch._put_away(film)
+        self.assertEqual(self.ended, [])  # somebody watches it now
+
+
+class Pace(unittest.TestCase):
+    def test_a_film_is_never_made_as_fast_as_the_machine_can(self):
+        for change in (True, False):
+            self.assertIn("-readrate", pieces._calmly(change))
 
 
 class Still:
