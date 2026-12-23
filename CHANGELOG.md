@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.2
+
+- Films start sooner, and a jump forward takes about half the time
+- A film on Put.io gets ready when you open its page on your other screens, so Play has little left to wait for
+- "3 screens are watching already" no longer appears when nobody is watching. A closed tab gives its place back, and five screens can watch at the same time
+- Subtitles show at the right moment, also after a jump. You choose them, and there is nothing else to set. Each one says what it is: with sound effects, only signs, or the director talking
+- A film plays its own sound. The director talks only when you ask, and every sound track has its own name or number. Reelhaul remembers what you chose for a film
+- Calmer: a film is prepared a little ahead of you, no longer as fast as the machine can. On the Umbrel, playing films never uses more than two cores, and the download helpers have their own small limit
+- The Mac sends a film in pieces too, instead of making a copy of the whole film first
+
 ## 3.1.1
 
 - A new look for the page on your other screens, the same from an Umbrel and from a Mac: one big picture, tall posters in neat rows, a small menu with Home, Movies, TV series and Streams. Everything goes up and down, never sideways
