@@ -71,8 +71,9 @@ class Casting(unittest.TestCase):
             time.sleep(.02)
         self.fail("it did not happen; now: %s" % cast.now())
 
-    def playing(self):
-        return (cast.now() or {}).get("state") == "playing"
+    def plays(self, tv):
+        """Until the picture really runs. While it loads, the page already says playing."""
+        self.until(lambda: (tv.media or {}).get("state") == "PLAYING" and (cast.now() or {}).get("state") == "playing")
 
     def test_an_answer_of_the_network_is_read(self):
         tv, _ = self.tv(name="Living room TV")
@@ -113,7 +114,7 @@ class Casting(unittest.TestCase):
             self.started.clear()
             tv, device = self.tv(model=model, fixed=True)
             cast.start({"device": device, "key": "local:Movies/Example.mp4"})
-            self.until(self.playing)
+            self.plays(tv)
             self.assertEqual((self.started, cast.now()["fixed"]), ([False], True))
             cast.do("stop", None)
             self.until(lambda: not tv.app)
@@ -121,7 +122,7 @@ class Casting(unittest.TestCase):
     def test_a_film_plays_and_the_buttons_work(self):
         tv, device = self.tv()
         cast.start({"device": device, "key": "local:Movies/Example.mp4", "at": 100, "text": "text1.vtt"})
-        self.until(self.playing)
+        self.plays(tv)
         now = cast.now()
         self.assertEqual((now["title"], now["screen"], now["where"], now["volume"]), ("Example Film", "Example TV", "cast", .4))
         self.assertTrue(100 <= now["at"] < 104)
@@ -147,7 +148,7 @@ class Casting(unittest.TestCase):
     def test_a_chromecast_that_refuses_the_picture_gets_another_one(self):
         tv, device = self.tv(picky=True)
         cast.start({"device": device, "key": "local:Movies/Example.mp4", "at": 50})
-        self.until(self.playing)
+        self.plays(tv)
         self.assertEqual(self.started, [False, True])
         self.assertTrue(tv.media["url"].endswith("index.m3u8"))
         self.assertTrue(tv.media["at"] >= 50)
@@ -155,11 +156,11 @@ class Casting(unittest.TestCase):
     def test_a_live_channel_follows_to_the_next_stream(self):
         tv, device = self.tv()
         cast.start({"device": device, "channel": "one"})
-        self.until(self.playing)
+        self.plays(tv)
         self.assertIn("-1/index.m3u8", tv.media["url"])
         self.channel.update(turn=2, src=self.channel["src"].replace("-1/", "-2/"))
         self.until(lambda: "-2/index.m3u8" in tv.media["url"])
-        self.until(self.playing)
+        self.plays(tv)
         self.channel.update(gone=True, ready=False)
         self.until(lambda: cast.now()["state"] == "problem")
         self.assertEqual(cast.now()["said"], "None of the streams answers")

@@ -43,6 +43,11 @@ class Chromecast:
         threading.Thread(target=self.serve, daemon=True).start()
 
     def close(self):
+        if sys.platform == "linux":  # which would still take one more connection after only a close
+            try:
+                self.listener.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
         self.listener.close()
 
     # ---------- one sender at a time ----------
