@@ -39,12 +39,29 @@ export function showDownload() {
   byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), said),
     form, found, downloadsCard(true), scheduleCard(), arrivedCard());
   drawSchedule(store.status);
-  if (last) {
+  if (last && !last.done) {
     field.value = last.query;
     found.append(last.card);
   }
   if (matchMedia('(min-width: 721px)').matches) field.focus({preventScroll: true});  // a phone would open its keyboard
 }
+
+/** Something was added: the search makes room, so the downloads are what the user sees. One press brings the results back. */
+addEventListener('added', ({detail: {text, more}}) => {
+  if (byId('dialog').open) byId('dialog').close();
+  const found = byId('found');
+  if (!found) return;
+  const again = (name, press) => button('', name, () => {
+    if (last) last.done = false;
+    byId('get').value = last?.query || '';
+    press();
+  });
+  if (last) last.done = true;
+  byId('get').value = '';
+  found.replaceChildren(make('section', 'added', icon('check'), make('p', 'grow', text), ...(more ? [again(...more)] : []),
+    ...(last ? [again('Back to results', () => found.replaceChildren(last.card))] : [])));
+  scrollTo({top: 0, behavior: 'smooth'});
+});
 
 async function read(text) {
   const link = text.trim();

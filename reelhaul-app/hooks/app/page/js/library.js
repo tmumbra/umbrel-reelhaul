@@ -2,13 +2,14 @@
 import {followButton} from './journey.js';
 import {send} from './api.js';
 import {icon} from './art.js';
-import {all, button, byId, checkbox, count, enter, make, readable, segmented} from './dom.js';
+import {all, button, byId, checkbox, count, enter, make, onEnd, readable, segmented} from './dom.js';
 import {searchOnline} from './download.js';
 import {lookFor, missingCard, missingIn} from './missing.js';
-import {attempt, confirmDelete, notice} from './notice.js';
+import {ask, attempt, confirmDelete, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, entries, HERE, here, KINDS, lines, onServer, reload, store, videosIn, withCopies, worthDownloading} from './store.js';
 import {canPlay, playAddress, playButton} from './player.js';
+import {drawShelf} from './shelf.js';
 
 /** The one search field. It belongs to the page it searches, under its title. */
 export const field = byId('search');
@@ -37,9 +38,10 @@ function sizeOf({kind, files, size}) {
 /** name -> [label, which files count, what an empty list says] */
 const FILTERS = {
   all: ['All', () => true],
+  unseen: ['Not watched', file => !file.watched?.length && !file.seen, 'You have seen it all. Literally'],
   missing: ['Missing', null, 'No missing episodes. A complete collection, how rare'],
   worse: ['Duplicates', file => file.worse, 'No duplicates. Every film is one of a kind. Like you'],
-  watched: ['Watched', file => file.watched?.length, 'Nothing watched yet. All work and no popcorn'],
+  watched: ['Watched', file => file.watched?.length || file.seen, 'Nothing watched yet. All work and no popcorn'],
   low: ['Low quality', file => file.low, 'Nothing below your quality. Crisp all the way down'],
 };
 
@@ -61,16 +63,54 @@ export function showShelf(kind) {
     filters: Object.keys(FILTERS).filter(name => kind === 'tv' || (kind === 'movie' && name !== 'missing'))});
 }
 
+// How the clouds are shown: one group, in one order, with or without what is here already. Remembered on this device.
+const ORDERS = {newest: 'Newest', name: 'Name', size: 'Size'};
+const cloudView = {group: 'all', order: 'newest', fresh: false, ...JSON.parse(localStorage.getItem('clouds') || '{}')};
+const setCloudView = change => {
+  Object.assign(cloudView, change);
+  localStorage.setItem('clouds', JSON.stringify(cloudView));
+  store.picked.clear();
+  drawPlace();
+};
+
+/** Everything on this cloud that is not hidden by "Not on my disk yet". */
+const inCloud = cloud => entries(file => file.source === cloud && !(cloudView.fresh && file.have));
+
+function inOrder(list) {
+  if (cloudView.order === 'name') return list;
+  if (cloudView.order === 'size') return [...list].sort((a, b) => b.size - a.size);
+  const place = new Map(store.files.map((file, i) => [file, i]));  // the files arrive newest first
+  const newest = entry => Math.min(...entry.files.map(file => place.get(file)));
+  return [...list].sort((a, b) => newest(a) - newest(b));
+}
+
 export function showCloud(service) {
   const cloud = CLOUDS[service];
   const connected = store.status.services[service].set;
-  show({title: cloud, service, find: () => entries(file => file.source === cloud),
+  show({title: cloud, service, find: () => inOrder(inCloud(cloud).filter(entry => cloudView.group === 'all' || entry.kind === cloudView.group)),
     empty: connected ? `No media on ${cloud}` : `${cloud} is not connected`});
 }
+
+/** Movies 42, TV shows 18, and so on. Only the groups that hold something. */
+function cloudTools(cloud) {
+  const all = inCloud(cloud);
+  const number = kind => all.filter(entry => entry.kind === kind).length;
+  const groups = Object.keys(KINDS).filter(kind => number(kind) || kind === cloudView.group);
+  const short = {...Object.fromEntries(Object.entries(KINDS).map(([kind, {name}]) => [kind, name])), other: 'Other'};
+  const bar = segmented('Group', [['all', 'All'], ...groups.map(kind => [kind, `${short[kind]} ${number(kind)}`])], cloudView.group, group => setCloudView({group}));
+  bar.classList.add('filters');
+  const order = segmented('Order', Object.entries(ORDERS), cloudView.order, value => setCloudView({order: value}));
+  return {groups: groups.length > 1 || cloudView.group !== 'all' ? [bar] : [],
+    line: make('div', 'tools', order, make('label', 'source', checkbox('Not on my disk yet', cloudView.fresh, fresh => setCloudView({fresh})), make('span', '', 'Not on my disk yet')))};
+}
+
+const AT_ONCE = 140;
+let most = AT_ONCE;  // how many are drawn so far
 
 function show(next) {
   if (place?.title !== next.title) {
     store.picked.clear();
+    most = AT_ONCE;
     words = '';
     only = 'all';
   }
@@ -95,17 +135,21 @@ function drawPlace() {
   actions.id = 'actions';
   const items = make('div');
   items.id = 'items';
+  const extras = make('div', 'extras');
+  extras.id = 'shelf';
   // Only the filters that hold something, with how much they hold.
   const sizeOf = name => (name === 'missing' ? place.find().filter(missingIn).length : name === 'all' ? 0 : filteredBy(name, place.find()).length);
-  const shown = (place.filters || []).filter(name => name === 'all' || name === only || sizeOf(name) > 0);
+  const shown = (place.filters || []).filter(name => name === 'all' || name === only || (sizeOf(name) > 0 && (name !== 'unseen' || sizeOf('watched') > 0)));
   const filters = shown.length > 1 ? [segmented('Filter', shown.map(name => [name, name === 'all' ? FILTERS[name][0] : `${FILTERS[name][0]} ${sizeOf(name)}`]), only, name => {
     only = name;
     store.picked.clear();
     drawItems();
   })] : [];
   filters.forEach(bar => bar.classList.add('filters'));
+  const cloud = place.service && store.status.services[place.service].set && entries(file => file.source === place.title).length > 0 && cloudTools(place.title);
   byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', place.title), number), actions, layout),
-    make('div', 'tools', make('label', 'find', icon('search'), field), ...filters), items);
+    make('div', 'tools', make('label', 'find', icon('search'), field), ...filters, ...(cloud ? cloud.groups : [])), ...(cloud ? [cloud.line] : []), items, ...(place.kind === 'movie' || place.kind === 'tv' ? [extras] : []));
+  if (extras.parentNode) drawShelf(extras, place.kind, true);
   drawItems();
 }
 
@@ -117,6 +161,10 @@ function drawItems() {
     const text = words.trim();
     const nothing = make('p', 'dim nothing', text ? `“${text}” is not in ${place.title}` : FILTERS[only][2] || place.empty);
     const service = place.service && !store.status.services[place.service].set;
+    if (place.service && !service && (cloudView.group !== 'all' || cloudView.fresh)) {
+      const said = text ? `“${text}” is not in this group` : cloudView.fresh ? 'All of it is on your disk already. Tidy' : 'Nothing in this group';
+      return void (byId('actions').replaceChildren(), items.replaceChildren(make('div', 'empty', make('p', 'dim nothing', said), button('main', 'Look in all', () => setCloudView({group: 'all', fresh: false})))));
+    }
     items.replaceChildren(make('div', 'empty', nothing, ...(service ? [link('Connect', '#settings')] : text && only === 'all' ? [button('main', 'Search online', () => searchOnline(text))] : [])));
   } else if (only === 'missing') {
     const list = items.querySelector('.gaps') || make('div', 'gaps');
@@ -124,13 +172,17 @@ function drawItems() {
     if (list.parentNode !== items) items.replaceChildren(list);
   } else if (view === 'grid') {
     const grid = items.querySelector('.posters') || make('div', 'posters');
-    replace(grid, found.map(drawTile));
+    replace(grid, found.slice(0, most).map(drawTile));
     if (grid.parentNode !== items) items.replaceChildren(grid);
   } else {
     items.replaceChildren(make('div', 'card table', make('div', 'table-head dim', ...['', '', 'Name', 'Type', 'Size'].map(name => make('span', '', name))),
-      ...found.map(drawRow)));
+      ...found.slice(0, most).map(drawRow)));
   }
   const missing = only === 'missing';
+  onEnd(items, found.length > most && !missing && (() => {
+    most += AT_ONCE;
+    drawItems();
+  }));
   byId('content').querySelector('.head .bar').classList.toggle('away', missing);
   if (missing) return byId('actions').replaceChildren();
   if (only !== 'all' && found.length && !store.picked.size) {
@@ -158,6 +210,7 @@ function matching(list) {
 
 export function searchHere(text) {
   words = text;
+  most = AT_ONCE;
   drawItems();
 }
 
@@ -256,12 +309,48 @@ function drawActions(box, files, number, unit, everything = '') {
       refreshLibrary();
     }));
   }
+  if (cloud.length && cloud.length === files.length) buttons.push(button('', 'Move', () => moveTo(cloud)));
   if (files.length) {
     const titles = [...new Set(files.map(file => file.title))];
     const name = titles.length > 1 ? count(number, unit) : inside && !everything ? `${count(number, unit)} of ${titles[0]}` : titles[0];
     buttons.push(button('danger', buttons.length ? 'Delete' : 'Delete ' + label, () => remove(files, name)));
   }
+  if (!files.length && !inside && place?.kind === 'movie' && only === 'all' && shortFilms().length) buttons.push(button('', 'Got 90 minutes?', shortNight));
   box.replaceChildren(...buttons);
+}
+
+/** Films on the disk that fit in an evening and were not watched. */
+const shortFilms = () => store.files.filter(file => file.source === HERE && file.kind === 'movie' && !file.extra && !file.worse && file.minutes > 40 && file.minutes <= 95 && !file.watched?.length && !file.seen);
+
+function shortNight() {
+  const list = shortFilms().map(file => [Math.random(), file]).sort(([a], [b]) => a - b).slice(0, 3).map(([, file]) => file);
+  const tiles = list.map(file => {
+    const open = button('title', cover('poster', file.title, [file], file), () => {
+      byId('dialog').close();
+      const entry = onServer('movie').find(each => each.files.includes(file));
+      location.hash = canPlay(file) ? playAddress(file) : openAddress(entry);
+    });
+    open.append(make('b', '', file.title), make('span', 'dim', [file.year, `${Math.round(file.minutes)} min`].filter(Boolean).join(', ')));
+    return make('div', 'tile', open);
+  });
+  ask('Home before bedtime', make('p', 'dim', 'Not watched yet, and over in about 90 minutes'), make('div', 'tiles three', ...tiles),
+    make('div', 'pair', ...(shortFilms().length > 3 ? [button('', 'Others', shortNight)] : []), button('', 'Close', () => byId('dialog').close())));
+}
+
+/** Reelhaul guessed the wrong group: one press puts it right, and Reelhaul remembers. */
+function moveTo(files) {
+  const now = new Set(files.map(file => file.kind));
+  const kinds = files.some(file => file.plain) ? ['music', 'other'] : Object.keys(KINDS);
+  const choices = kinds.filter(kind => now.size > 1 || !now.has(kind)).map(kind => button('', KINDS[kind].name, async () => {
+    if (!await attempt(() => send('move', {keys: withCopies(files), kind}))) return;
+    byId('dialog').close();
+    await reload();
+    store.picked.clear();
+    notice(`Moved to ${KINDS[kind].name}`);
+    if (inside) history.back();
+    else drawPlace();
+  }));
+  ask('Where does it belong?', make('p', 'dim', 'Only the group here changes. The file in the cloud stays where it is'), make('div', 'choices', ...choices));
 }
 
 async function download(wanted) {
@@ -379,8 +468,10 @@ export function refreshLibrary() {
     const entry = entries(() => true).find(each => each.id === inside);
     if (entry) drawInside(entry);
     else history.back();  // it was deleted
-  } else {
+  } else if (document.activeElement === field) {
     drawItems();
+  } else {
+    drawPlace();
   }
 }
 

@@ -2,12 +2,13 @@
 import {rememberQuality} from './quality.js';
 import {send} from './api.js';
 import {icon} from './art.js';
-import {button, byId, checkbox, make, segmented, toggle} from './dom.js';
+import {button, byId, checkbox, count, make, segmented, toggle} from './dom.js';
 import {activeDownloads} from './downloads.js';
-import {chooseRoot} from './mac.js';
+import {chooseRoot, saveInMac} from './mac.js';
 import {ask, attempt, notice} from './notice.js';
 import {chooseSources} from './sources.js';
 import {KINDS, here, store} from './store.js';
+import {copyButton, shareAddress, shareCard} from './screens.js';
 import {setTheme, theme} from './theme.js';
 
 const SERVICES = {
@@ -21,6 +22,7 @@ const SERVICES = {
 const SPEEDS = {fast: ['Full', 'As fast as your connection allows. The internet is yours'], night: ['Scheduled', 'Full speed from midnight to 07:00. Tonight, the internet is yours'], slow: ['Limited', 'Gentle, all day. Someone else wants the internet too']};
 const VPNS = {'': 'None', proton: 'Proton', mullvad: 'Mullvad', other: 'Other'};
 let drawn = '';
+let more = false;  // the settings most people never need
 
 const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles, share, feed, opensubtitles, space_guard: space}) =>
   JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, updates, home.on, home.speed, home.vpn, search, missing,
@@ -46,8 +48,6 @@ function chooseFeed() {
     [url], async ({url: field}) => send('feed', {url: field.value}), undefined, leave, 'Save');
 }
 
-/** Where a TV, tablet or phone in the same home finds the films. */
-const shareText = ({on, port}) => `Open reelhaul.local${on && port && port !== 80 ? ':' + port : ''} on a TV, iPad or phone at home. Same films, bigger sofa`;
 
 /** "Movies and TV shows", "Movies, TV shows and Music". */
 const together = kinds => {
@@ -64,6 +64,54 @@ function folderRows({folder_groups: groups, root}) {
     return row(one ? 'folder' : kinds[0], one ? 'Everything' : together(kinds), text,
       ...(store.status.mac ? [button('', 'Show in Finder', () => attempt(() => send('reveal', {folder})))] : []), button('', 'Change', () => chooseFolder(kinds)));
   });
+}
+
+/** Off: what it does. On: the address, to press, to copy, or for the camera of a phone. */
+function shareRow(share) {
+  const same = store.status.live ? 'Your films and streams' : 'The same films';
+  const text = share.on && share.port ? make('p', 'dim', shareAddress(), `. ${same} on a TV, tablet or phone at home`)
+    : share.on ? 'Another program uses its place. Close it, then turn this on again' : `${same} on a TV, tablet or phone at home. Same thing, bigger sofa`;
+  return [row('airplay', 'Watch on other screens', text, ...(share.on && share.port ? [copyButton(), button('', 'Show code', () => ask('Point your phone at it',
+    make('p', 'dim', 'The phone must be on the same Wi-Fi'), shareCard(), make('div', 'pair', button('', 'Close', () => byId('dialog').close()))))] : []),
+  toggle('Watch on other screens', share.on, on => attempt(() => send('share', {on}))))];
+}
+
+function saveFile(name, text) {
+  const link = Object.assign(make('a'), {href: URL.createObjectURL(new Blob([text], {type: 'application/json'})), download: name});
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function saveSetup() {
+  await attempt(async () => {
+    const text = JSON.stringify(await send('setup'), null, 1);
+    if (saveInMac) saveInMac('Reelhaul setup.json', text);
+    else saveFile('Reelhaul setup.json', text);
+  });
+}
+
+function useSetup() {
+  const file = Object.assign(make('input'), {type: 'file', accept: '.json,application/json'});
+  file.onchange = () => attempt(async () => {
+    let setup;
+    try {
+      setup = JSON.parse(await file.files[0].text());
+    } catch {
+      throw new Error('This is not a setup from Reelhaul');
+    }
+    const {followed} = await send('setup/use', {setup});
+    notice(followed ? `Done. ${count(followed, 'title')} followed here too` : 'Done. This Reelhaul knows your choices now');
+  });
+  file.click();
+}
+
+async function makeReport() {
+  let text;
+  if (!await attempt(async () => (text = await send('report')))) return;
+  const field = Object.assign(make('textarea', 'field report'), {value: text, readOnly: true});
+  field.setAttribute('aria-label', 'The report');
+  ask('The whole story, briefly', make('p', 'dim', 'Copy it and send it to whoever helps you. Nothing leaves by itself'), field,
+    make('div', 'pair', button('', 'Close', () => byId('dialog').close()), copyButton(text, 'main')));
 }
 
 export function showSettings() {
@@ -93,25 +141,16 @@ export function showSettings() {
     ...group('The art of fetching',
       row('search', 'Search sources', Object.values(search.sources).join(', ') || 'None yet. Reelhaul cannot find what it is not allowed to look for',
         button('', Object.keys(search.sources).length ? 'Change' : 'Choose', () => chooseSources())),
-      row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed, and whatever appears in it from now on downloads by itself'),
-        button('', status.feed.url ? 'Change' : 'Add', chooseFeed)),
       row('quality', 'Preferred quality', 'Shown first in the results. Your eyes, your call', segmented('Preferred quality',
         ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => {
           rememberQuality(quality);
           return send('options', {quality});
         }))),
-      ...(status.mac ? [] : [row('download', 'Download to this Umbrel', 'Links download straight here, no cloud in between',
-        toggle('Download to this Umbrel', home.on, on => attempt(() => send('home', {on}))))]),
-      row('gauge', 'Download speed', speedText, speeds),
-      ...(status.mac ? [] : [row('shield', 'VPN', vpnText, vpns)]),
-      ...(services.putio.set || services.offcloud.set ? [row('cloud', 'Clean up the cloud',
-        `Deletes the cloud copy once the one on ${here()} is complete. Never a second sooner`, option('clean_cloud', 'Clean up the cloud'))] : [])),
-    ...group('Keeping the shelves honest',
-      row('tv', 'Missing episodes', 'Compares your shows with TVmaze and tells you what is missing. A polite nag', option('missing', 'Missing episodes')),
       row('captions', 'Subtitles', languages ? `${languages}. They arrive with the film` : 'None yet. Choose your languages, and they arrive with the film',
         button('', languages ? 'Change' : 'Choose', chooseLanguages)),
-      row('disk', 'Space guard', 'Warns before the disk is full, and suggests what you have already watched', option('space_guard', 'Space guard')),
-      row('bookmark', 'Watchlist', 'Bring your Letterboxd or IMDb watchlist. Everything on it is scheduled', button('', 'Import', importWatchlist))),
+      ...(status.mac ? [] : [row('download', 'Download to this Umbrel', 'Links download straight here, no cloud in between',
+        toggle('Download to this Umbrel', home.on, on => attempt(() => send('home', {on}))))]),
+      ...(status.mac ? [] : [row('shield', 'VPN', vpnText, vpns)])),
     ...group('Friends with keys', ...Object.entries(SERVICES).map(([service, {name, text, on}]) => {
       const {set} = services[service];
       return row(service === 'emby' ? 'tv' : 'cloud', name, make('span', set ? 'state on' : 'state', set ? on : text),
@@ -120,12 +159,26 @@ export function showSettings() {
       ? `Connected as ${subtitles.username}. Subtitles in your languages, for everything`
       : 'Free account. Finds subtitles in your languages for everything you download'),
     button('', subtitles.set ? 'Manage' : 'Connect', connectSubtitles))),
-    ...group('Under the bonnet',
+    ...group('More rooms, same films',
+      ...shareRow(status.share),
+      row('sun', 'Appearance', 'Light or dark. The films do not mind', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme))),
+    ...(more ? group('Under the bonnet',
+      row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed, and whatever appears in it from now on downloads by itself'),
+        button('', status.feed.url ? 'Change' : 'Add', chooseFeed)),
+      row('gauge', 'Download speed', speedText, speeds),
+      ...(services.putio.set || services.offcloud.set ? [row('cloud', 'Clean up the cloud',
+        `Deletes the cloud copy once the one on ${here()} is complete. Never a second sooner`, option('clean_cloud', 'Clean up the cloud'))] : []),
+      row('tv', 'Missing episodes', 'Compares your shows with TVmaze and tells you what is missing. A polite nag', option('missing', 'Missing episodes')),
+      row('disk', 'Space guard', 'Warns before the disk is full, and suggests what you have already watched', option('space_guard', 'Space guard')),
+      row('bookmark', 'Watchlist', 'Bring your Letterboxd or IMDb watchlist. Everything on it is scheduled', button('', 'Import', importWatchlist)),
       row('bell', 'Notifications', 'When something is ready, or stuck. Never just to say hello', option('notify', 'Notifications')),
-      ...(status.share?.ready ? [row('airplay', 'Watch on other screens', shareText(status.share),
-        toggle('Watch on other screens', status.share.on, on => attempt(() => send('share', {on}))))] : []),
       row('up', 'Updates', `Reelhaul ${status.running}. You will hear when there is a newer one`, option('updates', 'Updates')),
-      row('sun', 'Appearance', 'Light or dark. The films do not mind', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme)))));
+      row('bookmark', 'Your setup', 'Your choices and the shows you follow, in one small file. No keys in it', button('', 'Use one', useSetup), button('', 'Save', saveSetup)),
+      row('ask', 'Something is wrong?', 'A short report for whoever helps you. No titles, no names, no keys', button('', 'Make a report', makeReport))) : []),
+    make('div', 'end-line middle', button('', more ? 'Show less' : 'Show more', () => {
+      more = !more;
+      showSettings();
+    }))));
 }
 
 /** Draws the page again only if a setting changed, so nothing moves under the pointer. */
@@ -322,5 +375,5 @@ function chooseFolder(kinds) {
   const elsewhere = chooseRoot ? [make('p', 'dim', `All of it lives in ${root}. `, make('a', '', 'Choose another main folder'))] : [];
   if (chooseRoot) Object.assign(elsewhere[0].lastChild, {href: '#settings', onclick: event => (event.preventDefault(), byId('dialog').close(), changeRoot())});
   ask('A place for everything', make('p', 'dim', 'New downloads are saved here. What is already downloaded stays where it is: moving house is your job.'),
-    which, make('div', 'folder-list', ...options), name, ...elsewhere, said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), use));
+    which, make('div', 'folder-list', ...options), name, ...elsewhere, said, make('div', 'pair wide', button('', 'Cancel', () => byId('dialog').close()), use));
 }

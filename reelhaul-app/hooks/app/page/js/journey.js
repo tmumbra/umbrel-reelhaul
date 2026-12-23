@@ -1,12 +1,10 @@
 // What saves the user a step: one search for everything, what matters now, Follow, and Undo.
 import {send} from './api.js';
-import {addressOf, readyTitles} from './arrived.js';
 import {icon} from './art.js';
 import {button, byId, count, make} from './dom.js';
 import {openMagnet, searchOnline} from './download.js';
 import {attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
-import {playAddress} from './player.js';
 import {lastQuality} from './quality.js';
 import {KINDS, onServer, store} from './store.js';
 import {turnOn} from './turnon.js';
@@ -102,46 +100,11 @@ export function openSearch() {
   draw();
 }
 
-// ---------- the Overview starts with now ----------
+// ---------- half watched ----------
 let half = null;
-let looked = 0;
-
 /** What was half watched comes with the other extras of the Overview. */
-export function setHalf(found) {
-  half = found || null;
-  const place = byId('now');
-  if (place) drawNow(place);
-}
-
-export function drawNow(place) {
-  if (Date.now() - looked > 60000) {
-    looked = Date.now();
-    loadComing().then(() => place.isConnected && drawNow(place));
-  }
-  const landed = readyTitles(store.status)[0];
-  const next = coming.find(item => wishFor(item.title, item.kind));
-  const look = JSON.stringify([landed?.id, landed && addressOf(landed), half, next, store.status.player]);
-  if (place.dataset.look === look) return;
-  place.dataset.look = look;
-  const card = (title, item, text, action) => {
-    const picture = item && cover('mini', item.title, [], item);
-    if (item?.duration && item.at) {
-      const bar = make('span', 'progress');
-      bar.style.setProperty('--done', `${Math.round(item.at / item.duration * 100)}%`);
-      picture.append(bar);
-    }
-    return make('section', 'card now', make('h2', '', title),
-      item ? make('div', 'now-row', picture, make('div', 'grow', make('b', '', item.title), make('p', 'dim', text))) : make('p', 'dim now-row', text), action);
-  };
-  const left = half?.duration && half.at ? `${Math.max(1, Math.round((half.duration - half.at) / 60))} min left` : 'Right where you dozed off';
-  place.className = 'nows';
-  place.replaceChildren(
-    card('Just landed', landed, landed ? [KINDS[landed.kind]?.one, landed.year].filter(Boolean).join(', ') : 'Nothing new. The runway is clear',
-      link(landed ? 'main' : '', landed ? 'Open' : 'Find something', landed ? addressOf(landed) || '#download' : '#download')),
-    ...(store.status.player ? [card('Where were we?', half, half ? (half.next ? `Next: Season ${half.season}, Episode ${half.episode}` : [half.kind === 'tv' && `Episode ${half.episode}`, left].filter(Boolean).join(', ')) : 'Nothing half watched. Impressive discipline',
-      link(half ? 'main' : '', half ? 'Resume' : 'Open Movies', half ? playAddress(half) : '#movie'))] : []),
-    card('Coming up', next, next ? `${next.what}, ${day(next.date)}` : 'Nothing soon. Follow a show and it shows up here', link('', 'Open Calendar', '#calendar')));
-}
+export const setHalf = found => (half = found || null);
+export const halfWatched = () => (store.status.player ? half : null);
 
 // ---------- the Friday note ----------
 const weekOf = () => {
@@ -161,22 +124,6 @@ export function fridayNote() {
   return {id: 'friday ' + weekOf(), title: `This weekend: ${words}`, text: 'The sofa has been informed'};
 }
 
-export function drawFriday(place) {
-  const note = fridayNote();
-  const wanted = note && localStorage.getItem('friday') !== note.id ? note.title : '';
-  if ((place.dataset.note || '') === wanted) return;
-  place.dataset.note = wanted;
-  if (!wanted) return place.replaceChildren();
-  const open = link('main', 'Open', '#download');
-  const done = () => localStorage.setItem('friday', note.id);
-  open.onclick = done;
-  place.replaceChildren(make('div', 'update', icon('calendar'), make('p', 'grow', make('b', '', note.title + '.'), ' ', note.text), button('', 'Got it', () => {
-    done();
-    place.dataset.note = '';
-    place.replaceChildren();
-  }), open));
-}
-
 // ---------- follow, right after the last season ----------
 export function offerFollow(show) {
   if (wishFor(show.title) || show.status === 'Ended') return;
@@ -184,7 +131,7 @@ export function offerFollow(show) {
   const card = make('section', 'card ask-follow', cover('mini', show.title, [], {kind: 'tv', title: show.title}),
     make('div', 'grow', make('b', '', next ? `Season ${next.season} comes on ${day(next.starts)}. Follow?` : 'Follow this show?'), make('p', 'dim', 'It then lands on the sofa by itself')),
     button('', 'Not now', () => card.remove()), followButton(show.title));
-  byId('found').querySelector('.hero').after(card);
+  byId('found').append(card);
 }
 
 // ---------- undo ----------

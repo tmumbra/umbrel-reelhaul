@@ -8,7 +8,10 @@ import {activeDownloads, drawDownloads} from './downloads.js';
 import {field, leaveLibrary, refreshLibrary, showCloud, searchHere, showShelf, showTitle, soft} from './library.js';
 import {showOnDock, tellMac, tellShare} from './mac.js';
 import {showManual} from './manual.js';
-import {closePlayer, showPlayer} from './player.js';
+import {closePlayer, showLive, showPlayer} from './player.js';
+import {closeWall, showWall} from './wall.js';
+import {showLivePage} from './live.js';
+import {remoteCard} from './remote.js';
 import {refreshOverview, showOverview} from './overview.js';
 import {refreshSettings, showSettings} from './settings.js';
 import {CLOUDS, KINDS, onServer, reload, store} from './store.js';
@@ -22,7 +25,8 @@ const PAGES = {
   overview: {name: 'Overview', show: showOverview, refresh: refreshOverview},
   download: {name: 'Downloads', show: showDownload, refresh: refreshDownload},
   calendar: {name: 'Calendar', show: showCalendar, refresh: refreshCalendar},
-  ...Object.fromEntries(Object.entries(KINDS).map(([kind, {name}]) => [kind, {name, show: () => showShelf(kind), refresh: refreshLibrary, group: 'Library', shelf: true}])),
+  ...Object.fromEntries(Object.entries(KINDS).flatMap(([kind, {name}]) => [[kind, {name, show: () => showShelf(kind), refresh: refreshLibrary, group: 'Library', shelf: true}],
+    ...(kind === 'tv' ? [['live', {name: 'Streams', show: showLivePage, refresh: () => {}, group: 'Library'}]] : [])])),
   ...Object.fromEntries(Object.entries(CLOUDS).map(([service, name]) => [service, {name, show: () => showCloud(service), refresh: refreshLibrary, group: 'Sources', picture: 'cloud'}])),
   settings: {name: 'Settings', show: showSettings, refresh: refreshSettings},
   manual: {name: 'Manual', show: showManual, refresh: () => {}, hidden: true},
@@ -60,6 +64,7 @@ const isConnected = service => store.status.services[service].set;
 /** A cloud is in the menu only when it is connected. */
 function drawSources() {
   for (const service of Object.keys(CLOUDS)) document.querySelector(`[data-page="${service}"]`).hidden = !isConnected(service);
+  document.querySelector('[data-page="live"]').hidden = !store.status.live;
   document.querySelector('[data-group="Sources"]').hidden = !Object.keys(CLOUDS).some(isConnected);
 }
 
@@ -95,11 +100,14 @@ function open() {
     open();
     return openMagnet(link);
   }
-  const [name, id] = location.hash.slice(1).split('/');
-  if (name === 'play' && id) return showPlayer(decodeURIComponent(id));
+  const [name, id, how] = location.hash.slice(1).split('/');
+  if (name === 'four' && store.status.live) return showWall();
+  closeWall();
+  if (name === 'play' && id) return showPlayer(decodeURIComponent(id), how === 'go');
+  if (name === 'live' && id) return showLive(id);
   closePlayer();
   const title = name === 'open' && id;
-  if (!title && (!PAGES[name] || (CLOUDS[name] && !isConnected(name)))) return history.replaceState(null, '', '#overview'), open();
+  if (!title && (!PAGES[name] || (CLOUDS[name] && !isConnected(name)) || (name === 'live' && !store.status.live))) return history.replaceState(null, '', '#overview'), open();
   if (byId('dialog').open) byId('dialog').close();
   if (title) {
     const entry = showTitle(decodeURIComponent(id));
@@ -180,9 +188,10 @@ async function draw(status) {
     open();
     startJourney();
     send('refresh').catch(() => {});
-  } else if (changed || page.refresh !== refreshLibrary) {
+  } else if (page && (changed || page.refresh !== refreshLibrary)) {
     page.refresh();
   }
+  elsewhere.show(status.now?.where === 'cast' ? status.now : null);
   tellMac(status);
   tellShare(status.share);
   tellReady(status);
@@ -204,6 +213,8 @@ async function check() {
   }
 }
 
+const elsewhere = remoteCard();
+byId('content').before(elsewhere.card);
 showTheme();
 byId('sun').append(sunset('Reelhaul'));
 drawMenu();

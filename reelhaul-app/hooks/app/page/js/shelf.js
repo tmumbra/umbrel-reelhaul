@@ -12,8 +12,9 @@ import {drop, followButton, setHalf, wishFor} from './journey.js';
 let asked = 0;
 let shown = '';
 
-/** Draws the extras into `place`, at most once a minute unless something was pressed. */
-export async function drawShelf(place, now = false) {
+/** Draws the extras into `place`, at most once a minute unless something was pressed. The Overview only warns about a full disk;
+ * the page of Movies or TV shows (`kind`) has the copies, and the series with a gap. */
+export async function drawShelf(place, kind = '', now = false) {
   if (!now && Date.now() - asked < 60000) return;
   asked = Date.now();
   let shelf;
@@ -23,10 +24,11 @@ export async function drawShelf(place, now = false) {
     return;
   }
   setHalf(shelf.continuing[0]);
-  const drawn = JSON.stringify(shelf);
+  const again = () => drawShelf(place, kind, true);
+  const drawn = JSON.stringify([kind, shelf]);
   if (drawn === shown && place.children.length) return;
   shown = drawn;
-  place.replaceChildren(...[space(shelf.space), copies(shelf.copies), sets(shelf.sets)].filter(Boolean));
+  place.replaceChildren(...(kind ? [copies(shelf.copies.filter(group => group.kind === kind), again), kind === 'movie' && sets(shelf.sets, again)] : [space(shelf.space, again)]).filter(Boolean));
 }
 
 const label = (title, ...end) => make('div', 'label', make('h2', '', title), ...end);
@@ -44,10 +46,10 @@ function confirmDelete(keys, what, done) {
     make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), go));
 }
 
-function space(disk) {
+function space(disk, again) {
   if (!disk.low) return null;
   const picked = new Set();
-  const go = button('', 'Delete', () => confirmDelete([...picked], count(picked.size, 'file'), () => drawShelf(byId('shelf'), true)));
+  const go = button('', 'Delete', () => confirmDelete([...picked], count(picked.size, 'file'), again));
   const draw = () => {
     const size = disk.watched.filter(item => picked.has(item.key)).reduce((sum, item) => sum + item.size, 0);
     go.textContent = picked.size ? `Delete ${count(picked.size, 'file')}, ${readable(size)}` : 'Delete';
@@ -65,25 +67,25 @@ function space(disk) {
     make('div', 'episodes one', ...rows), ...(rows.length ? [make('div', 'end-line', go)] : [])));
 }
 
-function copies(groups) {
+function copies(groups, again) {
   if (!groups.length) return null;
   return make('section', '', label('Seeing double', make('span', 'dim', 'The same film twice')), make('div', 'card list', ...groups.map(group => {
     const keep = button('wide', 'Keep the better one', () => confirmDelete(group.go.map(each => each.key),
-      group.go.length > 1 ? count(group.go.length, 'copy') : 'the other copy', () => drawShelf(byId('shelf'), true)));
+      group.go.length > 1 ? count(group.go.length, 'copy') : 'the other copy', again));
     return make('div', 'row', make('span', 'badge', icon(group.kind === 'tv' ? 'tv' : 'movie')), make('div', 'grow', make('b', '', named(group)),
       make('p', 'dim', `Keeps ${group.keep.name}, ${readable(group.keep.size)}. Deletes ${group.go.map(each => `${each.name}, ${readable(each.size)}`).join('; ')}`)),
     make('div', 'end', keep));
   })));
 }
 
-function sets(list) {
+function sets(list, again) {
   if (!list.length) return null;
   return make('section', '', label('So close to complete'), make('div', 'card list', ...list.map(set => {
     const go = button('wide', `Schedule ${count(set.missing.length, 'film')}`, async () => {
       try {
         const {added} = await send('sets/complete', {series: set.series});
         notice(`${count(added, 'film')} scheduled`);
-        drawShelf(byId('shelf'), true);
+        again();
       } catch (error) {
         notice(error.message);
       }
@@ -126,7 +128,7 @@ async function drawCalendar(place) {
     place.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
     return;
   }
-  const isMine = item => Boolean(wishFor(item.title, item.kind));
+  const isMine = item => item.kind === 'live' || Boolean(wishFor(item.title, item.kind));
   const mine = days.filter(isMine);
   const start = seconds => new Date(seconds * 1000).setHours(0, 0, 0, 0);
   shownMonth ||= new Date(mine.length ? start(mine[0].date) : Date.now());
@@ -134,6 +136,9 @@ async function drawCalendar(place) {
   const grid = make('div', 'month');
   const inside = make('div');
   const takeOff = wish => (wish.kind === 'tv' ? followButton(wish.title) : button('', 'Remove', () => drop(wish)));
+  const endOf = item => (item.kind === 'live' ? button('', 'Remove', async () => {
+    if (await attempt(() => send('live/forget', {id: item.match}))) drawCalendar(place);
+  }) : takeOff(wishFor(item.title, item.kind)));
   const row = (item, text, end) => make('div', 'row', cover('mini', item.title, [], item), make('div', 'grow', make('b', '', item.title), make('p', 'dim', text)), make('div', 'end', end));
   const onDay = at => mine.filter(item => start(item.date) === at);
   const pick = at => {
@@ -141,7 +146,7 @@ async function drawCalendar(place) {
     grid.querySelectorAll('button').forEach(each => each.setAttribute('aria-pressed', Number(each.dataset.at) === at));
     const items = at ? onDay(at) : [];
     inside.replaceChildren(...(at ? [label(dayName(at / 1000)), make('div', 'card list', ...(items.length
-      ? items.map(item => row(item, item.what, takeOff(wishFor(item.title, item.kind)))) : [make('p', 'dim row', 'Nothing on this day. Go outside, it is nice there')]))] : []));
+      ? items.map(item => row(item, item.what, endOf(item))) : [make('p', 'dim row', 'Nothing on this day. Go outside, it is nice there')]))] : []));
   };
   const drawMonth = () => {
     month.textContent = shownMonth.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
@@ -170,6 +175,7 @@ async function drawCalendar(place) {
   const next = wish => mine.find(item => item.kind === wish.kind && item.title.toLowerCase() === wish.title.toLowerCase());
   const rows = wishes.map(wish => ({wish, item: next(wish)})).sort((a, b) => (a.item?.date || Infinity) - (b.item?.date || Infinity))
     .map(({wish, item}) => row(wish, item ? `${item.what}, ${shortDay(item.date)}` : wish.date && wish.pace ? 'Out already, ' + looks(wish) : 'No date yet. It appears above as soon as there is one', takeOff(wish)));
+  rows.unshift(...mine.filter(item => item.kind === 'live').map(item => row(item, `${item.what}, ${shortDay(item.date)}`, endOf(item))));
   const others = [...new Map(days.filter(item => item.kind === 'tv' && !isMine(item)).map(item => [item.title, item])).values()];
   place.replaceChildren(make('section', 'card', make('div', 'month-head', turn('back', -1), month, turn('next', 1)), grid), inside,
     label('What you follow'), make('div', 'card list', ...(rows.length ? rows : [make('p', 'dim row', 'Nothing yet. Press Follow on a show, and its dates appear here')])),

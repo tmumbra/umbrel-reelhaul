@@ -5,12 +5,14 @@ import {addressOf} from './arrived.js';
 import {icon} from './art.js';
 import {button, byId, make, readable} from './dom.js';
 import {activeDownloads, downloadsCard} from './downloads.js';
+import {streamsReady} from './mac.js';
 import {confess} from './manual.js';
 import {attempt} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, onServer, reload, store} from './store.js';
 import {drawShelf} from './shelf.js';
-import {drawFriday, drawNow} from './journey.js';
+import {halfWatched} from './journey.js';
+import {playAddress} from './player.js';
 import {updateLine} from './update.js';
 import {welcomeCard} from './welcome.js';
 
@@ -34,57 +36,82 @@ export function showOverview() {
   };
   const welcome = welcomeCard();  // on the first day it is all that matters now
   byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', 'Overview'), make('p', 'dim', today)), button('', 'I’m an idiot', confess)),
-    
     make('div', 'strip', number('movies', 'movies', '#movie'), number('shows', 'TV shows', '#tv'), number('active', 'downloading', '#download'), number('free', 'free')),
-    place('update'), place('friday'), ...(welcome.children.length ? [welcome] : [place('now')]), place('warns'),
-    place('shelf'), downloadsCard(), place('new-movie'), place('new-tv'));
+    place('update'), place('soon'), ...(welcome.children.length ? [welcome] : []), place('warns'), place('shelf'), downloadsCard(), place('new'));
   refreshOverview();
-  drawShelf(byId('shelf'), true);
+  drawShelf(byId('shelf'), '', true).then(() => byId('new') && refreshOverview());
 }
 
 export function refreshOverview() {
   const {status} = store;
-  byId('movies').textContent = onServer('movie').length;
-  byId('shows').textContent = onServer('tv').length;
+  const say = (id, number, word) => {
+    byId(id).textContent = number;
+    byId(id).nextSibling.textContent = number === 1 ? word : word + 's';
+  };
+  say('movies', onServer('movie').length, 'movie');
+  say('shows', onServer('tv').length, 'TV show');
   byId('active').textContent = activeDownloads(status);
   byId('free').textContent = readable(status.disk.free) || 'No space';
   updateLine(byId('update'));
-  drawFriday(byId('friday'));
-  if (byId('now')) drawNow(byId('now'));
+  drawSoon(byId('soon'));
   drawShelf(byId('shelf'));
   const questions = issues();
-  const now = JSON.stringify([questions.map(({name, text}) => [name, text]), newest('movie').map(entry => entry.id), newest('tv').map(entry => entry.id)]);
+  const now = JSON.stringify([questions.map(({name, text}) => [name, text]), newest().map(entry => entry.id), halfWatched()]);
   if (now === drawn) return;
   drawn = now;
   byId('warns').replaceChildren(...(questions.length ? [make('div', 'label', make('h2', '', 'Something needs a grown-up')), make('div', 'card list', ...questions.map(drawIssue))] : []));
-  drawNew('movie', 'Fresh off the reel');
-  drawNew('tv', 'New on the sofa');
+  drawNew();
 }
 
-/** The titles on the server, newest first. The files arrive newest first. */
-function newest(kind) {
-  const all = new Map(onServer(kind).map(entry => [entry.id, entry]));
+/** A match that starts in a moment. */
+function drawSoon(place) {
+  const soon = store.status.live?.soon || [];
+  const now = JSON.stringify(soon);
+  if (place.dataset.now === now) return;
+  place.dataset.now = now;
+  place.replaceChildren(...soon.map(({title, when, channel, good, of, live, what}) => {
+    const watch = button('main', 'Watch', () => (location.hash = '#live/' + channel));
+    if (live) return make('div', 'update', icon('live'), make('p', 'grow', make('b', '', `${title} is live.`), ' ', what), watch);
+    const time = new Date(when * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+    return make('div', 'update', icon('live'), make('p', 'grow', make('b', '', `${title}, ${time}.`), ' ', streamsReady(good, of)), watch);
+  }));
+}
+
+/** Movies and shows together, newest first. The files arrive newest first. */
+function newest() {
+  const all = new Map(['movie', 'tv'].flatMap(onServer).flatMap(entry => entry.files.map(file => [file, entry])));
   const found = new Map();
   for (const file of store.files) {
     if (found.size === SHOWN) break;
-    const entry = [...all.values()].find(each => each.files.includes(file));
+    const entry = all.get(file);
     if (entry) found.set(entry.id, entry);
   }
   return [...found.values()];
 }
 
-function drawNew(kind, name) {
-  const list = newest(kind);
-  const place = byId('new-' + kind);
-  if (!list.length) return place.replaceChildren();
-  const all = make('a', '', 'Show all');
-  all.href = '#' + kind;
-  place.replaceChildren(make('div', 'label', make('h2', '', name), all), make('div', 'row-of-posters', ...list.map(entry => {
-    const tile = make('a', 'tile', cover('poster', entry.title, entry.files, entry), make('b', '', entry.title),
-      make('span', 'dim', kind === 'tv' ? seasonsOf(entry) : entry.year || ''));
-    tile.href = '#open/' + encodeURIComponent(entry.id);
-    return tile;
-  })));
+/** One row. What was half watched comes first, and one press goes on with it. */
+function drawNew() {
+  const half = halfWatched();
+  const list = newest().filter(entry => !half || entry.title !== half.title || entry.kind !== half.kind).slice(0, half ? SHOWN - 1 : SHOWN);
+  const place = byId('new');
+  if (!list.length && !half) return place.replaceChildren();
+  const tile = (address, title, files, what, text) => {
+    const element = make('a', 'tile', cover('poster', title, files, what), make('b', '', title), make('span', 'dim', text));
+    element.href = address;
+    return element;
+  };
+  const tiles = list.map(entry => tile('#open/' + encodeURIComponent(entry.id), entry.title, entry.files, entry, entry.kind === 'tv' ? seasonsOf(entry) : entry.year || 'Movie'));
+  if (half) {
+    const first = tile(playAddress(half, true), half.title, store.files.filter(file => file.key === half.key), half,
+      half.next ? `Next: Season ${half.season}, Episode ${half.episode}` : half.duration ? `Resume, ${Math.max(1, Math.round((half.duration - half.at) / 60))} min left` : 'Resume');
+    if (half.duration && half.at) {
+      const bar = make('span', 'progress');
+      bar.style.setProperty('--done', `${Math.round(half.at / half.duration * 100)}%`);
+      first.querySelector('.cover').append(bar);
+    }
+    tiles.unshift(first);
+  }
+  place.replaceChildren(make('div', 'label', make('h2', '', 'Fresh off the reel')), make('div', 'row-of-posters', ...tiles));
 }
 
 function seasonsOf(entry) {

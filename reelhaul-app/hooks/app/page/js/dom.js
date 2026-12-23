@@ -85,6 +85,20 @@ export function checkbox(label, checked, change) {
   return box;
 }
 
+/** Thousands of posters are drawn a screenful at a time. `more` runs once, just before the end of `parent` comes into view. */
+export function onEnd(parent, more) {
+  parent.querySelector(':scope > .the-end')?.remove();
+  if (!more) return;
+  const end = make('div', 'the-end');
+  parent.append(end);
+  const near = new IntersectionObserver(seen => {
+    if (!seen.some(each => each.isIntersecting)) return;
+    near.disconnect();
+    if (end.isConnected) more();
+  }, {rootMargin: '1500px'});
+  near.observe(end);
+}
+
 /** A soft entrance for a new page. */
 export function enter(element) {
   element.classList.remove('enter');

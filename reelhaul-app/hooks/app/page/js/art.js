@@ -34,6 +34,18 @@ const ICONS = {
   next: '<path d="m10 6 6 6-6 6"/>',
   back: '<path d="m14 6-6 6 6 6"/>',
   play: '<path d="M8 5.5v13l11-6.5z"/>',
+  sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 10l5 5M21 10l-5 5"/>',
+  full: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
+  small: '<path d="M21 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/>',
+  large: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 14l3-3M8 11v3h3"/>',
+  cast: '<path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5M3 19h.01M3 15.5A3.5 3.5 0 0 1 6.5 19M3 12a7 7 0 0 1 7 7"/>',
+  back10: '<path d="M4 5v4.5h4.5M4.600 9.5A8 8 0 1 1 4 13"/><text x="12" y="15.8" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text>',
+  ahead10: '<path d="M20 5v4.5h-4.5M19.400 9.5A8 8 0 1 0 20 13"/><text x="12" y="15.8" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text>',
+  live: '<path d="M10 9v6l5-3zM6.7 6.7a7.5 7.5 0 0 0 0 10.6M17.3 6.7a7.5 7.5 0 0 1 0 10.6M4 4a11.3 11.3 0 0 0 0 16M20 4a11.3 11.3 0 0 1 0 16"/>',
+  star: '<path d="m12 4 2.5 5.200 5.700.8-4.100 4 1 5.600-5.100-2.700-5.100 2.700 1-5.600-4.100-4 5.700-.8z"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  hop: '<path d="M4 8h11a4 4 0 0 1 0 8H9M7 5 4 8l3 3M12 13l-3 3 3 3"/>',
   airplay: '<path d="M6 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1M12 15l5 6H7z"/>',
 };
 

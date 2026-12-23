@@ -134,10 +134,12 @@ function drawSeason(show, season, found, back) {
       if (later.length) await send('schedule/episodes', {title: show.title, episodes: later.map(number => [season.season, number]), quality});
     });
     if (worked) {
-      notice(later.length && !single.length && !usePack ? 'Scheduled. They download as soon as they are found'
-        : later.length ? `Added to your downloads. ${count(later.length, 'episode')} follow when found` : 'Added to your downloads');
-      picked.clear();
+      const got = all.length - later.length;
+      const text = `${show.title}: ${got ? `${count(got, 'episode')} on the way` : `${count(later.length, 'episode')} scheduled`}`
+        + (got && later.length ? `, ${later.length} more when found` : got ? '' : ', until they are found');
+      dispatchEvent(new CustomEvent('added', {detail: {text, more: ['More episodes', back]}}));
       if (season === show.seasons.filter(each => each.out).at(-1)) offerFollow(show);
+      return;
     }
     draw();
   }

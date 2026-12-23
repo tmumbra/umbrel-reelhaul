@@ -16,6 +16,9 @@ export function showOnDock(news, progress) {
   if (app) app.postMessage({dock: {news, progress}});
 }
 
+/** Asks the Mac where to save a small file. */
+export const saveInMac = app && ((name, text) => app.postMessage({save: {name, text}}));
+
 let shared = '';
 
 /** While sharing is on, the Mac app gives this Mac the name reelhaul.local at home. */
@@ -26,14 +29,24 @@ export function tellShare(share) {
   app.postMessage({share: share?.on ? share.port : 0});
 }
 
+/** "2 of 3 streams are ready", said before a match. */
+export const streamsReady = (good, of) => (of < 1 ? 'Find a seat' : good < 1 ? 'No stream answers yet. Reelhaul keeps trying when you press Watch' : of === 1 ? 'The stream is ready' : `${good} of ${of} streams are ready`);
+
 const told = new Set(JSON.parse(localStorage.getItem('told') || '[]'));
 
 /** Every title that is ready or stopped becomes one Mac notification. */
-export async function tellMac({jobs, home, arrived, notify, update}) {
+export async function tellMac({jobs, home, arrived, notify, update, live}) {
   if (!app) return;
   if (update && !told.has('update ' + update.version)) {
     told.add('update ' + update.version);
     app.postMessage({title: `Reelhaul ${update.version} is out`, text: 'Open Reelhaul and press Update. Your settings and downloads stay.', picture: ''});
+  }
+  for (const {id, title: name, when, channel, good, of, live: on, what} of live?.soon || []) {
+    if (told.has(id)) continue;
+    told.add(id);
+    localStorage.setItem('told', JSON.stringify([...told].slice(-200)));
+    const time = new Date(when * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+    if (notify) app.postMessage({title: on ? `${name} is live` : `${name} starts at ${time}`, text: on ? what : streamsReady(good, of), picture: '', open: '#live/' + channel, button: 'Watch'});
   }
   const news = [...jobs.map(job => [job.id, job.title, job.state, job.error || job.note]), ...home.items.map(item => [item.id, item.name, item.state, item.error])]
     .filter(([, , , problem]) => problem).filter(([, , state]) => state === 'done' || state === 'error').map(([id, title, state, problem]) => [id + state, title, problem])

@@ -31,6 +31,9 @@ export async function reload() {
 
 const sameFile = file => [file.source, file.name, file.size, file.kind, file.title, file.season, file.episode].join('|');
 
+/** One comparer for all: making a new one for every pair takes a second in a big library. */
+export const byName = new Intl.Collator(undefined, {numeric: true}).compare;
+
 /** One entry for each movie, show or album in one place, with all its files. */
 export function entries(wanted) {
   const found = new Map();
@@ -42,7 +45,7 @@ export function entries(wanted) {
     found.get(id).size += file.size;
   }
   return [...found.values()].filter(entry => entry.files.length)
-    .sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}));
+    .sort((a, b) => byName(a.title, b.title));
 }
 
 export const onServer = kind => entries(file => file.source === HERE && file.kind === kind);
