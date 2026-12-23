@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sys
 import tempfile
 import threading
@@ -13,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from fakes import APP, PICTURE
 
 sys.path.insert(0, APP)
-from reelhaul import catalog, feeds, home, library, live, net, schedule, share, stage, state, watch  # noqa: E402
+from reelhaul import catalog, feeds, home, library, live, net, paths, pieces, schedule, share, stage, state, watch  # noqa: E402
 from reelhaul.net import Problem  # noqa: E402
 
 
@@ -95,6 +96,86 @@ class Watching(Private):
             watch._inspect(os.path.join(self.folder, "nothing.mkv"))
 
 
+class Still:
+    """A program that only remembers what it was told."""
+
+    def __init__(self):
+        self.told, self.returncode = [], None
+
+    def poll(self):
+        return self.returncode
+
+    def send_signal(self, number):
+        self.told.append(number)
+
+
+class Pieces(Private):
+    """An Umbrel makes a film just ahead of the viewer."""
+
+    def parts(self, folder, first, last):
+        for number in range(first, last):
+            open(os.path.join(folder, "part%05d.m4s" % number), "w").close()
+
+    def test_it_rests_when_enough_is_ready_and_forgets_what_was_seen(self):
+        now = {"folder": self.folder, "process": Still(), "asked": 0, "long": 6}
+        self.parts(self.folder, 0, 20)
+        self.assertTrue(pieces.pace(now))
+        self.assertEqual(now["process"].told, [])
+        self.parts(self.folder, 20, 32)
+        pieces.pace(now)
+        pieces.pace(now)
+        self.assertEqual(now["process"].told, [signal.SIGSTOP])
+        now["asked"] = 14
+        pieces.pace(now)
+        self.assertEqual(now["process"].told, [signal.SIGSTOP, signal.SIGCONT])
+        self.parts(self.folder, 32, 70)
+        now["asked"] = 60
+        pieces.pace(now)
+        left = sorted(name for name in os.listdir(self.folder) if name.startswith("part"))
+        self.assertEqual((left[0], left[-1]), ("part00010.m4s", "part00069.m4s"))  # five minutes stay, for who jumps back
+
+    def test_a_film_that_broke_off_is_asked_for_again(self):
+        now = {"folder": self.folder, "process": Still(), "asked": 0, "long": 6}
+        now["process"].returncode = 1
+        self.assertFalse(pieces.pace(now))
+        now["process"].returncode = 0
+        self.assertTrue(pieces.pace(now))
+        self.assertTrue(os.path.exists(os.path.join(self.folder, "done")))
+
+    def test_only_a_picture_no_screen_knows_is_made_anew(self):
+        for codec, rest, usual in (("h264", " (High), yuv420p, 1280x720", True), ("h264", " (High 10), yuv420p10le, 1280x720", False), ("hevc", " (Main 10), yuv420p10le, 3840x2160", True),
+                                   ("wmv2", ", yuv420p, 1280x720", False), ("mpeg2video", ", yuv420p, 720x576", False)):
+            self.assertEqual(watch._is_usual({"codec": codec, "rest": rest}), usual, codec + rest)
+
+    def test_a_large_bright_picture_becomes_small_and_keeps_its_colours(self):
+        before, picture = pieces._picture_by_processor({"codec": "hevc", "rest": " (Main 10), yuv420p10le(tv, bt2020nc/bt2020/smpte2084), 3840x2160"})
+        self.assertIn("min(1280,iw)", picture[1])
+        self.assertIn("tonemap", picture[1])
+        self.assertNotIn("tonemap", pieces._picture_by_processor({"codec": "vc1", "rest": ", yuv420p(tv, bt709), 1920x1080"})[1][1])
+
+    def test_put_io_plays_only_on_an_umbrel_and_only_what_is_there(self):
+        state.config["putio_key"] = "k"
+        row = {"key": "putio:7", "source": "putio", "id": "7", "name": "Far.Film.2003.mkv", "kind": "movie", "title": "Far Film", "year": "2003", "season": 0, "episode": 0, "extra": "",
+               "size": 5, "ready": True, "have": False, "copy": False, "created": "", "subtitles": []}
+        before, on_mac = dict(state.videos), paths.ON_MAC
+        state.videos.clear()
+        state.videos.update({"putio:7": row, "putio:8": dict(row, key="putio:8", have=True)})
+        try:
+            paths.ON_MAC = True
+            self.assertEqual(catalog.away(), [])
+            with self.assertRaises(Problem):
+                watch._video("putio:7")
+            paths.ON_MAC = False
+            self.assertEqual([each["key"] for each in share.library()], ["putio:7"])  # the other one is on the disk already
+            self.assertEqual(watch._title("putio:7"), "Far Film")
+            with self.assertRaises(Problem):
+                watch._video("putio:9")
+        finally:
+            paths.ON_MAC = on_mac
+            state.videos.clear()
+            state.videos.update(before)
+
+
 class Sharing(Private):
     @classmethod
     def setUpClass(cls):
@@ -124,7 +205,7 @@ class Sharing(Private):
             if not path.startswith("/api/files") and not path.startswith("/api/status"):
                 self.assertEqual(self.ask(path)[0], 404, path)
         status = json.loads(self.ask("/api/status")[1])
-        self.assertEqual(set(status), {"player", "subtitles", "tv", "mac", "live", "cast", "now", "continuing"})
+        self.assertEqual(set(status), {"player", "subtitles", "tv", "mac", "converts", "live", "cast", "now", "continuing"})
         for action in ("/api/connect", "/api/delete", "/api/options", "/api/share", "/api/feed", "/api/add", "/api/live/add", "/api/live/remove", "/api/live/hide", "/api/live/rename", "/api/live/favourite", "/api/live/streams", "/api/live/eyes/save", "/api/live/eyes/remove"):
             self.assertEqual(self.ask(action, {})[0], 404, action)
 

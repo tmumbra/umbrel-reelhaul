@@ -116,6 +116,16 @@ class Lists(Private):
         live.remove(live._saved["lists"][0]["id"])
         self.assertEqual((self.names(), os.listdir(self.folder)), ([], ["live.json"]))
 
+    def test_undo_brings_a_list_back_as_it_was_once(self):
+        live.add({"url": self.url + "/list", "name": "Mine"})
+        gone, before = live._saved["lists"][0]["id"], sorted(live._channels)
+        live.remove(gone)
+        self.assertEqual(live._channels, {})
+        live.bring_back(gone)
+        self.assertEqual((live._saved["lists"][0]["name"], sorted(live._channels)), ("Mine", before))
+        self.assertRaises(Problem, live.bring_back, gone)
+        live.remove(gone)
+
     def test_what_was_added_last_comes_first(self):
         live.add({"url": self.url + "/list", "name": "Mine"})
         with mock.patch.object(live, "_title", return_value="Example Video"):
