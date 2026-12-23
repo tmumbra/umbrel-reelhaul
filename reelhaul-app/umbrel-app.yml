@@ -11,9 +11,11 @@ folderAccess:
         targetPath: /library
       - service: engine
         targetPath: /library
+permissions:
+  - GPU
 category: media
 name: Umbrel Reelhaul
-version: "3.0.1"
+version: "3.1.0"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
   Reelhaul manages the media on your home server. Movies, TV shows, music and other media are in one place, next to what you keep on Put.io and Offcloud.
@@ -29,7 +31,7 @@ description: >-
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: Watch your films on a phone, tablet or TV at home. Turn on Watch on other screens in Settings. The page there has big posters, a story for each film, and works with the remote of your TV. The Umbrel sends each film as it is and never converts. Put.io and Offcloud are sorted into groups. Overview is calmer, and big libraries open fast. Reelhaul now tells you about a new version right after it starts, and Settings has Check now. Your keys and settings stay.
+releaseNotes: A new look for the page on your other screens, with one big picture, tall posters and a new logo. Your Umbrel now plays its own films and those on Put.io. It sends a film as it is when the screen can play it, and makes it fit when it cannot, one at a time, while your other apps go first. Streams work on the Umbrel too. Add your own in Reelhaul, and watch them on a phone, tablet or TV at home. Your keys and settings stay.
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []

@@ -7,7 +7,7 @@ services:
       APP_PORT: 8080
 
   server:
-    image: python:3.13-alpine@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56
+    image: ghcr.io/tmumbra/umbrel-reelhaul-server:1@sha256:85516192a4d8cea9e10a785f610fcb931259c2db67cc2cd0da97ad86a8a59a03
     command: ["python", "-u", "/app/main.py"]
     restart: on-failure
     init: true
@@ -21,6 +21,9 @@ services:
     cap_drop: [ALL]
     cap_add: [DAC_OVERRIDE]
     security_opt: ["no-new-privileges:true"]
+    # Making a film fit a screen is work. Every other app goes first, and the memory has a ceiling.
+    cpu_shares: 512
+    mem_limit: 1500m
     volumes:
       # The code lives in hooks/ because that is a folder Umbrel copies again on every app update.
       - ${APP_DATA_DIR}/hooks/app:/app:ro
