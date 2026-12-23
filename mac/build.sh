@@ -9,9 +9,11 @@ cd "$(dirname "$0")"
 icons=build/icon-$CHIP.iconset
 rm -rf "$app" "$icons"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
+# The logo with the empty edge macOS expects. The small sizes have their own drawing, with thicker lines.
 for size in 16 32 128 256 512; do
-  sips -z $size $size ../icon.png --out "$icons/icon_${size}x$size.png" >/dev/null
-  sips -z $((size * 2)) $((size * 2)) ../icon.png --out "$icons/icon_${size}x$size@2x.png" >/dev/null
+  [ $size -le 32 ] && from=icon-small.png || from=icon.png
+  sips -z $size $size $from --out "$icons/icon_${size}x$size.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) $from --out "$icons/icon_${size}x$size@2x.png" >/dev/null
 done
 iconutil -c icns $icons -o "$app/Contents/Resources/Reelhaul.icns"
 cp Info.plist "$app/Contents/Info.plist"
