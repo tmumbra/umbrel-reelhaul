@@ -15,7 +15,7 @@ permissions:
   - GPU
 category: media
 name: Umbrel Reelhaul
-version: "3.1.0"
+version: "3.1.1"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
   Reelhaul manages the media on your home server. Movies, TV shows, music and other media are in one place, next to what you keep on Put.io and Offcloud.
