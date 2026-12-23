@@ -1,11 +1,12 @@
 """What happens after a download: is it good, who is told, and what if it is not. And the posters."""
 import os
+import sys
 import time
 import unittest
 import urllib.error
 import urllib.request
 
-from fakes import EPISODE, PICTURE
+from fakes import APP, EPISODE, PICTURE
 from test_search import SHOW, Search, result
 
 FILM, OTHER_FILM = "Movies/Some Film (2011)/Some.Film.2011.1080p.mkv", "Movies/Some Film (2011)/Some.Film.2011.1080p.GOOD.mkv"
@@ -141,6 +142,19 @@ class Ready(Search):
         for wanted in ({"kind": "movie", "title": "Cool City", "year": "2011"}, {"kind": "movie", "title": "Old Film", "year": "2020"},
                        {"kind": "tv", "title": "Cool"}, {"kind": "music", "title": "Some Film"}, {"kind": "movie"}, {}):
             self.assertIsNone(self.poster(**wanted), wanted)
+
+    def test_a_page_that_does_not_exist_is_no_film(self):
+        """Wikipedia answers for "Some Film (2011 film)" too, with a page that is missing. The real one comes after it."""
+        self.services.pages = [{"title": "Some Film (2011 film)", "missing": ""}, dict(self.page("Some Film", "2011 film"), extract="Somebody does something.")]
+        sys.path.insert(0, APP)
+        from reelhaul import net, posters
+        before, posters.WIKIPEDIA, net.ALLOW_HTTP = (posters.WIKIPEDIA, net.ALLOW_HTTP), self.services.url + "/wikipedia", True
+        try:
+            posters._look_up([("Some Film", "2011")])
+            self.assertEqual(posters._stories["Some Film", "2011"]["story"], "Somebody does something.")
+        finally:
+            posters.WIKIPEDIA, net.ALLOW_HTTP = before
+            posters._stories.clear()
 
     def test_one_question_is_enough_for_a_whole_search(self):
         self.choose("alpha")

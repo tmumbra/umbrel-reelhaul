@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -9,10 +10,10 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from fakes import APP
+from fakes import APP, PICTURE
 
 sys.path.insert(0, APP)
-from reelhaul import catalog, feeds, home, library, net, schedule, share, state, watch  # noqa: E402
+from reelhaul import catalog, feeds, home, library, live, net, schedule, share, stage, state, watch  # noqa: E402
 from reelhaul.net import Problem  # noqa: E402
 
 
@@ -123,8 +124,8 @@ class Sharing(Private):
             if not path.startswith("/api/files") and not path.startswith("/api/status"):
                 self.assertEqual(self.ask(path)[0], 404, path)
         status = json.loads(self.ask("/api/status")[1])
-        self.assertEqual(set(status), {"player", "subtitles", "tv"})
-        for action in ("/api/connect", "/api/delete", "/api/options", "/api/share", "/api/feed", "/api/add"):
+        self.assertEqual(set(status), {"player", "subtitles", "tv", "mac", "live", "cast", "now", "continuing"})
+        for action in ("/api/connect", "/api/delete", "/api/options", "/api/share", "/api/feed", "/api/add", "/api/live/add", "/api/live/remove", "/api/live/hide", "/api/live/rename", "/api/live/favourite", "/api/live/streams", "/api/live/eyes/save", "/api/live/eyes/remove"):
             self.assertEqual(self.ask(action, {})[0], 404, action)
 
     def test_only_movies_and_shows_are_listed_and_a_weaker_copy_is_left_out(self):
@@ -136,6 +137,83 @@ class Sharing(Private):
         files = json.loads(self.ask("/api/files")[1])["files"]
         self.assertEqual([(file["title"], file["kind"]) for file in files], [("A", "movie"), ("B", "tv")])
         catalog._local.clear()
+
+    def test_a_tv_sees_the_streams_but_never_their_address(self):
+        row = {"id": "s1", "name": "Example Sport 1", "group": "Sport", "url": "http://provider.example/live/user/secret/1.ts", "agent": "", "from": "", "list": "l"}
+        live._channels["s1"] = row
+        live._saved["lists"].append({"id": "l", "name": "http://provider.example/get.php?password=secret", "url": "http://provider.example/get.php?password=secret", "count": 1, "at": 0, "problem": ""})
+        self.addCleanup(live._channels.clear)
+        self.addCleanup(live._saved["lists"].clear)
+        code, answer = self.ask("/api/live", {"query": "sport"})
+        self.assertEqual((code, json.loads(answer)["result"]["channels"][0]["name"]), (200, "Example Sport 1"))
+        self.assertNotIn(b"secret", answer)
+        self.assertNotIn(b"provider", answer)
+        self.assertTrue(json.loads(self.ask("/api/live/state?id=none")[1])["gone"])
+        self.assertEqual(self.ask("/live/0123456789abcdef-1/index.m3u8")[0], 404)
+
+    def test_every_page_a_tv_asks_for_is_there(self):
+        """A module that is not on the list would leave the TV with an empty page."""
+        page, seen, wanted = os.path.join(APP, "page"), set(), ["tv.js"]
+        while wanted:
+            name = wanted.pop()
+            if name not in seen:
+                seen.add(name)
+                self.assertEqual(self.ask("/js/" + name)[0], 200, name)
+                with open(os.path.join(page, "js", name)) as f:
+                    wanted += re.findall(r"from '\./([\w-]+\.js)'", f.read())
+        with open(os.path.join(page, "tv.html")) as f:
+            for name in re.findall(r'(?:href|src)="([\w/.-]+)"', f.read()):
+                self.assertEqual(self.ask("/" + name)[0], 200, name)
+
+    def test_other_videos_have_their_own_name_and_books_stay_out(self):
+        def other(name):
+            return {"file": "Other/Clips/" + name, "title": "Clips", "kind": "other", "year": "", "season": 0, "episode": 0, "extra": name, "name": name}
+        catalog._local[:] = [other("Example_party.mp4"), other("Example book.epub")]
+        self.addCleanup(catalog._local.clear)
+        self.assertEqual([file["title"] for file in json.loads(self.ask("/api/files")[1])["files"]], ["Example party"])
+
+    def test_pictures_and_stories_only_for_what_is_in_the_library(self):
+        catalog._local[:] = [{"file": "Movies/A.mkv", "title": "A", "kind": "movie", "year": "2011", "season": 0, "episode": 0, "extra": "", "name": "A.mkv", "size": 5}]
+        before = stage.FOLDER, stage.posters.large, stage.posters.story, stage.posters._fetch
+        asked = []
+        stage.FOLDER = os.path.join(self.folder, "art")
+        stage.posters.large = lambda kind, title, year: asked.append(title) or "https://example.org/a.png"
+        stage.posters.story = lambda title, year: {"story": "Somebody does something.", "from": "Wikipedia"}
+        stage.posters._fetch = lambda address: (PICTURE, "image/png")
+        def back():
+            stage.FOLDER, stage.posters.large, stage.posters.story, stage.posters._fetch = before
+            catalog._local.clear()
+            stage._told.clear()
+            stage._nothing.clear()
+        self.addCleanup(back)
+        for _ in range(2):
+            self.assertEqual(self.ask("/api/art?what=poster&key=local:Movies/A.mkv"), (200, PICTURE))
+        self.assertEqual(asked, ["A"])  # the second time it came from the folder
+        for wrong in ("what=poster&key=local:Movies/B.mkv", "what=poster&key=local:../../etc/passwd", "what=other&key=local:Movies/A.mkv", "what=poster"):
+            self.assertEqual(self.ask("/api/art?" + wrong)[0], 404, wrong)
+        self.assertEqual(json.loads(self.ask("/api/about?key=local:Movies/A.mkv")[1])["story"], "Somebody does something.")
+        self.assertEqual(json.loads(self.ask("/api/about?key=local:Movies/B.mkv")[1])["story"], "")
+
+    def test_old_pictures_make_room(self):
+        before = stage.FOLDER, stage.ROOM
+        stage.FOLDER, stage.ROOM = os.path.join(self.folder, "art"), len(PICTURE) * 2
+        self.addCleanup(lambda: (setattr(stage, "FOLDER", before[0]), setattr(stage, "ROOM", before[1])))
+        for number in range(5):
+            stage._kept("picture %d" % number, lambda: (PICTURE, "image/png"))
+        self.assertEqual(len(os.listdir(stage.FOLDER)), 2)
+
+    def test_a_logo_shows_without_its_address(self):
+        rows = live.parse('#EXTM3U\n#EXTINF:-1 tvg-logo="http://provider.example/secret/one.png",Example One\nhttp://provider.example/1.ts\n#EXTINF:-1 tvg-logo="file:///etc/passwd",Example Two\nhttp://provider.example/2.ts')
+        self.assertEqual([row["logo"] for row in rows], ["http://provider.example/secret/one.png", ""])
+        live._saved["lists"].append({"id": "l", "name": "Example", "url": "http://provider.example/", "count": 2, "at": 0, "problem": ""})
+        self.addCleanup(live._channels.clear)
+        self.addCleanup(live._saved["lists"].clear)
+        for row in rows:
+            live._channels[row["id"]] = dict(row, list="l")
+        answer = self.ask("/api/live", {"query": ""})[1]
+        self.assertEqual({row["name"]: row["picture"] for row in json.loads(answer)["result"]["channels"]}, {"Example One": "logo", "Example Two": ""})
+        self.assertNotIn(b"secret", answer)
+        self.assertEqual(self.ask("/api/live/picture?id=" + rows[1]["id"])[0], 404)
 
     def test_a_tv_needs_the_header_to_play(self):
         request = urllib.request.Request(self.url + "/api/watch", data=b"{}")
