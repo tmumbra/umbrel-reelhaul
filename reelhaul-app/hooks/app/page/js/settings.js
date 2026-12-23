@@ -10,6 +10,7 @@ import {chooseSources} from './sources.js';
 import {KINDS, here, store} from './store.js';
 import {copyButton, shareAddress, shareCard} from './screens.js';
 import {setTheme, theme} from './theme.js';
+import {lookNow} from './update.js';
 
 const SERVICES = {
   putio: {name: 'Put.io', text: 'Cloud storage. Send things there, bring them home here', on: 'Connected. What you send there comes here when you say so', steps: [
@@ -162,6 +163,9 @@ export function showSettings() {
     ...group('More rooms, same films',
       ...shareRow(status.share),
       row('sun', 'Appearance', 'Light or dark. The films do not mind', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme))),
+    ...group('Fresh from the projector',
+      row('up', 'Updates', `This is Reelhaul ${status.running}. ${status.updates ? 'You will hear when there is a newer one' : 'It does not look by itself'}`,
+        ...(status.updates ? [checkNow()] : []), option('updates', 'Updates'))),
     ...(more ? group('Under the bonnet',
       row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed, and whatever appears in it from now on downloads by itself'),
         button('', status.feed.url ? 'Change' : 'Add', chooseFeed)),
@@ -172,13 +176,23 @@ export function showSettings() {
       row('disk', 'Space guard', 'Warns before the disk is full, and suggests what you have already watched', option('space_guard', 'Space guard')),
       row('bookmark', 'Watchlist', 'Bring your Letterboxd or IMDb watchlist. Everything on it is scheduled', button('', 'Import', importWatchlist)),
       row('bell', 'Notifications', 'When something is ready, or stuck. Never just to say hello', option('notify', 'Notifications')),
-      row('up', 'Updates', `Reelhaul ${status.running}. You will hear when there is a newer one`, option('updates', 'Updates')),
       row('bookmark', 'Your setup', 'Your choices and the shows you follow, in one small file. No keys in it', button('', 'Use one', useSetup), button('', 'Save', saveSetup)),
       row('ask', 'Something is wrong?', 'A short report for whoever helps you. No titles, no names, no keys', button('', 'Make a report', makeReport))) : []),
     make('div', 'end-line middle', button('', more ? 'Show less' : 'Show more', () => {
       more = !more;
       showSettings();
     }))));
+}
+
+function checkNow() {
+  const press = button('', 'Check now', async () => {
+    press.disabled = true;
+    press.textContent = 'Checking…';
+    await lookNow();
+    press.disabled = false;
+    press.textContent = 'Check now';
+  });
+  return press;
 }
 
 /** Draws the page again only if a setting changed, so nothing moves under the pointer. */

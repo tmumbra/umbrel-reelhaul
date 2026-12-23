@@ -1,10 +1,21 @@
 // A newer Reelhaul: one line on Overview, with the one button that gets it.
 import {icon} from './art.js';
-import {button, make} from './dom.js';
+import {button, byId, make} from './dom.js';
 import {chooseUpdate} from './mac.js';
+import {send} from './api.js';
+import {attempt, notice} from './notice.js';
 import {store} from './store.js';
 
 const LATER = 'update-later';
+
+/** Looks for a newer version now. If there is one, Overview shows it, also after an earlier Later. */
+export const lookNow = () => attempt(async () => {
+  const version = await send('updates');
+  if (!version) return notice(`Reelhaul ${store.status.running} is the newest. Nothing to do`);
+  byId('notice').hidden = true;  // what an earlier press said
+  localStorage.removeItem(LATER);
+  location.hash = '#overview';
+});
 
 /** On a Mac the app updates itself. On Umbrel the update comes from the app store, as for every app there. */
 export function updateLine(place) {

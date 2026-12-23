@@ -112,7 +112,7 @@ const steps = () => {
     {name: 'Tell Emby, if you have it', text: 'Settings, then Friends with keys, then Emby, then Connect. New titles appear in Emby by themselves, with subtitles. '
       + 'No Emby? Then this step is already done. Have a biscuit.',
     picture: screen(bit('tv', 'Emby', pill('Connect', 'here')), bit('check', 'New title added')), done: services.emby.set || mac, go: ['Open Settings', '#settings']},
-    {name: 'Stay up to date', text: `When a new Reelhaul is out, Overview says so in a green line. ${mac ? 'Press Update. Reelhaul fetches itself, closes, and opens again a little wiser.'
+    {name: 'Stay up to date', text: `When a new Reelhaul is out, Overview says so in a green line, right after you open Reelhaul. You can also ask: Settings, Check now. ${mac ? 'Press Update. Reelhaul fetches itself, closes, and opens again a little wiser.'
       : 'Press App Store, then Update, the same as for every app on your Umbrel.'} `
       + 'Your settings and downloads stay exactly where they are, which is more than can be said for socks in a washing machine.',
     picture: screen(bit('up', 'Reelhaul is out', pill(mac ? 'Update' : 'App Store', 'here')), bit('check', 'Settings kept')), done: true, go: ['Open Overview', '#overview']},
