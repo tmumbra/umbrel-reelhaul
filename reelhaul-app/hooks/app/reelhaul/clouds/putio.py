@@ -3,7 +3,7 @@ import os
 import re
 from collections import Counter
 
-from ..names import VIDEO, ext_of, is_sample
+from ..names import AUDIO, BOOKS, VIDEO, ext_of, is_sample, plain_kind
 from ..net import Api, Problem
 from ..state import config
 from ..subtitles import is_folder, is_subtitle, owner
@@ -64,6 +64,25 @@ def list_videos():
                      "size": int(f.get("size") or 0), "ready": True,
                      "created": f.get("created_at") or "", "picture": _encrypted(f.get("screenshot") or ""),
                      "shares_folder": in_folder[parent] > 1, "subtitles": subtitles.get(f["id"], [])})
+    return rows + _plain(files, videos, folders)
+
+
+def _plain(files, videos, folders):
+    """Music and books. What lies in the folder of a film, such as its soundtrack, belongs to the film."""
+    of_films = {video.get("parent_id") for video in videos} & set(folders)
+    rows = []
+    for f in files:
+        place, near = f.get("parent_id"), set()
+        while place in folders and place not in near:
+            near.add(place)
+            place = folders[place].get("parent_id")
+        if f.get("file_type") == "FOLDER" or ext_of(f.get("name") or "") not in AUDIO | BOOKS or near & of_films:
+            continue
+        parent = f.get("parent_id")
+        rows.append({"key": "putio:%d" % int(f["id"]), "source": "putio", "id": str(int(f["id"])), "name": f["name"], "plain": plain_kind([f["name"]]),
+                     "parent": folders[parent]["name"] if parent in folders else "", "path": _path(parent, folders),
+                     "size": int(f.get("size") or 0), "ready": True, "created": f.get("created_at") or "", "picture": "",
+                     "shares_folder": True, "subtitles": []})
     return rows
 
 

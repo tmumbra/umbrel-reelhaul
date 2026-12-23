@@ -4,7 +4,7 @@ import re
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-from ..names import KNOWN_JUNK, SUBTITLES, VIDEO, ext_of, is_sample
+from ..names import AUDIO, BOOKS, KNOWN_JUNK, SUBTITLES, VIDEO, ext_of, is_sample, plain_kind
 from ..net import Api, Problem
 from ..state import config, videos
 
@@ -40,7 +40,7 @@ def _row(entry):
            "ready": status == "downloaded", "url": url, "single": single, "created": entry.get("createdOn") or ""}
     known = videos.get(row["key"])
     if known and known.get("videos") and known["name"] == name and "path" in known["videos"][0]:
-        row.update(videos=known["videos"], size=known["size"])
+        row.update(videos=known["videos"], size=known["size"], plain=known.get("plain", ""))
     return row
 
 
@@ -50,6 +50,9 @@ def _look_inside(row):
     except Problem:
         return  # it stays in the list, without a size
     row["videos"] = [{"name": f["name"], "size": f["size"], "path": f["path"]} for f in keep if ext_of(f["name"]) in VIDEO]
+    if keep and not row["videos"]:
+        row["plain"] = plain_kind([f["name"] for f in keep])
+        row["videos"] = [{"name": f["name"], "size": f["size"], "path": f["path"]} for f in keep] if row["plain"] else []
     row["size"] = sum(f["size"] for f in keep)
 
 
@@ -85,12 +88,15 @@ def files(row):
         inside = [{"url": row["url"], "id": row["name"], "size": row["size"]}]
         if not row.get("single"):
             left.append("Offcloud did not list them")  # it may be a folder, so it must not be deleted
+    # Without a film in it, it may be an album or a book.
+    films = any(ext_of(f["id"]) in VIDEO and not is_sample(f["id"], f["size"]) for f in inside)
+    wanted = VIDEO | SUBTITLES if films else AUDIO | BOOKS
     for f in inside:
         name = f["id"].replace("\\", "/").rsplit("/", 1)[-1]
         web_link = urllib.parse.urlparse(f["url"]).scheme in ("http", "https")
         if ext_of(name) in KNOWN_JUNK or is_sample(f["id"], f["size"]):
             continue
-        if web_link and ext_of(name) in VIDEO | SUBTITLES:
+        if web_link and ext_of(name) in wanted:
             keep.append(dict(f, name=name, path=_folders(row["name"], f["id"])))
         else:
             left.append(name)  # deleting the item would lose this file
