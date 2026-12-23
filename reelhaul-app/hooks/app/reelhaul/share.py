@@ -1,4 +1,4 @@
-"""Watch on other screens: the films on this Mac or Umbrel, and the streams of the Mac, for a TV, tablet or phone in the same home.
+"""Watch on other screens: the films on this Mac or Umbrel, and the user's own streams, for a TV, tablet or phone in the same home.
 
 Only watching is shared. Settings, keys, downloads and deleting stay where they are, and the sharing stops with its switch.
 It has no password, so it answers only addresses at home. It gets one before it may ever be reached from outside.
@@ -21,8 +21,8 @@ from .state import config, load, lock, save_config
 PORTS = (80, 8080) if paths.ON_MAC else (int(os.environ.get("SHARE_PORT", "7336")),)
 _PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
 _FILES = {"/": ("tv.html", "text/html"), "/style.css": ("style.css", "text/css"), "/tv.css": ("tv.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
-_FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js", "remote.js", "qr.js", "notice.js", "screens.js", "streams.js", "wall.js", "theatre.js", "arrows.js")})
-_POLICY = "default-src 'self'; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js", "remote.js", "qr.js", "notice.js", "screens.js", "feed.js", "streams.js", "wall.js", "theatre.js", "arrows.js", "scenes.js", "loom.js")})
+_POLICY = "default-src 'self'; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 _now = {"server": None, "port": 0}
 _lock = threading.Lock()
@@ -102,7 +102,15 @@ def library():
              "kind": row["kind"], "season": row.get("season", 0), "episode": row.get("episode", 0), "extra": row.get("extra", ""),
              "source": "Local", "videos": 1, "picture": False, "minutes": preview.minutes(row["file"]), "size": row.get("size", 0), "type": ext_of(row["file"]),
              "created": row.get("created", ""), "part": _part(places.get("local:" + row["file"])), "seen": shelf.seen_anywhere("local:" + row["file"])}
-            for row in rows]
+            for row in rows] + [_on_putio(row, places) for row in catalog.away()]
+
+
+def _on_putio(row, places):
+    """A film that an Umbrel plays straight from Put.io."""
+    place = places.get(row["key"])
+    return {"key": row["key"], "title": spaced(stem(row["name"])) if row["kind"] == "other" else row.get("title") or row["name"], "year": row.get("year", ""), "kind": row["kind"],
+            "season": row.get("season", 0), "episode": row.get("episode", 0), "extra": row.get("extra", ""), "source": "Put.io", "videos": 1, "picture": False,
+            "minutes": round(place[1] / 60, 1) if isinstance(place, list) else 0, "size": row["size"], "type": ext_of(row["name"]), "created": row["created"], "part": _part(place), "seen": watch.seen(row["key"])}
 
 
 def _part(place):
@@ -154,9 +162,10 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(_PAGE_DIR, name), "rb") as f:
                 return self.reply(200, f.read(), kind)
         if path == "/api/status":
-            return self.reply(200, {"player": True, "tv": True, "mac": paths.ON_MAC, "live": live.ready() and live.any_here(), "cast": cast.ready(), "now": remote.now(), "continuing": shelf.continuing(), "subtitles": {
+            return self.reply(200, {"player": True, "tv": True, "mac": paths.ON_MAC, "converts": watch.ready(), "live": live.ready(), "cast": cast.ready(), "now": remote.now(), "continuing": shelf.continuing(), "subtitles": {
                 "languages": config["subtitles"], "all": list(subtitles.LANGUAGES), "fetch": opensubs.ready() and watch.ready()}})
         if path == "/api/files":
+            catalog.look_away()
             return self.reply(200, {"files": library(), "version": 1, "missing": {}})
         if path in ("/api/picture", "/api/poster"):
             picture = pictures.get(asked.get("key")) if path == "/api/picture" else posters.get(asked.get("kind"), asked.get("title"), asked.get("year"))
@@ -177,11 +186,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("X-Reelhaul") != "1":
             return self.reply(403, {"error": "Forbidden"})
-        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True),
+        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc")),
                    "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
                    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
                    "/api/watch/stop": lambda body: watch.stop(body.get("id")),
-                   "/api/live": live.for_others,  # streams can be watched here. Adding, hiding and removing stays on the Mac
+                   "/api/live": live.for_others,  # streams can be watched here. Adding, hiding and removing stays on the page of Reelhaul itself
                    "/api/live/watch": lambda body: live.start(body.get("id"), body.get("patient") is True),
                    "/api/live/eyes": live.eyes,
                    "/api/live/jump": live.jump,

@@ -1,8 +1,11 @@
 """Reads show, episode, title and year out of file names."""
 import os
 import re
+import sys
 
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".webm", ".mpg", ".mpeg"}
+if sys.platform != "darwin":  # old ones that only the converter of an Umbrel knows
+    VIDEO |= {".flv", ".f4v", ".3gp", ".3g2", ".asf", ".divx", ".mts", ".ogv", ".ogm", ".rm", ".rmvb"}
 AUDIO = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".ape"}
 SUBTITLES = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"}
 KNOWN_JUNK = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".url", ".html", ".sfv", ".md5"}

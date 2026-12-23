@@ -13,7 +13,7 @@ import threading
 import time
 import urllib.parse
 
-from . import catalog, emby, library, live, pictures, posters, preview, watch
+from . import catalog, emby, library, live, paths, pictures, posters, preview, watch
 from .names import VIDEO, ext_of, norm
 from .net import Problem
 from .state import STATE_DIR, load, lock, save
@@ -35,7 +35,9 @@ _tidy = threading.Lock()
 
 
 def _row(key):
-    """The video in the library that this key means. Nothing else can be asked about."""
+    """The video in the library or on Put.io that this key means. Nothing else can be asked about."""
+    if str(key or "").startswith("putio:"):
+        return next((row for row in catalog.away() if row["key"] == key), None)
     name = str(key or "")[6:] if str(key or "").startswith("local:") else ""
     return next((row for row in catalog.at_home() if row["file"] == name and row["kind"] in KINDS and ext_of(name) in VIDEO), None) if name else None
 
@@ -58,7 +60,7 @@ def picture(key, what):
     else:
         tries = [("emby still", show and item.get("id"), lambda: _of_emby(item["id"], "Primary?maxWidth=640&quality=80")),
                  ("still", show and [title, row["season"], row["episode"]], lambda: _fetch(_show(title)["episodes"]["%d.%d" % (row["season"], row["episode"])]["picture"]))]
-    tries.append(("scene", watch.ready() and [row["file"], row.get("size")], lambda: _scene(row["file"])))
+    tries.append(("scene", paths.ON_MAC and watch.ready() and [row["file"], row.get("size")], lambda: _scene(row["file"])))
     if what == "poster":
         tries.pop()  # a scene is not a poster: the page asks for it itself, and writes the title on it
     return next(filter(None, (_kept("%s %s" % (kind, name), make) for kind, name, make in tries if name)), None)

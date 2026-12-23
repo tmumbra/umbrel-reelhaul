@@ -24,31 +24,32 @@ _wake = threading.Event()
 # ---------- continue watching ----------
 def continuing():
     """Half-watched films and episodes, and the next episode of a show that is being watched. Newest first, at most 7."""
-    rows = {row["file"]: row for row in catalog.at_home() if row["kind"] in ("movie", "tv") and not row["extra"]}
+    rows = {"local:" + row["file"]: row for row in catalog.at_home() if row["kind"] in ("movie", "tv") and not row["extra"]}
+    rows.update((row["key"], row) for row in catalog.away() if row["kind"] in ("movie", "tv") and not row["extra"])
     places = load("watching.json")
     seen = places.get("_seen", {})
     found = []
     for key, place in places.items():
-        if key.startswith("_") or key[6:] not in rows:
+        if key.startswith("_") or key not in rows:
             continue
         seconds, duration, when = place if isinstance(place, list) else (place, 0, 0)
-        found.append((when, _card(rows[key[6:]], seconds, duration)))
+        found.append((when, _card(key, rows[key], seconds, duration)))
     showing = {row["title"] for _, row in found if row["kind"] == "tv"}
     for key, when in sorted(seen.items(), key=lambda item: -item[1]):
-        row = rows.get(key[6:])
+        row = rows.get(key)
         if not row or row["kind"] != "tv" or row["title"] in showing or time.time() - when > 30 * 86400:
             continue
         showing.add(row["title"])
-        after = sorted((other for other in rows.values() if other["kind"] == "tv" and norm(other["title"]) == norm(row["title"])
-                        and (other["season"], other["episode"]) > (row["season"], row["episode"]) and "local:" + other["file"] not in seen),
-                       key=lambda other: (other["season"], other["episode"]))
+        after = sorted(((other_key, other) for other_key, other in rows.items() if other["kind"] == "tv" and norm(other["title"]) == norm(row["title"])
+                        and (other["season"], other["episode"]) > (row["season"], row["episode"]) and other_key not in seen),
+                       key=lambda pair: (pair[1]["season"], pair[1]["episode"]))
         if after:
-            found.append((when, dict(_card(after[0], 0, 0), next=True)))
+            found.append((when, dict(_card(*after[0], 0, 0), next=True)))
     return [card for _, card in sorted(found, key=lambda pair: -pair[0])][:7]
 
 
-def _card(row, seconds, duration):
-    return {"key": "local:" + row["file"], "title": row["title"], "year": row.get("year", ""), "kind": row["kind"],
+def _card(key, row, seconds, duration):
+    return {"key": key, "title": row["title"], "year": row.get("year", ""), "kind": row["kind"],
             "season": row["season"], "episode": row["episode"], "at": seconds, "duration": duration}
 
 

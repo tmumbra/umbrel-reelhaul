@@ -2,7 +2,7 @@
 import threading
 import time
 
-from . import cleanup, emby, library
+from . import cleanup, emby, library, paths
 from .clouds import CLOUDS
 from .identify import agree
 from .names import folder_name, norm
@@ -12,6 +12,7 @@ from .state import config, jobs, load, lock, problems, save_config, save_videos,
 SHOWN = ("kind", "title", "year", "season", "episode", "extra", "ask")  # what a video is, for the page
 
 _refreshing = threading.Lock()
+_looked = [0]  # when a screen asked for news from Put.io
 _local = []  # everything on the disk, identified
 
 
@@ -174,6 +175,23 @@ def at_home():
     """Every video on the disk, with what it is."""
     with lock:
         return [dict(row) for row in _local]
+
+
+def away():
+    """What an Umbrel can play straight from Put.io. A film that is on the disk too counts once, as the one on the disk."""
+    if paths.ON_MAC or not config["putio_key"]:
+        return []
+    with lock:
+        return [dict(row, file=row["key"]) for row in videos.values() if row["source"] == "putio" and row["ready"] and not _plain_kind(row)
+                and not row.get("have") and not row.get("copy") and row.get("kind") in ("movie", "tv", "other")]
+
+
+def look_away():
+    """A screen shows what there is. When nobody opened Reelhaul for a while, Put.io is asked again, and the screen does not wait for it."""
+    if paths.ON_MAC or not config["putio_key"] or time.time() - max(view["checked"], _looked[0]) < 600:
+        return
+    _looked[0] = time.time()
+    threading.Thread(target=refresh, args=("putio",), daemon=True).start()
 
 
 def marked():

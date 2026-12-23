@@ -20,7 +20,7 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from . import paths, watch
+from . import paths, pieces, watch
 from .net import USER_AGENT, Problem
 from .state import STATE_DIR, load, lock, save
 
@@ -45,7 +45,7 @@ _playing = threading.RLock()  # for the channels that play: the page must not wa
 
 
 def ready():
-    return paths.ON_MAC and watch.ready()
+    return watch.ready()
 
 
 # ---------- the lists ----------
@@ -100,7 +100,7 @@ def _open_link(url, seconds=20, **headers):
 def add(body):
     """Add a list, or one stream. What it is, the link itself says."""
     if not ready():
-        raise Problem("Streams need Reelhaul for Mac")
+        raise Problem("The player is missing, so streams cannot play here")
     links = list(dict.fromkeys(_link(url) for url in body.get("urls") or [body.get("url")]))
     if len(links) > 1:
         return _add_show(links, str(body.get("name") or "").strip()[:80])
@@ -366,9 +366,16 @@ def _line(text):
     return re.sub(r"[\x00-\x1f]", "", text or "")[:300]
 
 
+_removed = {}  # the last list that was taken away, for Undo. Only until Reelhaul stops
+
+
 def remove(list_id):
     with _lock:
         each = _list(list_id)
+        rows = [row for row in _channels.values() if row["list"] == each["id"]]
+        _removed.clear()
+        _removed.update(list=each, place=_saved["lists"].index(each), rows=rows, links=dict(_saved["links"]),
+                        kept={name: {row["id"]: _saved[name][row["id"]] for row in rows if row["id"] in _saved[name]} for name in ("reserve", "names", "live")})
         _saved["lists"].remove(each)
         gone = [row["id"] for row in _channels.values() if row["list"] == each["id"]] if each.get("one") else []
         _put(each, [])
@@ -382,6 +389,24 @@ def remove(list_id):
             pass
         _save()
     return each["name"]
+
+
+def bring_back(list_id):
+    """Undo: the list as it was, with its names and backups. The page never needs to know its address."""
+    with _lock:
+        if not _removed or _removed["list"]["id"] != list_id or any(each["id"] == list_id for each in _saved["lists"]):
+            raise Problem("Too late, it has really left. Add its link again")
+        each = _removed["list"]
+        _saved["lists"].insert(_removed["place"], each)
+        _put(each, _removed["rows"])
+        for name, kept in _removed["kept"].items():
+            _saved[name].update(kept)
+        for link, row in _removed["links"].items():
+            if link not in _saved["links"] and row["of"] in {row["id"] for row in _removed["rows"]}:
+                _saved["links"][link] = _channels[link] = row
+        save("channels-%s.json" % each["id"], {"channels": _removed["rows"]})
+        _save()
+        _removed.clear()
 
 
 def _drop_links(key, chosen):
@@ -628,6 +653,9 @@ class Show:
         """The stream says what its picture is. Most are copied; an older one is converted, and that starts again."""
         kind = {"h264": "", "hevc": "hevc"}.get(codec, "convert")
         key = self.order[self.place]
+        if kind == "convert" and _too_busy(self):
+            self.gone = True
+            return self.end_process()
         if kind != self.convert.get(key, ""):
             self.convert[key] = kind
             with _playing:
@@ -751,12 +779,29 @@ def _largest(row):
     return best if re.match(r"(?i)^https?://", best) else url
 
 
+def _made_anew():
+    """An older kind of picture is made again: by the Mac, by the video chip, or by the processor, which makes a large one smaller and keeps one core free."""
+    if paths.ON_MAC:
+        return [], ["-c:v", "h264_videotoolbox", "-b:v", "6M", "-pix_fmt", "yuv420p", "-g", "50"]
+    if pieces.chip():
+        return ["-init_hw_device", "vaapi=v:" + pieces.chip(), "-filter_hw_device", "v"], \
+            ["-vf", "bwdif=deint=interlaced,format=nv12,hwupload,scale_vaapi=w='min(1920,iw)':h=-2:format=nv12", "-c:v", "h264_vaapi", "-b:v", "5M", "-maxrate", "7M", "-bufsize", "10M", "-g", "50"]
+    return [], ["-vf", "bwdif=deint=interlaced,scale='min(1280,iw)':-2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "5M", "-bufsize", "10M", "-g", "50",
+                "-threads", str(max(1, (os.cpu_count() or 2) - 1))]
+
+
+def _too_busy(show):
+    """The Umbrel makes one picture at a time, or two with a video chip: films and streams together."""
+    working = sum(bool(now.get("heavy")) for now in list(watch._open.values())) + sum("convert" in each.convert.values() for each in list(_watching.values()) if each is not show)
+    return not paths.ON_MAC and working >= pieces.most()
+
+
 def _package(row, folder, how, show):
     """The stream as Apple's player likes it. The picture is copied whenever it can be."""
-    command = [watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "info", "-nostats", "-progress", "pipe:1", "-stats_period", "0.5", "-user_agent", row["agent"] or USER_AGENT] + (["-referer", row["from"]] if row["from"] else [])
+    before, picture = _made_anew() if how == "convert" else ([], ["-c:v", "copy"] + (["-tag:v", "hvc1"] if how else []))
+    command = ([] if paths.ON_MAC else [shutil.which("nice") or "nice", "-n", "10"]) + [watch.FFMPEG] + before + ["-hide_banner", "-nostdin", "-loglevel", "info", "-nostats", "-progress", "pipe:1", "-stats_period", "0.5", "-user_agent", row["agent"] or USER_AGENT] + (["-referer", row["from"]] if row["from"] else [])
     command += ["-rw_timeout", "9000000", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-analyzeduration", "3000000", "-i", row["url"], "-sn", "-dn"]  # without a map it takes the largest picture; many channels list the smallest first
-    command += {"": ["-c:v", "copy"], "hevc": ["-c:v", "copy", "-tag:v", "hvc1"], "convert": ["-c:v", "h264_videotoolbox", "-b:v", "6M", "-pix_fmt", "yuv420p", "-g", "50"]}[how]
-    command += ["-c:a", "aac_at", "-b:a", "160k", "-ac", "2", "-af", "aresample=async=1000:first_pts=0", "-max_muxing_queue_size", "4000",
+    command += picture + ["-c:a", "aac_at" if paths.ON_MAC else "aac", "-b:a", "160k", "-ac", "2", "-af", "aresample=async=1000:first_pts=0", "-max_muxing_queue_size", "4000",
                 "-f", "hls", "-hls_time", "1", "-hls_list_size", "300", "-hls_flags", "delete_segments+omit_endlist+independent_segments", "-hls_segment_type", "fmp4",
                 "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", os.path.join(folder, "part%05d.m4s"), os.path.join(folder, "index.m3u8")]
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
@@ -799,7 +844,7 @@ def _listen(process, show):
 def start(channel_id, patient=False):
     """Watch this channel. The address follows with `state`, as soon as the picture is there. `patient` waits for a followed channel that is not live yet."""
     if not ready():
-        raise Problem("Streams need Reelhaul for Mac")
+        raise Problem("The player is missing, so streams cannot play here")
     row = _channel(channel_id)
     every = [row] + [_channels[key] for key in reserve(row["id"])]
     if all(each.get("web") for each in every):
@@ -816,6 +861,9 @@ def start(channel_id, patient=False):
         else:
             if len(_watching) >= _MOST:
                 raise Problem("Eight streams are playing already. Close one first.")
+            os.makedirs(CACHE, exist_ok=True)
+            if not paths.ON_MAC and shutil.disk_usage(CACHE).free < 4e9:
+                raise Problem("Not enough free space to open this stream. Make a little room first.")
             show = Show(row)
             _watching[show.id] = show
     return dict(state(show.id), channel=row["id"], favourite=row["id"] in _saved["favourites"])

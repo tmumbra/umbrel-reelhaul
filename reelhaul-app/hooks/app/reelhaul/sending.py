@@ -1,9 +1,12 @@
 """Sends films to a screen: the parts of a prepared one, or the file itself, from any place in it. This costs almost nothing."""
 import os
 import re
+import urllib.error
+import urllib.request
 
 from . import live, preview, watch
 from .names import ext_of
+from .net import Problem
 
 KINDS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
          ".ts": "video/mp2t", ".m2ts": "video/mp2t", ".wmv": "video/x-ms-wmv", ".mpg": "video/mpeg", ".mpeg": "video/mpeg"}
@@ -17,6 +20,8 @@ def answer(handler, path, open_to_all=False):
     more = [("Access-Control-Allow-Origin", "*"), ("Access-Control-Expose-Headers", "Content-Length, Content-Range")] if open_to_all else []
     if len(parts) == 4 and parts[1] == "watch" and parts[3] == "film":
         film = watch.film(parts[2])
+        if film and watch.is_away(film):
+            return _pass_on(handler, parts[2], film)
         return _file(handler, film, more) if film else _nothing(handler)
     part = None
     if len(parts) == 4:
@@ -77,6 +82,39 @@ def _file(handler, path, more):
                 length -= len(block)
                 watch.film(path_number(handler.path))  # still being watched
         except (ConnectionError, TimeoutError):
+            handler.close_connection = True  # the viewer jumped or left
+
+
+def _pass_on(handler, number, address):
+    """A film on Put.io that the screen plays by itself. The screen never sees the address."""
+    name, again = watch.about_film(number)
+    wanted = {"Range": handler.headers["Range"]} if handler.headers.get("Range") else {}
+    for turn in (1, 2):
+        try:
+            answer = urllib.request.urlopen(urllib.request.Request(address, headers=wanted), timeout=20)
+            break
+        except urllib.error.HTTPError as problem:
+            if turn == 2 or problem.code == 416:
+                return _nothing(handler)
+            try:
+                address = again()  # an address lives for some hours
+            except Problem:
+                return _nothing(handler)
+        except OSError:
+            return _nothing(handler)
+    with answer:
+        length = answer.headers.get("Content-Length")
+        if not length:
+            handler.close_connection = True
+        _head(handler, answer.status, [("Content-Type", KINDS.get(ext_of(name), "application/octet-stream")), ("Accept-Ranges", "bytes"), ("Cache-Control", "no-store")]
+              + [(each, answer.headers[each]) for each in ("Content-Length", "Content-Range") if answer.headers.get(each)])
+        if handler.command == "HEAD":
+            return
+        try:
+            while block := answer.read(_BLOCK):
+                handler.wfile.write(block)
+                watch.film(number)
+        except OSError:
             handler.close_connection = True  # the viewer jumped or left
 
 
