@@ -1,9 +1,10 @@
 # Changelog
 
-## 3.1.0
+## 3.1.1
 
 - A new look for the page on your other screens, the same from an Umbrel and from a Mac: one big picture, tall posters in neat rows, a small menu with Home, Movies, TV series and Streams. Everything goes up and down, never sideways
 - A new logo: four stripes from the seventies around a film reel. They swing around it while a film loads, and the film opens through the reel
+- The new logo is on the browser tab too, and on the home screen of a phone or tablet
 - Play on the first page starts the film at once
 - The Umbrel plays its own films and those on Put.io. It sends a film as it is when the screen can play it. When it cannot, it makes the film fit, one at a time, and your other apps go first
 - Streams on the Umbrel: add them in Reelhaul, watch them on your other screens
