@@ -76,7 +76,7 @@ It runs on macOS 12 or newer, with a download for Apple silicon (M1 or newer) an
 3. Everything is saved in your Downloads folder. To use another folder or disk, open **Settings** and press **Change** under **Home sweet folder**.
 4. To download, choose your search sources in **Settings**. Put.io, Offcloud and Emby are optional.
 
-When a new version is out, Overview says so, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself. **From 2.5.0 or older, download it once more by hand:** the Update button of those versions could stop halfway.
+When a new version is out, Overview says so right after you open Reelhaul, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself. **From 2.5.0 or older, download it once more by hand:** the Update button of those versions could stop halfway.
 
 It does not open? Run `/Applications/Reelhaul.app/Contents/MacOS/Reelhaul --check` in Terminal. It says in one line what is wrong.
 
@@ -98,7 +98,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 
 **Subtitles.** Connect a free Open Subtitles account in **Settings**, or the one you use in Emby.
 
-**Updates.** Reelhaul checks GitHub twice a day for a new version, and nothing else is sent. You can turn that off in **Settings**. On Umbrel, new versions come through the App Store and keep your settings. Uninstalling removes the app and its keys, and your media stays.
+**Updates.** Reelhaul checks GitHub when it starts, and a few times a day, for a new version, and nothing else is sent. You can turn that off in **Settings**. On Umbrel, new versions come through the App Store and keep your settings. Uninstalling removes the app and its keys, and your media stays.
 
 ## Safety and privacy
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.1
+
+- Reelhaul tells you about a new version as soon as you open it, and looks again by itself if GitHub did not answer
+- Settings has a Check now button, and shows which version you have
+
 ## 3.0.0
 
 - A new player on the Mac: one thin bar that disappears by itself, a preview picture on the timeline, subtitles in three sizes that can be moved in time, and a small window that stays above the others. Space, the arrows and F work
