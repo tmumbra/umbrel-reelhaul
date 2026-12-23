@@ -154,8 +154,8 @@ function drawDots(news) {
 /** "(2) Downloads, Reelhaul", and the same dot on the tab icon. */
 function nameTab() {
   document.title = (waiting ? `(${waiting}) ` : '') + pageTitle;
-  const tabIcon = document.querySelector('link[rel=icon]');
-  const wanted = waiting ? 'icon-news.svg' : 'icon.svg';
+  const tabIcon = document.getElementById('tab-icon');
+  const wanted = waiting ? 'icon-news.svg?reel' : 'icon.svg?reel';
   if (!tabIcon.href.endsWith(wanted)) tabIcon.href = wanted;
 }
 
