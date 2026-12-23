@@ -72,7 +72,7 @@ input[type=search]::-webkit-search-cancel-button { appearance: none; }
 #menu a[aria-current] { font-weight: 500; }
 #menu a:hover, #menu a[aria-current] { background: var(--pick); }
 #menu .logo { gap: 8px; height: 32px; margin-bottom: 10px; padding: 0 10px; font-size: 13px; font-weight: 600; background: none; }
-#sun { width: 22px; height: 22px; overflow: hidden; border-radius: 6px; }
+#sun { width: 26px; height: 26px; overflow: hidden; border-radius: 22.46%; }
 #sun svg, .cover svg { display: block; width: 100%; height: 100%; }
 #menu p { padding: 14px 10px 4px; font-size: 11px; font-weight: 600; }
 #menu .count { margin-left: auto; font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -294,8 +294,9 @@ dialog ol { margin: 12px 0 16px; padding-left: 20px; }
 dialog li { margin: 6px 0; }
 dialog a { color: inherit; }
 dialog .field { margin-bottom: 10px; }
-dialog .pair { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-dialog .pair button { width: 88px; padding: 0; }
+/* As wide as the longest words need, and all the same. */
+dialog .pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; width: max-content; max-width: 100%; margin: 10px 0 0 auto; }
+dialog .pair button { min-width: 88px; padding: 0 14px; white-space: nowrap; }
 dialog .bad:empty { display: none; }
 dialog > .dim + .field { margin-top: 14px; }
 .folder-list { max-height: 300px; margin: 16px 0 10px; overflow-y: auto; }
@@ -347,7 +348,7 @@ dialog > .dim + .field { margin-top: 14px; }
   .hero .grow { width: 100%; }
   .hero .actions:empty { display: none; }
   .actions button { flex: 1; }
-  dialog .pair button { flex: 1; width: auto; }
+  dialog .pair { width: 100%; }
   .step { flex-direction: column; align-items: stretch; gap: 16px; }
   .screen { width: 100%; }
   .step .button { width: 100%; }
@@ -390,6 +391,10 @@ dialog > .dim + .field { margin-top: 14px; }
   #menu { transition: transform .28s cubic-bezier(.3, .8, .3, 1), visibility .28s; }
   #shade { transition: opacity .28s, visibility .28s; }
   .enter, dialog[open] { animation: enter .24s ease-out; }
+  body:not(.tv) #menu { view-transition-name: side; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; animation-timing-function: ease-in-out; }
+  ::view-transition-group(side), ::view-transition-new(side) { animation: none; }
+  ::view-transition-old(side) { display: none; }
   @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
 }
 
@@ -537,7 +542,7 @@ dialog .two { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; ga
 .address { color: var(--text); font-weight: 500; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 16px; }
 .choices button { width: 100%; }
-dialog .pair.wide button { flex: 1; width: auto; }
+dialog .pair.wide { width: 100%; }
 .tiles.three { --columns: 3; margin: 16px 0; }
 .added { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 16px; padding: 6px 6px 6px 14px; border-radius: var(--radius); background: #eef0dc; color: #4f5a2c; }
 :root.night .added { background: #33361f; color: #dfe4bd; }
