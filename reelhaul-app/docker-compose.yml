@@ -14,6 +14,9 @@ services:
     read_only: true
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
+    # Films for a TV, tablet or phone at home. Nothing answers here until "Watch on other screens" is on, and then only watching is possible.
+    ports:
+      - "7336:7336"
     # Root only so it can write to a disk owned by another app's user; every other privilege is dropped.
     cap_drop: [ALL]
     cap_add: [DAC_OVERRIDE]
