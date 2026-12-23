@@ -5,6 +5,7 @@ import {button, byId, checkbox, count, make} from './dom.js';
 import {offerUndo} from './journey.js';
 import {ask, attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
+import {store} from './store.js';
 import {followed} from './streams.js';
 
 let query = '', group = null;  // null: favourites when there are any, else all
@@ -37,7 +38,7 @@ export async function showLivePage() {
   tools.hidden = true;
   const said = make('p', 'dim', 'Nothing here yet. The sofa is ready');
   said.id = 'live-said';
-  const lists = make('div', 'actions', button('', 'Four eyes', () => (location.hash = '#four')), button('main', 'Add a stream', () => addMore()));
+  const lists = make('div', 'actions', ...(store.status.mac === false ? [] : [button('', 'Four eyes', () => (location.hash = '#four'))]), button('main', 'Invite or kick out', () => addMore()));
   lists.hidden = true;
   const place = make('div');
   place.id = 'live';
@@ -112,7 +113,7 @@ function row(channel) {
   }, channel.favourite);
   const reserve = channel.reserve ? count(channel.reserve, 'backup') : '';
   return make('div', 'row channel', cover('mini', channel.name), make('div', 'grow', make('b', '', channel.name), make('p', follow?.on ? 'dim live-now' : 'dim', [follow ? followed(follow) : channel.group || channel.site, reserve].filter(Boolean).join(', '))),
-    make('div', 'end', star, small('more', 'Name, backups, hide', () => manage(channel)), watch));
+    make('div', 'end', star, small('more', 'Name, backups, hide', () => manage(channel)), ...(store.status.mac === false ? [] : [watch])));  // the Umbrel plays on its watching page
 }
 
 // ---------- adding ----------
@@ -198,7 +199,7 @@ function added({name, count: number, channel, links: all, good, follow}, several
 function addMore(link) {
   const rows = found.lists.map(({id, name, count: number, problem, one}) => make('div', 'row', make('div', 'grow', make('b', '', name),
     make('p', problem ? 'bad' : 'dim', problem || (one ? 'One stream' : count(number, 'stream')))), button('', 'Remove', () => remove(id, name))));
-  ask('Who else is coming?', make('p', 'dim', 'A list (M3U), a stream, or a YouTube or Twitch channel. Several links for the same show? Paste them all at once'), ...addForm(added, link),
+  ask('Who’s in, who’s out?', make('p', 'dim', 'A list (M3U), a stream, or a YouTube or Twitch channel. Several links for the same show? Paste them all at once'), ...addForm(added, link),
     make('h3', '', 'The guest list'), make('div', 'lists', ...rows),
     make('div', 'pair', button('', 'Close', () => byId('dialog').close())));
 }
@@ -206,7 +207,10 @@ function addMore(link) {
 async function remove(id, name) {
   if (!await attempt(() => send('live/remove', {id}))) return;
   byId('dialog').close();
-  notice(`${name} has left the party`);
+  offerUndo(`${name} has left the party`, async () => {
+    if (await attempt(() => send('live/undo', {id}))) notice(`${name} is back. No hard feelings`);
+    if (byId('live')) load();
+  });
   load();
 }
 

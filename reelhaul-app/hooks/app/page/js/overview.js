@@ -71,9 +71,10 @@ function drawSoon(place) {
   place.dataset.now = now;
   place.replaceChildren(...soon.map(({title, when, channel, good, of, live, what}) => {
     const watch = button('main', 'Watch', () => (location.hash = '#live/' + channel));
-    if (live) return make('div', 'update', icon('live'), make('p', 'grow', make('b', '', `${title} is live.`), ' ', what), watch);
+    const play = store.status.mac === false ? [] : [watch];  // the Umbrel plays on its watching page
+    if (live) return make('div', 'update', icon('live'), make('p', 'grow', make('b', '', `${title} is live.`), ' ', what), ...play);
     const time = new Date(when * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
-    return make('div', 'update', icon('live'), make('p', 'grow', make('b', '', `${title}, ${time}.`), ' ', streamsReady(good, of)), watch);
+    return make('div', 'update', icon('live'), make('p', 'grow', make('b', '', `${title}, ${time}.`), ' ', streamsReady(good, of)), ...play);
   }));
 }
 

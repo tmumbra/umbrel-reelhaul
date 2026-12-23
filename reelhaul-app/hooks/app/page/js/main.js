@@ -1,7 +1,8 @@
 // Starts the page, shows the right part of it, and keeps it up to date.
 import {getStatus, onStatus, send} from './api.js';
 import {drawArrived, readyTitles} from './arrived.js';
-import {icon, sunset} from './art.js';
+import {icon} from './art.js';
+import {mark} from './loom.js';
 import {all, byId, make} from './dom.js';
 import {openMagnet, refreshDownload, showDownload, startPaste} from './download.js';
 import {activeDownloads, drawDownloads} from './downloads.js';
@@ -101,10 +102,10 @@ function open() {
     return openMagnet(link);
   }
   const [name, id, how] = location.hash.slice(1).split('/');
-  if (name === 'four' && store.status.live) return showWall();
+  if (name === 'four' && store.status.live && store.status.mac !== false) return showWall();
   closeWall();
   if (name === 'play' && id) return showPlayer(decodeURIComponent(id), how === 'go');
-  if (name === 'live' && id) return showLive(id);
+  if (name === 'live' && id && store.status.mac !== false) return showLive(id);
   closePlayer();
   const title = name === 'open' && id;
   if (!title && (!PAGES[name] || (CLOUDS[name] && !isConnected(name)) || (name === 'live' && !store.status.live))) return history.replaceState(null, '', '#overview'), open();
@@ -216,13 +217,24 @@ async function check() {
 const elsewhere = remoteCard();
 byId('content').before(elsewhere.card);
 showTheme();
-byId('sun').append(sunset('Reelhaul'));
+byId('sun').append(mark(true));
 drawMenu();
 startMenu();
 onStatus(draw);
 startPaste();
 field.oninput = event => searchHere(event.target.value);
-addEventListener('hashchange', () => store.status && open());
+/** One page flows into the next, and the menu stays where it is. A film has its own way to open. */
+function turnPage() {
+  if (!store.status) return;
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || /^#(play|live\/|four|get)/.test(location.hash) || document.querySelector('#player, #wall')) return open();
+  const turning = document.startViewTransition(() => {
+    open();
+    all('.enter').forEach(each => each.classList.remove('enter'));  // the page itself moves already
+  });
+  turning.ready.catch(() => {});  // a quick second press skips the first movement
+  turning.updateCallbackDone.catch(console.error);
+}
+addEventListener('hashchange', turnPage);
 check();
 setInterval(check, CHECK_EVERY);
 document.addEventListener('visibilitychange', () => document.hidden || check());

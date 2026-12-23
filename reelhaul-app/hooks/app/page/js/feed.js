@@ -1,0 +1,70 @@
+// Firefox and some older browsers cannot open a film that comes in parts. This reads the list of parts and hands them over one by one.
+const wait = time => new Promise(done => setTimeout(done, time));
+const AHEAD = 40;  // seconds of film in the browser before it rests
+
+/** What is inside the parts, in the words a browser asks for. */
+function kindOf(start) {
+  const text = new TextDecoder('latin1').decode(start), at = text.indexOf('avcC');
+  const hex = place => start[place].toString(16).padStart(2, '0');
+  const picture = at > 0 ? `avc1.${hex(at + 5)}${hex(at + 6)}${hex(at + 7)}` : text.includes('hvc1') ? 'hvc1.1.6.L153.B0' : '';
+  return `video/mp4; codecs="${[picture, text.includes('mp4a') && 'mp4a.40.2'].filter(Boolean).join(', ')}"`;
+}
+
+/** Plays the list at `address`. `broken` is called when this browser cannot. Answers {end, stop}: how far the film is ready. */
+export function feed(video, address, broken) {
+  const media = new MediaSource(), base = address.slice(0, address.lastIndexOf('/') + 1), it = {end: 0, stop: () => (stopped = true)};
+  let stopped = false, parts = [], whole = false;
+  const load = async name => {
+    const answer = await fetch(base + name, {cache: 'no-store'});
+    if (!answer.ok) throw new Error('gone');
+    return answer;
+  };
+  const list = async () => {
+    const text = await (await load('index.m3u8')).text();
+    let at = 0;
+    parts = [...text.matchAll(/#EXTINF:([\d.]+),[^\n]*\n([^\n#]+)/g)].map(([, long, name]) => ({name, from: at, to: (at += Number(long))}));
+    it.end = at;
+    whole = text.includes('#EXT-X-ENDLIST');
+  };
+  const run = async () => {
+    await new Promise(done => media.addEventListener('sourceopen', done, {once: true}));
+    await list();
+    const start = new Uint8Array(await (await load('init.mp4')).arrayBuffer()), kind = kindOf(start);
+    if (!MediaSource.isTypeSupported(kind)) throw new Error('kind');
+    const buffer = media.addSourceBuffer(kind);
+    const put = data => new Promise((done, fail) => {
+      buffer.addEventListener('updateend', done, {once: true});
+      buffer.addEventListener('error', () => fail(new Error('part')), {once: true});
+      buffer.appendBuffer(data);
+    });
+    await put(start);
+    for (let looked = Date.now(); !stopped;) {
+      if (!whole && Date.now() - looked > 1500) {
+        looked = Date.now();
+        await list();
+      }
+      const now = video.currentTime, {buffered} = video;
+      let to = now;
+      for (let i = 0; i < buffered.length; i++) if (buffered.start(i) <= to + .3 && buffered.end(i) > to) to = buffered.end(i);
+      const next = to - now < AHEAD && parts.find(part => part.to > to + .2);
+      if (next) {
+        const data = await (await load(next.name)).arrayBuffer();
+        try {
+          await put(data);
+        } catch (error) {
+          if (error.name !== 'QuotaExceededError') throw error;
+          await new Promise(done => {
+            buffer.addEventListener('updateend', done, {once: true});
+            buffer.remove(0, Math.max(.1, video.currentTime - 15));
+          });
+        }
+        continue;
+      }
+      if (whole && to >= it.end - .3 && media.readyState === 'open') media.endOfStream();
+      await wait(250);
+    }
+  };
+  video.src = URL.createObjectURL(media);
+  run().catch(() => !stopped && broken());
+  return it;
+}

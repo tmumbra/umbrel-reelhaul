@@ -18,14 +18,14 @@ function distance(from, to, [x, y]) {
 export function focusOn(element, calm = true) {
   if (!element) return;
   element.focus({preventScroll: true});
-  if (element.closest('.stage')) return scrollTo({top: 0, behavior: calm ? 'smooth' : 'instant'});
+  if (element.closest('.stage, .home .row-of:first-child')) return scrollTo({top: 0, behavior: calm ? 'smooth' : 'instant'});
   if (!element.closest('.top')) element.scrollIntoView({block: 'center', inline: 'center', behavior: calm ? 'smooth' : 'instant'});
 }
 
 function go(side) {
   const root = inside(), now = document.activeElement;
   const all = [...root.querySelectorAll(CAN)].filter(seen);
-  if (!now || now === document.body || !root.contains(now)) return focusOn(all.find(each => each.matches('.first')) || all.find(each => !each.closest('.top, .player-top')) || all[0]);
+  if (!now || now === document.body || !root.contains(now)) return focusOn(all.find(each => each.matches('.first')) || all.find(each => each.matches('.card-of')) || all.find(each => !each.closest('.top, .player-top')) || all[0]);
   const from = now.getBoundingClientRect(), top = now.closest('.top, .player-top');
   let best = null, least = Infinity;
   const look = list => list.forEach(each => {
@@ -42,7 +42,7 @@ addEventListener('pointerdown', () => (keys = false), true);
 
 /** On a new page the remote is on its main button at once, so OK plays. */
 export function begin() {
-  if (keys) focusOn(document.querySelector('#content .first') || document.querySelector('#content .grid a, #content .slider a'), false);
+  if (keys) focusOn(document.querySelector('#content .first') || document.querySelector('#content .grid a'), false);
 }
 
 export function startArrows(back) {

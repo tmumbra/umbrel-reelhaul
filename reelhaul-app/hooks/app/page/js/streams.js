@@ -2,7 +2,8 @@
 import {send} from './api.js';
 import {icon} from './art.js';
 import {button, make, onEnd} from './dom.js';
-import {card, link, pic, row} from './theatre.js';
+import {store} from './store.js';
+import {card, pic, row} from './theatre.js';
 
 /** What a followed YouTube channel does now. */
 export function followed({on, title, starts}) {
@@ -41,13 +42,14 @@ const newEyes = () => card('#four', make('span', 'pic wide new-eyes', icon('grid
 export async function streamRow() {
   const [{all, channels}, sets] = await Promise.all([send('live', {query: '', group: '', skip: 0}), allEyes()]);
   if (!all) return null;
-  const shown = channels.filter(each => !isOff(each)).slice(0, 12);
-  return {live: channels.find(({follow}) => follow?.on), row: row('Live, from your sofa', [...sets.slice(0, 6).map(eyesCard), ...shown.map(streamCard), newEyes()], '#streams', all)};
+  const on = channels.filter(each => !isOff(each)), shown = on.slice(0, on.length < 7 ? 3 : 7);  // whole lines
+  return {live: channels.find(({follow}) => follow?.on), row: row('Happening as we snack', [sets.length ? eyesCard(sets[0]) : newEyes(), ...shown.map(streamCard)], '#streams', all)};
 }
 
 export const findStreams = async query => (await send('live', {query, group: '', skip: 0})).channels.map(streamCard);
 
 let query = '', group = '';
+const here = () => (store.status.mac === false ? 'Umbrel' : 'Mac');
 
 /** Every stream, with a search and the groups. */
 export async function showStreams(place, head) {
@@ -66,12 +68,13 @@ export async function showStreams(place, head) {
       return grid.replaceChildren(make('p', 'dim', error.message));
     }
     if (number !== asked) return;
+    if (!found.all) return place.replaceChildren(head, make('div', 'page', make('p', 'dim', `Nobody on air yet. Add your own streams in Reelhaul on your ${here()}, under Streams`)));
     rows = more ? [...rows, ...found.channels] : found.channels;
     const option = (value, text) => Object.assign(make('option', '', text), {value, selected: value === group});
     if (!more) select.replaceChildren(option('', `All streams, ${found.all}`), option('*', `Favourites, ${found.favourites}`), ...found.groups.map(([name, count]) => option(name, `${name}, ${count}`)));
     const cards = found.channels.map(streamCard);
     if (more) grid.append(...cards);
-    else grid.replaceChildren(...(cards.length ? cards : [make('p', 'dim', group === '*' ? 'No favourites yet. Press the star on the Mac' : 'Not here. Perhaps under another name')]));
+    else grid.replaceChildren(...(cards.length ? cards : [make('p', 'dim', group === '*' ? `No favourites yet. Press the star in Reelhaul on your ${here()}` : 'Not here. Perhaps under another name')]));
     onEnd(list, rows.length < found.total && found.channels.length && (() => load(true)));
   };
   field.oninput = () => {
@@ -85,5 +88,5 @@ export async function showStreams(place, head) {
   };
   place.replaceChildren(head, eyes, make('div', 'finders', make('label', 'find', icon('search'), field), select), list);
   const [sets] = await Promise.all([allEyes(), load()]);
-  eyes.replaceChildren(row('More eyes, more goals', [...sets.map(eyesCard), newEyes()]));
+  eyes.replaceChildren(row('One sofa, four arguments', [...sets.map(eyesCard), newEyes()]));
 }

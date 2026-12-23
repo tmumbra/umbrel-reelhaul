@@ -1,5 +1,5 @@
 // The picture of a movie or show: its poster, a scene from the video, or a sunset.
-import {sunset} from './art.js';
+import {scene} from './scenes.js';
 import {make} from './dom.js';
 
 const TRIES = 6;      // how many episodes to try until one has a good picture
@@ -12,7 +12,7 @@ const copy = canvas.getContext('2d', {willReadFrequently: true});
 
 /** A sunset made from the title, with a real picture over it if there is a good one. `wanted` is a title whose poster can be looked for. */
 export function cover(className, title, files = [], wanted = null) {
-  const element = make('span', 'cover ' + className, sunset(title));
+  const element = make('span', 'cover ' + className, scene(title));
   const addresses = files.filter(file => file.picture).slice(0, TRIES).map(file => 'api/picture?' + new URLSearchParams({key: file.picture_of || file.key}));
   if (['movie', 'tv'].includes(wanted?.kind)) addresses.push(posterOf(wanted));
   if (addresses.length) element.append(picture(addresses));
