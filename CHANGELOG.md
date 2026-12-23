@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.0.0
+
+- A new player on the Mac: one thin bar that disappears by itself, a preview picture on the timeline, subtitles in three sizes that can be moved in time, and a small window that stays above the others. Space, the arrows and F work
+- The next episode starts after ten seconds, and Cancel is always there. A film you left asks whether to go on or start over
+- AirPlay to your Apple TV, and Chromecast, from the Mac. The Mac or your phone is the remote for the Chromecast
+- Your phone is a remote for the film on the Mac: open reelhaul.local
+- Watch on other screens, now on the Umbrel too. It hands over the films as they are, and never converts, so it costs almost nothing
+- The address for other screens is a link, with Copy and a code for the camera of your phone. The page there has a search
+- Streams on the Mac, in the Library: paste the link of your own list. Reelhaul comes without any. If a stream stops, the next one goes on by itself
+- Several links for one show, as many as you like, with a name of your own. YouTube and Twitch work too, and wait until last
+- Follow a YouTube channel by its link. Reelhaul tells you when it is live, and Watch always plays the right video
+- Four eyes: four streams at once, on one screen. It starts silent. Press one to hear it, or make it the big one. Each still hops by itself when it stops
+- Save as many sets of four as you like, YouTube too, and open one with a press. A YouTube channel that is not live yet keeps its place and starts by itself
+- reelhaul.local opens at once. Every device used to wait five seconds for it
+- Your streams on a TV, tablet or phone at home too: open reelhaul.local. They can only be watched there, and their links stay on the Mac
+- A new reelhaul.local for your TV: one big picture on top, tall posters, and a menu with only what you can play. Every film and show has its own page with its story, and every episode its own picture
+- Streams with their logo, and with a picture of what is on now for YouTube and Twitch. A saved Four eyes shows its four pictures in one
+- The TV page follows your remote: the arrows move, OK plays, Back goes back
+- Hide the groups and streams you never watch, and show them again in one press
+- Put.io and Offcloud: Movies, TV shows, Music and Other apart, one poster for each show, sorted as you like, and Not on my disk yet. A wrong guess is moved in one press
+- After Download the search is empty again, with Back to results
+- A calmer Overview: what comes down, what needs you, and one row of the newest
+- Got 90 minutes? Films that are not watched yet and end before bedtime
+- Settings show what you need. The rest is under Show more, with a file for your setup and a short report for whoever helps you. Neither holds a key
+- The I'm an idiot button explains everything, from the first download to a match that jumps to the next stream
+- Libraries with thousands of titles open at once
+- Mac: importing a watchlist opens the window to choose the file
+
 ## 2.6.0
 
 - One search for everything: your library, what is coming, and what can be downloaded. Press ⌘K on any page

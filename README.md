@@ -37,8 +37,9 @@ Both are complete, and neither needs the other. New here? Read [the guide for id
 - **Ready to watch:** with Emby connected, Reelhaul checks that a new video opens and is not too short, and only then tells you. If it is faulty, it looks for another version
 - **Schedule and follow:** choose a title that is not available yet, and Reelhaul downloads it when it is. Follow a show, and every new episode downloads by itself. Each title has its own quality, and can go to Put.io or Offcloud instead
 - **Feed:** paste a feed from a site where you follow shows. What appears in it from now on downloads by itself
-- **Watch on a Mac:** press Play. Subtitles in your language, the film goes on where it stopped, the next episode follows, and AirPlay sends it to an Apple TV
-- **Watch on other screens:** on a Mac, turn it on and open reelhaul.local on a TV, iPad or phone at home. It plays, and takes a magnet link to download at home. Settings and keys stay on the Mac
+- **Watch on a Mac:** press Play. Subtitles in your language, the film goes on where it stopped, the next episode follows, and AirPlay sends it to an Apple TV, or a Chromecast plays it with your phone as the remote
+- **Watch on other screens:** turn it on, and open reelhaul.local (Mac) or umbrel.local:7336 (Umbrel) on a TV, iPad or phone at home. The streams of the Mac are there too. It plays, and takes a magnet link to download at home. Settings and keys stay where they are. The Umbrel sends every film as it is and never converts
+- **Streams on a Mac:** paste the link of a list you have. Reelhaul comes without any, and never looks for one. When a stream stops, the next one goes on by itself. Nothing is recorded
 - **Shows by season:** search a show, see what is out, what you have and what comes next. Films that are not out yet can be scheduled
 - **Calendar, Continue watching, Complete the set:** what comes soon, what you were watching, and the missing films of a series you have
 - **Missing episodes:** see the gaps in your shows, each with a download that is ready to add
@@ -104,8 +105,10 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 - **Your disk:** a saved file is deleted only when you select it and confirm, and it is never overwritten. If a different file has the same name, the new one gets a number.
 - **Your clouds:** an item is deleted only when you ask. After a download, that happens only when every copied file is on your disk at its full size.
 - **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
+- **Watch on other screens:** it is off until you turn it on. It has no password, so everyone in your home can watch while it is on. Never open its port to the internet.
+- **Your live lists:** only you add them. Their links stay on your Mac.
 - **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters in the search and the downloads, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters and the short stories on your other screens, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). The logos of your streams come from the addresses in your own list, and the picture of a live video from YouTube or Twitch. With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
 
 ## Troubleshooting
 
@@ -122,6 +125,8 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 | "Waiting for VPN" | Check the key in **Settings**. A new key from your VPN often helps |
 | The disk is fuller than expected | Unfinished downloads are kept in the hidden folder `.reelhaul-incoming`. When nothing is downloading, you can delete it |
 | Something is missing in Emby | Check that its folder belongs to a library in Emby |
+| A Chromecast does not show up | It must be on the same Wi-Fi. macOS asks once whether Reelhaul may look around at home: allow it in **System Settings**, **Privacy & Security**, **Local Network** |
+| A film does not play from the Umbrel | Some browsers cannot play some files, and the Umbrel does not convert. Emby can play it |
 | A TV cannot open reelhaul.local | Turn on **Watch on other screens** on the Mac, and keep the Mac awake. If macOS asks whether Reelhaul may accept connections, press **Allow**. Some TVs do not know .local names: open the address shown in **Settings** with the Mac's name instead |
 | "This link is not a feed" | Copy the RSS link of the feed, not the address of the page |
 
