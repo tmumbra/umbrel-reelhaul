@@ -1,0 +1,84 @@
+"""Sends films to a screen: the parts of a prepared one, or the file itself, from any place in it. This costs almost nothing."""
+import os
+import re
+
+from . import live, preview, watch
+from .names import ext_of
+
+KINDS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
+         ".ts": "video/mp2t", ".m2ts": "video/mp2t", ".wmv": "video/x-ms-wmv", ".mpg": "video/mpeg", ".mpeg": "video/mpeg"}
+_BLOCK = 1 << 18
+
+
+def answer(handler, path, open_to_all=False):
+    """Answers a request for /watch/<id>/<part>, /live/<id>/<part> or /shots/<id>/<number>.jpg.
+    `open_to_all` lets the page of a Chromecast read it."""
+    parts = path.split("/")
+    more = [("Access-Control-Allow-Origin", "*"), ("Access-Control-Expose-Headers", "Content-Length, Content-Range")] if open_to_all else []
+    if len(parts) == 4 and parts[1] == "watch" and parts[3] == "film":
+        film = watch.film(parts[2])
+        return _file(handler, film, more) if film else _nothing(handler)
+    part = None
+    if len(parts) == 4:
+        read = {"watch": watch.file, "live": live.file, "shots": preview.picture}.get(parts[1])
+        part = read(parts[2], parts[3]) if read else None
+    if not part:
+        return _nothing(handler)
+    data, kind = part
+    fresh = parts[1] == "live" or parts[3].endswith(".m3u8")
+    _head(handler, 200, [("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-cache" if fresh else "private, max-age=3600")] + more)
+    if handler.command != "HEAD":
+        handler.wfile.write(data)
+
+
+def _head(handler, code, headers):
+    handler.send_response(code)
+    for name, value in headers + [("X-Content-Type-Options", "nosniff")]:
+        handler.send_header(name, value)
+    handler.end_headers()
+
+
+def _nothing(handler):
+    handler.close_connection = True
+    _head(handler, 404, [("Content-Length", "0")])
+
+
+def _file(handler, path, more):
+    """One film, or the piece of it that was asked for."""
+    try:
+        f = open(path, "rb")
+    except OSError:
+        return _nothing(handler)
+    with f:
+        size = os.fstat(f.fileno()).st_size
+        asked = re.fullmatch(r"bytes=(\d*)-(\d*)", (handler.headers.get("Range") or "").strip())
+        first, last, code = 0, size - 1, 200
+        if asked and (asked[1] or asked[2]):
+            if asked[1]:
+                first, last = int(asked[1]), min(int(asked[2] or size - 1), size - 1)
+            else:
+                first = max(0, size - int(asked[2]))
+            code = 206
+            if first > last:
+                handler.close_connection = True
+                return _head(handler, 416, [("Content-Range", "bytes */%d" % size), ("Content-Length", "0")] + more)
+        length = last - first + 1
+        _head(handler, code, [("Content-Type", KINDS.get(ext_of(path), "application/octet-stream")), ("Content-Length", str(length)), ("Accept-Ranges", "bytes"),
+                              ("Cache-Control", "no-store")] + ([("Content-Range", "bytes %d-%d/%d" % (first, last, size))] if code == 206 else []) + more)
+        if handler.command == "HEAD":
+            return
+        f.seek(first)
+        try:
+            while length > 0:
+                block = f.read(min(_BLOCK, length))
+                if not block:
+                    break
+                handler.wfile.write(block)
+                length -= len(block)
+                watch.film(path_number(handler.path))  # still being watched
+        except (ConnectionError, TimeoutError):
+            handler.close_connection = True  # the viewer jumped or left
+
+
+def path_number(path):
+    return path.split("/")[2] if path.count("/") > 2 else ""

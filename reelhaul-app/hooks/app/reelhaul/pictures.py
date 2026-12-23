@@ -34,4 +34,6 @@ def fetch(url):
 def _checked(data):
     """Only real pictures are passed on."""
     kind = next((kind for start, kind in STARTS.items() if data.startswith(start)), None)
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        kind = "image/webp"
     return (data, kind) if kind and len(data) <= MAX_SIZE else None

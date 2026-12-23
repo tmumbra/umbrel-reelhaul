@@ -1,30 +1,63 @@
-"""Share to TV: the films on this Mac, for a TV, tablet or phone in the same home, at http://reelhaul.local.
+"""Watch on other screens: the films on this Mac or Umbrel, and the streams of the Mac, for a TV, tablet or phone in the same home.
 
-Only watching is shared. Settings, keys, downloads and deleting stay on the Mac, and the sharing stops with its switch.
+Only watching is shared. Settings, keys, downloads and deleting stay where they are, and the sharing stops with its switch.
+It has no password, so it answers only addresses at home. It gets one before it may ever be reached from outside.
 """
+import ipaddress
 import json
 import os
+import re
+import socket
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import catalog, home, opensubs, pictures, posters, shelf, subtitles, watch
-from .names import VIDEO, ext_of
+from . import cast, catalog, home, live, opensubs, paths, pictures, posters, preview, remote, sending, shelf, stage, subtitles, watch
+from .names import VIDEO, ext_of, spaced, stem
 from .net import Problem
-from .state import config, lock, save_config
+from .state import config, load, lock, save_config
 
-PORTS = (80, 8080)  # 80 gives the short address; another program may already use it
+# On a Mac 80 gives the short address; another program may already use it. An Umbrel has one fixed place for it.
+PORTS = (80, 8080) if paths.ON_MAC else (int(os.environ.get("SHARE_PORT", "7336")),)
 _PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
-_FILES = {"/": ("tv.html", "text/html"), "/style.css": ("style.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
-_FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js")})
-_POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_FILES = {"/": ("tv.html", "text/html"), "/style.css": ("style.css", "text/css"), "/tv.css": ("tv.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
+_FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js", "remote.js", "qr.js", "notice.js", "screens.js", "streams.js", "wall.js", "theatre.js", "arrows.js")})
+_POLICY = "default-src 'self'; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 _now = {"server": None, "port": 0}
 _lock = threading.Lock()
 
 
 def for_page():
-    return {"on": config["share"], "port": _now["port"], "ready": watch.ready()}
+    port = _now["port"]
+    tail = ":%d" % port if port and port != 80 else ""
+    name = "reelhaul.local" if paths.ON_MAC else "umbrel.local"
+    return {"on": config["share"], "port": port, "ready": True, "name": name + tail, "link": "http://%s%s" % (name, tail), "number": _number(tail) if port and paths.ON_MAC else ""}
+
+
+def _number(tail):
+    """The address in numbers, for a phone that does not find the name. The picture for its camera holds this one."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as each:
+        try:
+            each.connect(("192.0.2.1", 9))  # sends nothing: it only asks which way out this Mac would take
+            return "http://%s%s" % (each.getsockname()[0], tail)
+        except OSError:
+            return ""
+
+
+def at_home(address):
+    """Only what is in the same home may ask."""
+    try:
+        found = ipaddress.ip_address(address.split("%")[0])
+        return found.is_private or found.is_loopback or found.is_link_local
+    except ValueError:
+        return False
+
+
+def _named_at_home(host):
+    """A website may not pretend to be this address: only names and numbers that exist at home are answered."""
+    name = re.sub(r":\d+$", "", host).strip("[]").lower()
+    return at_home(name) or "." not in name or name.endswith((".local", ".lan", ".home", ".home.arpa"))
 
 
 def switch(on):
@@ -39,7 +72,7 @@ def switch(on):
 def follow():
     """Start or stop sharing, as the switch says."""
     with _lock:
-        if config["share"] and watch.ready() and not _now["server"]:
+        if config["share"] and not _now["server"]:
             _start()
         elif not config["share"] and _now["server"]:
             _now["server"].shutdown()
@@ -62,12 +95,20 @@ def _start():
 
 
 def library():
-    """What can be watched: movies, and shows with their episodes."""
-    rows = [row for row in catalog.at_home() if ext_of(row["file"]) in VIDEO and row.get("kind") in ("movie", "tv") and not row.get("worse")]
-    return [{"key": "local:" + row["file"], "title": row.get("title") or row["name"], "year": row.get("year", ""),
+    """What can be watched: movies, shows with their episodes, and other videos."""
+    places = load("watching.json")
+    rows = [row for row in catalog.at_home() if ext_of(row["file"]) in VIDEO and row.get("kind") in stage.KINDS and not row.get("worse")]
+    return [{"key": "local:" + row["file"], "title": spaced(stem(row["name"])) if row["kind"] == "other" else row.get("title") or row["name"], "year": row.get("year", ""),
              "kind": row["kind"], "season": row.get("season", 0), "episode": row.get("episode", 0), "extra": row.get("extra", ""),
-             "source": "Local", "videos": 1, "picture": False, "seen": shelf.seen_anywhere("local:" + row["file"])}
+             "source": "Local", "videos": 1, "picture": False, "minutes": preview.minutes(row["file"]), "size": row.get("size", 0), "type": ext_of(row["file"]),
+             "created": row.get("created", ""), "part": _part(places.get("local:" + row["file"])), "seen": shelf.seen_anywhere("local:" + row["file"])}
             for row in rows]
+
+
+def _part(place):
+    """How much of it was watched, from 0 to 1."""
+    seconds, duration = place[:2] if isinstance(place, list) else (0, 0)
+    return round(seconds / duration, 3) if duration else 0
 
 
 def send_link(body):
@@ -86,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, code, body, kind="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
-        if code >= 400:
+        if code >= 400 and self.command != "GET":
             self.close_connection = True  # whatever the request still had unread must not become the next one
         self.send_response(code)
         for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))), ("Cache-Control", cache),
@@ -94,6 +135,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
+
+    def parse_request(self):
+        fine = super().parse_request()
+        if fine and not (at_home(self.client_address[0]) and _named_at_home(self.headers.get("Host") or "")):
+            self.reply(403, {"error": "Forbidden"})
+            return False
+        return fine
+
+    def do_HEAD(self):
+        sending.answer(self, self.path.partition("?")[0])
 
     def do_GET(self):
         path, _, query = self.path.partition("?")
@@ -103,26 +154,42 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(_PAGE_DIR, name), "rb") as f:
                 return self.reply(200, f.read(), kind)
         if path == "/api/status":
-            return self.reply(200, {"player": watch.ready(), "tv": True, "subtitles": {
-                "languages": config["subtitles"], "all": list(subtitles.LANGUAGES), "fetch": opensubs.ready()}})
+            return self.reply(200, {"player": True, "tv": True, "mac": paths.ON_MAC, "live": live.ready() and live.any_here(), "cast": cast.ready(), "now": remote.now(), "continuing": shelf.continuing(), "subtitles": {
+                "languages": config["subtitles"], "all": list(subtitles.LANGUAGES), "fetch": opensubs.ready() and watch.ready()}})
         if path == "/api/files":
             return self.reply(200, {"files": library(), "version": 1, "missing": {}})
         if path in ("/api/picture", "/api/poster"):
             picture = pictures.get(asked.get("key")) if path == "/api/picture" else posters.get(asked.get("kind"), asked.get("title"), asked.get("year"))
             return self.reply(200, *picture, cache="private, max-age=604800") if picture else self.reply(404, {"error": "No picture"})
-        if path.startswith("/watch/"):
-            parts = path.split("/")
-            part = watch.file(parts[2], parts[3]) if len(parts) == 4 else None
-            return self.reply(200, *part, cache="no-cache" if path.endswith(".m3u8") else "private, max-age=3600") if part else self.reply(404, {"error": "Not found"})
+        if path in ("/api/art", "/api/live/picture"):  # for a screen across the room
+            found = stage.picture(asked.get("key"), asked.get("what")) if path == "/api/art" else stage.stream(asked.get("id"))
+            return self.reply(200, *found, cache="private, max-age=%d" % (604800 if path == "/api/art" else 300)) if found else self.reply(404, {"error": "No picture"})
+        if path == "/api/about":
+            return self.reply(200, stage.about(asked.get("key")))
+        if path == "/api/live/state":
+            return self.reply(200, live.state(asked.get("id")))
+        if path == "/api/now":
+            return self.reply(200, {"now": remote.now()})
+        if path.startswith(("/watch/", "/live/", "/shots/")):
+            return sending.answer(self, path)
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
         if self.headers.get("X-Reelhaul") != "1":
             return self.reply(403, {"error": "Forbidden"})
-        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound")),
+        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True),
                    "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
                    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
-                   "/api/watch/stop": lambda body: watch.stop(),
+                   "/api/watch/stop": lambda body: watch.stop(body.get("id")),
+                   "/api/live": live.for_others,  # streams can be watched here. Adding, hiding and removing stays on the Mac
+                   "/api/live/watch": lambda body: live.start(body.get("id"), body.get("patient") is True),
+                   "/api/live/eyes": live.eyes,
+                   "/api/live/jump": live.jump,
+                   "/api/live/stop": lambda body: live.stop(body.get("id")),
+                   "/api/remote": remote.do,
+                   "/api/cast/devices": lambda body: cast.look(),
+                   "/api/cast": cast.start,
+                   "/api/cast/text": lambda body: cast.text(body.get("file")),
                    "/api/send": send_link}
         action = actions.get(self.path)
         if not action:

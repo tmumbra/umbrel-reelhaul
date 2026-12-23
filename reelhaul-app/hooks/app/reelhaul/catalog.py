@@ -7,7 +7,7 @@ from .clouds import CLOUDS
 from .identify import agree
 from .names import folder_name, norm
 from .net import Problem
-from .state import config, jobs, lock, problems, save_config, save_videos, videos, view
+from .state import config, jobs, load, lock, problems, save_config, save_videos, videos, view
 
 SHOWN = ("kind", "title", "year", "season", "episode", "extra", "ask")  # what a video is, for the page
 
@@ -52,13 +52,21 @@ def suggest_all():
         rows, at_home = list(videos.values()), library.found["videos"]
         whats = {}
         for source in CLOUDS:
-            mine = [(row, library.videos_of(row)) for row in rows if row["source"] == source]
+            mine = [(row, library.videos_of(row)) for row in rows if row["source"] == source and not _plain_kind(row)]
             found = iter(library.identify_files([video for _, inside in mine for video in inside], source))
             whats.update({row["key"]: [next(found) for _ in inside] for row, inside in mine})
+        for row in rows:
+            moved = config["moved"].get(row["key"])
+            if row["key"] in whats and moved:
+                whats[row["key"]] = [library.move(what, moved) for what in whats[row["key"]]]
         local = library.identify_files(at_home, "local")
         agree([what for inside in whats.values() for what in inside] + local)
         for row in rows:
-            library.suggest(row, whats[row["key"]])
+            if row["key"] in whats:
+                row["group"] = config["moved"].get(row["key"], "")
+                library.suggest(row, whats[row["key"]])
+            else:
+                library.suggest_plain(row, _plain_kind(row))
         _note_copies(rows)
         _local[:] = [dict(video, **library.shown_as([what])) for video, what in zip(at_home, local)]
         _local.extend(dict(row, year="", season=0, episode=0, ask="") for row in library.found["others"])
@@ -66,12 +74,38 @@ def suggest_all():
         save_videos()
 
 
+def _plain_kind(row):
+    """"music" or "other", when it is that by itself or because the user moved it there."""
+    kind = config["moved"].get(row["key"], row.get("plain", ""))
+    return kind if kind in ("music", "other") else ""
+
+
+def move(keys, kind):
+    """The user put these cloud files in another group."""
+    if not isinstance(keys, list) or not keys or kind not in ("movie", "tv", "music", "other"):
+        raise Problem("Select something first")
+    with lock:
+        rows = [videos.get(str(key)) for key in keys]
+        if None in rows:
+            raise Problem("The list has changed. Select the items again.")
+        if kind in ("movie", "tv") and any(row.get("plain") for row in rows):
+            raise Problem("There is no film in it, so it can only be Music or Other")
+        before = config["moved"]
+        config["moved"] = dict({key: value for key, value in before.items() if key in videos}, **{row["key"]: kind for row in rows})
+        try:
+            save_config()
+        except Problem:
+            config["moved"] = before
+            raise
+    suggest_all()
+
+
 def _note_copies(rows):
     """The same file twice in one cloud is shown once. The Folders tab still shows both."""
     first = {}
     for row in sorted(rows, key=lambda row: str(row["created"]), reverse=True):
         row.update(copies=1, copy=False)
-        if row.get("videos") or not row["size"]:
+        if row.get("videos") or not row["size"] or _plain_kind(row):
             continue
         same = first.setdefault((row["source"], row["name"], row["size"], *_same(row)), row)
         if same is not row:
@@ -154,12 +188,14 @@ def _same(row):
 
 def _at_home(in_clouds):
     """What is on the disk. A video that is in a cloud too borrows its picture from there."""
+    from . import preview
     cloud = {_same(row): row for row in in_clouds}
+    seen = load("watching.json").get("_seen", {})
     for row in marked():
         twin, known = cloud.get(_same(row)), emby.find(row["file"])
         yield row["created"], dict(
             {name: row[name] for name in SHOWN + ("quality", "low", "worse", "watched")}, key="local:" + row["file"], source="Local", name=row["name"], parent="",
-            size=row["size"], ready=False, videos=1, to="/".join(row["path"]), why="", have=True, copies=1, copy=False,
+            size=row["size"], minutes=preview.minutes(row["file"]), seen="local:" + row["file"] in seen, ready=False, videos=1, to="/".join(row["path"]), why="", have=True, copies=1, copy=False,
             picture=bool(known or twin and twin["picture"]), picture_of="" if known or not twin else twin["key"],
             play={"id": known["id"], "server": known["server"]} if known else None, in_cloud=bool(twin),
             path=row["path"], path_names=row["path"])
@@ -173,4 +209,4 @@ def _for_page(row):
         {name: row[name] for name in SHOWN}, key=row["key"], source=CLOUDS[row["source"]].NAME, name=row["name"],
         parent=row["parent"], size=row["size"], ready=usable, videos=len(inside or [1]), to=row["to"], why=why,
         have=row["have"], copies=row["copies"], copy=row["copy"], picture=bool(row.get("picture")),
-        path=row.get("path", []), path_names=[folder_name(name) for name in row.get("path", [])])
+        plain=bool(row.get("plain")), path=row.get("path", []), path_names=[folder_name(name) for name in row.get("path", [])])

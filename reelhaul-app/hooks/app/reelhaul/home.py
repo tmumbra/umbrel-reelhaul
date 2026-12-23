@@ -9,7 +9,7 @@ import urllib.parse
 import uuid
 
 from . import arrivals, catalog, downloads, emby, engine, library, news, paths
-from .names import (AUDIO, KNOWN_JUNK, PROGRAMS, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
+from .names import (AUDIO, BOOKS, KNOWN_JUNK, PROGRAMS, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
                     title_of)
 from .net import Problem
 from .state import config, home, lock, save_home
@@ -18,7 +18,6 @@ ACTIVE = ("waiting", "downloading")
 CHECK_EVERY = float(os.environ.get("HOME_SECONDS", "2"))
 DAY_LIMIT = 3000  # kilobytes a second, so films keep playing smoothly
 ENGINE_LIBRARY = os.environ.get("ENGINE_LIBRARY", library.ROOT)  # the same folder, as the engine sees it
-_BOOKS = {".epub", ".mobi", ".azw3", ".pdf", ".cbz", ".cbr", ".m4b"}
 _BOOK_NAME = re.compile(r"(?i)\b(?:epub|mobi|azw3|pdf|cbz|cbr|m4b|e-?books?|audio ?books?|comics?|magazine)\b")
 _MUSIC_NAME = re.compile(r"(?i)\b(?:flac|mp3|320 ?kbps|discography|album|soundtrack|ost)\b")
 QUALITY_LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
@@ -335,7 +334,7 @@ def _kind(item, files):
     chosen, kinds = item.get("chosen", ""), {ext_of(f["name"]) for f in files}
     if kinds & VIDEO:
         return chosen
-    return chosen if chosen in ("music", "other") else "music" if kinds & AUDIO and not kinds & _BOOKS else "other"
+    return chosen if chosen in ("music", "other") else "music" if kinds & AUDIO and not kinds & BOOKS else "other"
 
 
 def _plain(files):

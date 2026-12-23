@@ -7,7 +7,7 @@ import time
 
 from . import paths, subtitles
 from .identify import identify_all
-from .names import AUDIO, KNOWN_JUNK, VIDEO, clean, episode, ext_of, is_sample, movie_key, norm, show_name, stem
+from .names import AUDIO, KNOWN_JUNK, VIDEO, clean, folder_name, episode, ext_of, is_sample, movie_key, norm, show_name, stem
 from .net import Problem
 from .state import STATE_DIR, config, lock, mine, save_config, save_mine
 
@@ -485,6 +485,27 @@ def suggest(row, whats):
     row.update(to=to, why=why, have=bool(have), **shown_as(main))
     if len(videos) == 1:
         row["what"] = whats[0]
+
+
+def move(what, kind):
+    """The user said that this video is a movie or a show, whatever its name looks like."""
+    if what["kind"] == kind:
+        return what
+    number = re.search(r"\d{1,3}$", stem(what["title"]))
+    numbers = {"season": what["season"] or 1, "episode": what["episode"] or (int(number[0]) if number else 0)} if kind == "tv" else {"season": 0, "episode": 0}
+    return dict(what, kind=kind, ask="", **numbers)
+
+
+def suggest_plain(row, kind):
+    """The same as suggest, for music and other media: an album or a book, named after the folder around it."""
+    inside = videos_of(row)
+    around = [part for part in (row.get("path") or inside[0].get("path") or []) if not _DISC.match(part)]
+    title = folder_name(around[0] if kind == "other" else around[-1]) if around else os.path.splitext(row["name"])[0]
+    at_home = {(each["name"], each["size"]) for each in found["others"]} | found["files"]
+    have = all((clean(each["name"]), each["size"]) in at_home for each in inside)
+    row.pop("what", None)
+    row.update(to=shelf(kind), why="Already on your disk" if have else "Suggested: looks like %s" % ("music" if kind == "music" else "something else"), have=have, kind=kind, title=title,
+               year="", season=0, episode=0, extra=row["name"] if len(inside) == 1 else "", ask="", group=kind)
 
 
 def videos_of(row):

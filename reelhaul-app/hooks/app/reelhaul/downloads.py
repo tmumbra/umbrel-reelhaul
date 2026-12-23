@@ -195,13 +195,19 @@ def save_files(job):
     row = job["row"]
     files, job["left"] = CLOUDS[row["source"]].files(row)
     files.sort(key=lambda f: ext_of(f["name"]) not in VIDEO)  # videos first
+    if row.get("group") in ("music", "other"):
+        return _save_all(job, files, library.plain_destinations(["/".join(f.get("path", []) + [f["name"]]) if f.get("path") else f["name"] for f in files], row["group"], row["title"]))
     if not any(ext_of(f["name"]) in VIDEO for f in files):
         raise Problem("No video files in this download")
-    job["total"] = sum(f["size"] for f in files)
     named = {i: f for i, f in enumerate(files) if ext_of(f["name"]) in VIDEO or episode(f["name"])}
     whats = dict(zip(named, _identify(row, list(named.values()))))
+    _save_all(job, files, library.destinations(files, whats, job["choice"]))
+
+
+def _save_all(job, files, places):
+    row, job["total"] = job["row"], sum(f["size"] for f in files)
     before, seen = 0, {}
-    for f, place in zip(files, library.destinations(files, whats, job["choice"])):
+    for f, place in zip(files, places):
         seen[f["id"]] = copy = seen.get(f["id"], 0) + 1  # a cloud may list two files under one name
         before += _save_one(job, f, _tag(row, f, copy), place, before)
         job["done"] = before
@@ -211,6 +217,7 @@ def _identify(row, files):
     """What each file is. A single video was identified with its neighbours, so that answer is the best one."""
     path = row.get("path") or [name for name in [row["parent"]] if name]
     found = library.identify_files([dict(f, path=f.get("path", path)) for f in files], row["source"])
+    found = [library.move(what, row["group"]) if row.get("group") else what for what in found]
     return [row["what"] if "what" in row and f["name"] == row["name"] else what for f, what in zip(files, found)]
 
 

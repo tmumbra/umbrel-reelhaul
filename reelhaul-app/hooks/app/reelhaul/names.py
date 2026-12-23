@@ -6,6 +6,7 @@ VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".webm"
 AUDIO = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".ape"}
 SUBTITLES = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"}
 KNOWN_JUNK = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".url", ".html", ".sfv", ".md5"}
+BOOKS = {".epub", ".pdf", ".mobi", ".azw3", ".cbz", ".cbr", ".m4b"}
 # Never saved: programs have no place in a media library.
 PROGRAMS = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".vbs", ".js", ".ps1", ".lnk", ".jar", ".apk", ".dmg", ".pkg",
             ".sh", ".app", ".reg", ".hta"}
@@ -41,6 +42,12 @@ def ext_of(name):
 
 def stem(name):
     return os.path.splitext(name)[0] if ext_of(name) in VIDEO | SUBTITLES else name
+
+
+def plain_kind(names):
+    """"music" or "other" for a download without a film: what most of its files are. An empty text if there is nothing to keep."""
+    music, books = (sum(ext_of(name) in kinds for name in names) for kinds in (AUDIO, BOOKS))
+    return "" if not music and not books else "music" if music >= books else "other"
 
 
 def is_sample(path, size):

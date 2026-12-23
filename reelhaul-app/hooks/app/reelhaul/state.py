@@ -20,6 +20,7 @@ config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://localhost:809
           "subtitles": [],  # languages that every video should have
           "quality": "1080p", "sources": {},  # where a title is searched: source -> its name
           "answers": {},
+          "moved": {},  # what the user moved to another group: key of a cloud file -> its kind
           "layout": 2}  # 2: folders as since 2.5  # what the user said about unclear titles: compared name -> "movie" or "tv"
 videos = {}  # key -> one row in the file list
 jobs = {}    # id -> one download

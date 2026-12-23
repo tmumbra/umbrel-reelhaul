@@ -7,8 +7,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, arrivals, captions, catalog, downloads, emby, engine, feeds, finder, home, library, missing, opensubs, paths, pictures,
-               posters, schedule, search, share, shelf, subtitles, titles, updates, vpn, watch)
+from . import (__version__, arrivals, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures,
+               posters, remote, report, schedule, search, sending, share, shelf, subtitles, titles, updates, vpn, watch)
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
@@ -20,7 +20,8 @@ PAGE = {"/" + os.path.relpath(os.path.join(folder, name), PAGE_DIR): os.path.joi
         for folder, _, names in os.walk(PAGE_DIR) for name in names if os.path.splitext(name)[1] in KINDS}
 PAGE["/"] = PAGE["/index.html"]
 # The page may load and contact only this app, and no other site may show it in a frame.
-POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+# Only the players of YouTube and Twitch may be shown inside it, for a live video that the user added.
+POLICY = "default-src 'self'; media-src 'self' http:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 MAX_BODY = 1 << 20
 
 
@@ -33,7 +34,7 @@ def status():
             "folders": config["folders"], "folder_groups": library.groups(), "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
-            "updates": config["updates"], "player": watch.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
+            "updates": config["updates"], "player": watch.ready(), "live": live.ready() and {"soon": live.soon()}, "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
             "opensubtitles": opensubs.for_page(), "space_guard": config["space_guard"],
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES),
                           "fetch": opensubs.ready()},
@@ -173,6 +174,7 @@ ACTIONS = {
     "/api/connect": connect,
     "/api/refresh": lambda body: catalog.refresh("disk" if body.get("disk") else None),
     "/api/sort": lambda body: catalog.answer(body.get("key"), body.get("kind")),
+    "/api/move": lambda body: catalog.move(body.get("keys"), body.get("kind")),
     "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")),
     "/api/delete": lambda body: catalog.delete(body.get("keys")),
     "/api/folder": choose_folder,
@@ -207,17 +209,46 @@ ACTIONS = {
     "/api/home/resume": lambda body: home.resume(body.get("id")),
     "/api/home/remove": lambda body: home.remove(body.get("id")),
     "/api/home/retry": lambda body: home.retry(body.get("id")),
-    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound")),
+    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True),
     "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
     "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
-    "/api/watch/stop": lambda body: watch.stop(),
+    "/api/watch/stop": lambda body: watch.stop(body.get("id")),
+    "/api/remote": remote.do,
+    "/api/remote/now": remote.tell,
+    "/api/cast/devices": lambda body: cast.look(),
+    "/api/cast/home": cast.home,
+    "/api/cast": cast.start,
+    "/api/cast/text": lambda body: cast.text(body.get("file")),
+    "/api/live": live.find,
+    "/api/live/add": live.add,
+    "/api/live/remove": lambda body: live.remove(body.get("id")),
+    "/api/live/favourite": live.favourite,
+    "/api/live/streams": lambda body: live.streams(body.get("id")),
+    "/api/live/reserve": live.choose,
+    "/api/live/backup": live.back_up,
+    "/api/live/rename": live.rename,
+    "/api/live/hide": live.hide,
+    "/api/live/follow": live.follow,
+    "/api/live/hidden": live.hidden,
+    "/api/live/watch": lambda body: live.start(body.get("id"), body.get("patient") is True),
+    "/api/live/eyes": live.eyes,
+    "/api/live/eyes/save": live.keep_eyes,
+    "/api/live/eyes/remove": lambda body: live.drop_eyes(body.get("id")),
+    "/api/live/state": lambda body: live.state(body.get("id")),
+    "/api/live/jump": live.jump,
+    "/api/live/stop": lambda body: live.stop(body.get("id")),
+    "/api/live/remind": live.remind,
+    "/api/live/forget": lambda body: live.forget(body.get("id")),
+    "/api/setup": lambda body: report.setup(),
+    "/api/setup/use": lambda body: report.use(body.get("setup")),
+    "/api/report": lambda body: report.text(),
     "/api/share": lambda body: share.switch(body.get("on")),
     "/api/feed": lambda body: feeds.choose(body.get("url")),
     "/api/opensubtitles": lambda body: opensubs.connect(body.get("key"), body.get("username"), body.get("password")),
     "/api/opensubtitles/disconnect": lambda body: opensubs.disconnect(),
     "/api/watchlist": lambda body: schedule.add_list(body.get("items")),
     "/api/shelf": lambda body: {"continuing": shelf.continuing(), "space": shelf.space(), "copies": shelf.copies(), "sets": shelf.sets()},
-    "/api/calendar": lambda body: shelf.calendar(),
+    "/api/calendar": lambda body: sorted(shelf.calendar() + live.coming(), key=lambda day: day["date"]),
     "/api/sets/complete": lambda body: shelf.complete(body.get("series")),
     "/api/reveal": lambda body: library.reveal(body.get("folder")),
 }
@@ -262,13 +293,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, *picture, cache="private, max-age=604800")
             else:
                 self.reply(404, {"error": "No picture"})
-        elif path.startswith("/watch/"):
-            _, _, number, name = path.split("/", 3) + [""] * (4 - len(path.split("/", 3)))
-            part = watch.file(number, name)
-            if part:
-                self.reply(200, *part, cache="no-cache" if name.endswith(".m3u8") else "private, max-age=3600")
-            else:
-                self.reply(404, {"error": "Not found"})
+        elif path == "/api/remote/wait":
+            self.reply(200, remote.wait(int(asked.get("after", "-1")) if re.fullmatch(r"-?\d{1,9}", asked.get("after", "-1")) else -1))
+        elif path == "/api/live/state":
+            self.reply(200, live.state(asked.get("id")))
+        elif path == "/api/now":
+            self.reply(200, {"now": remote.now()})
+        elif path.startswith(("/watch/", "/live/", "/shots/")):
+            sending.answer(self, path)
         elif path in PAGE:
             with open(PAGE[path], "rb") as f:
                 self.reply(200, f.read(), KINDS[os.path.splitext(PAGE[path])[1]])

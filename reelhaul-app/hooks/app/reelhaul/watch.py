@@ -1,8 +1,10 @@
-"""Watching a film on the Mac, or on a TV or tablet in the same home.
+"""Watching a film on the Mac, or on a TV, tablet or phone in the same home.
 
-A video is repackaged for Apple's player as it plays: the picture stays as it is, only the box around it changes.
+On a Mac a video is repackaged for Apple's player as it plays: the picture stays as it is, only the box around it changes.
 A picture that Apple's player cannot show is converted by the Mac's own video chip. Nothing is copied to the library,
-and the repackaged copy is removed when another film starts.
+and the repackaged copy is removed when nobody watches it any more.
+
+An Umbrel never repackages or converts: it sends the file as it is, which costs it almost nothing. So does a Mac when that is enough.
 """
 import hashlib
 import json
@@ -13,10 +15,10 @@ import subprocess
 import threading
 import time
 
-from . import catalog, library, subtitles, tools
-from .names import VIDEO, ext_of, stem
+from . import catalog, library, paths, subtitles, tools
+from .names import VIDEO, ext_of, spaced, stem
 from .net import Problem
-from .state import STATE_DIR, config, load, save
+from .state import STATE_DIR, config, load, lock, save
 
 FFMPEG = os.path.join(tools.DIR, "ffmpeg") if tools.DIR else shutil.which("ffmpeg") or ""
 CACHE = os.path.join(STATE_DIR, "watching")
@@ -25,44 +27,108 @@ _SAFE = re.compile(r"^(index\.m3u8|init\.mp4|part\d{5}\.m4s|text\d{1,2}\.vtt)$")
 _PLAYS = {"h264", "hevc"}  # what Apple's player shows on every Apple silicon Mac, iPad and Apple TV
 _DONE = 0.92  # past this part of a film, it counts as watched
 
+_MOST = 3       # screens in one home that watch different films at the same time
+_IDLE = 600     # seconds after which a film that nobody asks for counts as left
+
 _lock = threading.Lock()
-_now = {"id": "", "process": None, "path": "", "folder": "", "texts": None}
+_open = {}      # id -> {"path", "folder", "process", "texts", "used", "viewers"}: the films that are being watched
+_wanted = []    # what happens in the background steps back while something opens
 
 
 def ready():
+    """This machine can prepare any video. Without it, a video is sent as it is."""
     return bool(FFMPEG) and os.path.isfile(FFMPEG)
 
 
-def start(key, sound=None):
-    """Prepare a video from the library and say where it can be played. `sound` is the number of a sound track."""
-    if not ready():
-        raise Problem("Playing needs Reelhaul for Mac")
-    path = _video(key)
-    found = _inspect(path)
-    chosen = _audio(found, sound)
-    number = hashlib.sha256(("%s|%s|%s" % (path, os.path.getmtime(path), chosen and chosen["index"])).encode()).hexdigest()[:16]
-    folder = os.path.join(CACHE, number)
+def busy():
+    """Somebody is watching now."""
     with _lock:
-        if _now["id"] != number:
-            _stop()
-            _forget_others(number)
-            os.makedirs(folder, exist_ok=True)
-            if not os.path.exists(os.path.join(folder, "done")):
-                _now["process"] = _package(path, found, folder, chosen)
-            _now.update(id=number, path=path, folder=folder)
-            save_texts(folder, _texts(path, found, folder))
-        texts = load_texts(folder)
-    at = _position(key)
-    _wait_for_start(folder, at)
-    return {"id": number, "title": _title(key), "duration": found["duration"], "at": at, "texts": texts, "key": key,
+        return bool(_wanted) or any(time.time() - each["used"] < 120 for each in _open.values())
+
+
+def start(key, sound=None, convert=False):
+    """Prepare a video from the library and say where it can be played. `sound` is the number of a sound track.
+    `convert` makes a picture that every screen can show."""
+    path = _video(key)
+    if not ready():
+        return _as_it_is(key, path, {"audio": [], "text": [], "duration": 0}, None)
+    _wanted.append(key)
+    try:
+        found = _inspect(path)
+        chosen = _audio(found, sound)
+        if not convert and _plays_already(path, found, chosen):
+            return _as_it_is(key, path, found, chosen)
+        number = _number(path, chosen and chosen["index"], convert)
+        folder = os.path.join(CACHE, number)
+        with _lock:
+            if number not in _open:
+                _make_room(path, number)
+                os.makedirs(folder, exist_ok=True)
+                now = _open[number] = {"path": path, "folder": folder, "process": None, "texts": None, "used": time.time(), "viewers": 0}
+                if not os.path.exists(os.path.join(folder, "done")):
+                    now["process"] = _package(path, found, folder, chosen, convert)
+                save_texts(folder, _texts(path, found, folder, now))
+            now = _open[number]
+            now.update(used=time.time(), viewers=now["viewers"] + 1)
+            texts = load_texts(folder)
+        at = _position(key)
+        _wait_for_start(now, at)
+    finally:
+        _wanted.remove(key)
+    return dict(_about(key, found, chosen, texts, at), id=number, src="watch/%s/index.m3u8" % number)
+
+
+def _as_it_is(key, path, found, chosen):
+    """The file itself, for a screen that can play it."""
+    number = _number(path, "film", False)
+    folder = os.path.join(CACHE, number)
+    os.makedirs(folder, exist_ok=True)
+    with _lock:
+        now = _open.setdefault(number, {"path": path, "folder": folder, "process": None, "texts": None, "viewers": 0, "used": 0})
+        now.update(used=time.time(), viewers=now["viewers"] + 1)
+        save_texts(folder, _texts(path, found, folder, now))
+        _forget_strays()
+    return dict(_about(key, found, chosen, load_texts(folder), _position(key)), id=number, src="watch/%s/film" % number, direct=True)
+
+
+def _about(key, found, chosen, texts, at):
+    from . import preview
+    return {"title": _title(key), "duration": found["duration"], "at": at, "texts": texts, "key": key, "shots": preview.shots(key),
             "audio": [dict(zip(("name", "detail"), _sound_name(each, i + 1)), index=each["index"]) for i, each in enumerate(found["audio"])],
             "sound": chosen and chosen["index"]}
+
+
+def _number(path, sound, convert):
+    return hashlib.sha256(("%s|%s|%s%s" % (path, os.path.getmtime(path), sound, "|all" if convert else "")).encode()).hexdigest()[:16]
+
+
+def _plays_already(path, found, sound):
+    """Every screen plays an MP4 with the usual picture and sound, so nothing needs to be prepared."""
+    video, sounds = found["video"][0], found["audio"]
+    return (ext_of(path) in (".mp4", ".m4v", ".mov") and (video["codec"] == "h264" and "yuv420p10" not in video["rest"] or video["codec"] == "hevc" and "hvc1" in video["rest"])
+            and (not sounds or sound is sounds[0] and sound["codec"] == "aac"))
+
+
+def whole(number):
+    """The film is prepared from beginning to end, or cannot get any further."""
+    now = _open.get(str(number))
+    return not now or os.path.exists(os.path.join(now["folder"], "done")) or bool(now["process"]) and now["process"].poll() not in (None, 0)
+
+
+def film(number):
+    """The path of a film that is sent as it is, or None."""
+    now = _open.get(str(number))
+    if now:
+        now["used"] = time.time()
+    return now and now["path"]
 
 
 def more_texts(key, language):
     """Fetch subtitles in another language from Open Subtitles, for the video that is playing."""
     from . import opensubs
     path = _video(key)
+    if not ready():
+        raise Problem("Fetch subtitles in Reelhaul first")
     if subtitles.code_of(language) != language or language not in subtitles.LANGUAGES:
         raise Problem("Unknown language")
     row = next((row for row in catalog.at_home() if row["file"] == key[6:]), None)
@@ -71,10 +137,13 @@ def more_texts(key, language):
     if not opensubs.fetch(row, language, path):
         raise Problem("Open Subtitles has nothing in %s for this one yet" % subtitles.full_name(language))
     with _lock:
-        if _now.get("path") != path:
+        same = [now for now in _open.values() if now["path"] == path]
+        if not same:
             raise Problem("Start the video again")
-        save_texts(_now["folder"], _texts(path, _inspect(path), _now["folder"]))
-        return load_texts(_now["folder"])
+        found = _inspect(path)
+        for now in same:
+            save_texts(now["folder"], _texts(path, found, now["folder"], now))
+        return load_texts(same[-1]["folder"])
 
 
 def file(number, name):
@@ -82,9 +151,11 @@ def file(number, name):
     if not re.fullmatch(r"[0-9a-f]{16}", str(number)) or not _SAFE.match(str(name)):
         return None
     where = os.path.join(CACHE, number, name)
+    if number in _open:
+        _open[number]["used"] = time.time()
     if name.endswith(".vtt"):
-        making = _now["texts"]
-        if making and making.is_alive() and _now["id"] == number and not os.path.exists(where):
+        making = _open.get(number, {}).get("texts")
+        if making and making.is_alive() and not os.path.exists(where):
             making.join(180)  # subtitles inside the film are read in the background, while it already plays
     try:
         with open(where, "rb") as f:
@@ -100,6 +171,11 @@ def note(key, seconds, duration):
     """Remember where the viewer is, so the film starts there next time."""
     if not isinstance(key, str) or not isinstance(seconds, (int, float)) or not isinstance(duration, (int, float)):
         raise Problem("Bad request")
+    with lock:
+        _note(key, seconds, duration)
+
+
+def _note(key, seconds, duration):
     places = load("watching.json")
     if duration > 0 and seconds / duration > _DONE:
         places.pop(key, None)
@@ -122,15 +198,20 @@ def _position(key):
     return place[0] if isinstance(place, list) else place
 
 
-def stop():
+def stop(number=None):
+    """One screen stopped watching. When it was the last one, preparing ends too."""
     with _lock:
-        _stop()
+        now = _open.get(str(number))
+        if now:
+            now["viewers"] -= 1
+            if now["viewers"] < 1:
+                _end(str(number))
 
 
 # ---------- the video ----------
 def _video(key):
     if not isinstance(key, str) or not key.startswith("local:"):
-        raise Problem("Only a video on this Mac can be played")
+        raise Problem("Only a video on %s can be played" % paths.DISK)
     relative = key[6:]
     if relative not in {row["file"] for row in catalog.at_home()}:
         raise Problem("This video is gone. Reelhaul will look again.")
@@ -142,7 +223,7 @@ def _video(key):
 
 def _title(key):
     row = next((row for row in catalog.at_home() if row["file"] == key[6:]), {})
-    title = row.get("title") or stem(os.path.basename(key))
+    title = row.get("title") if row.get("title") and row.get("kind") != "other" else spaced(stem(os.path.basename(key)))
     if row.get("season") and row.get("episode"):
         return "%s, Season %d, Episode %d" % (title, row["season"], row["episode"])
     return title
@@ -181,10 +262,10 @@ def _sound_name(sound, number):
     return subtitles.full_name(sound["language"]) or "Sound %d" % number, channels[1] if channels else ""
 
 
-def _package(path, found, folder, sound):
+def _package(path, found, folder, sound, convert=False):
     video = found["video"][0]
     command = [FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", path, "-map", "0:%d" % video["index"]]
-    if video["codec"] in _PLAYS:
+    if video["codec"] in _PLAYS and not (convert and video["codec"] != "h264"):
         command += ["-c:v", "copy"] + (["-tag:v", "hvc1"] if video["codec"] == "hevc" else [])
     else:  # an older or unusual picture: the Mac's video chip makes it H.264
         command += ["-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p"]
@@ -203,43 +284,59 @@ def _finish(process, folder):
         open(os.path.join(folder, "done"), "w").close()
 
 
-def _wait_for_start(folder, at=0):
+def _wait_for_start(now, at=0):
     """The player may begin once a few parts exist, or all of a short video: Safari plays a video that is
     still growing only from the third part from its end. A copy is that far within a second, a conversion in a few.
 
     A film that goes on where it stopped waits a little longer, for the whole copy: Safari then jumps there at once.
     A long or slow one begins anyway, and the page jumps as soon as that part is ready."""
+    folder = now["folder"]
     for step in range(200):
         begun = os.path.exists(os.path.join(folder, "index.m3u8")) and os.path.exists(os.path.join(folder, "part00004.m4s"))
         if os.path.exists(os.path.join(folder, "done")) or begun and (not at or step >= 150):
             return
-        if _now["process"] and _now["process"].poll() not in (None, 0):
+        if now["process"] and now["process"].poll() not in (None, 0):
+            with _lock:
+                _open.pop(os.path.basename(folder), None)
             raise Problem("Reelhaul could not open this video")
         time.sleep(0.1)
     raise Problem("This video takes too long to open. Try again.")
 
 
-def _stop():
-    process = _now["process"]
+def _end(number):
+    """Ends the preparing of one film. What is ready stays for a moment, in case the viewer comes back."""
+    now = _open.pop(number)
+    process = now["process"]
     if process and process.poll() is None:
         process.terminate()
         try:
             process.wait(4)
         except subprocess.TimeoutExpired:
             process.kill()
-    _now.update(id="", process=None)
 
 
-def _forget_others(keep):
-    """Only one repackaged video is kept, so the disk does not fill up."""
+def _make_room(path, wanted):
+    """Copies that nobody watches go, so the disk does not fill up. A film that does not fit is not begun."""
+    for number, now in list(_open.items()):
+        if now["viewers"] < 1 or time.time() - now["used"] > _IDLE:
+            _end(number)
+    if len(_open) >= _MOST:
+        raise Problem("%d screens are watching already. Stop one of them first." % _MOST)
+    _forget_strays(wanted)
+    os.makedirs(CACHE, exist_ok=True)
+    if shutil.disk_usage(CACHE).free < os.path.getsize(path) + 2e9:
+        raise Problem("Not enough free space to open this film. Make a little room first.")
+
+
+def _forget_strays(*keep):
     if os.path.isdir(CACHE):
         for name in os.listdir(CACHE):
-            if name != keep and re.fullmatch(r"[0-9a-f]{16}", name):
+            if name not in _open and name not in keep and re.fullmatch(r"[0-9a-f]{16}", name):
                 shutil.rmtree(os.path.join(CACHE, name), ignore_errors=True)
 
 
 # ---------- subtitles ----------
-def _texts(path, found, folder):
+def _texts(path, found, folder, now):
     """Every subtitle for this video: the files beside it, then those inside it. The user's language comes first.
 
     Files beside it are small and ready at once. Those inside are read in one pass in the background: reading them
@@ -269,8 +366,8 @@ def _texts(path, found, folder):
         shown.append({"file": name, "language": text["language"], "name": _language_name(text["language"], len(shown) + 1),
                       "where": text["where"]})
     if inside:
-        _now["texts"] = threading.Thread(target=_read_inside, args=(path, inside), daemon=True)
-        _now["texts"].start()
+        now["texts"] = threading.Thread(target=_read_inside, args=(path, inside), daemon=True)
+        now["texts"].start()
     return shown
 
 
