@@ -3,6 +3,7 @@ import os
 import sys
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from fakes import APP
@@ -69,6 +70,21 @@ class Updates(unittest.TestCase):
         updates.look()
         state.config["updates"] = False
         self.assertIsNone(updates.newer())
+
+    def test_asking_tells_the_version_or_that_this_is_the_newest(self):
+        Release.answer = {"tag_name": "v99.0.0", "body": ""}
+        self.assertEqual(updates.check(), "99.0.0")
+        Release.answer = {"tag_name": "v" + __version__, "body": ""}
+        self.assertEqual(updates.check(), "")
+
+    def test_without_an_answer_it_tries_again_soon(self):
+        Release.answer = {"tag_name": "v99.0.0", "body": ""}
+        self.assertEqual(updates.quietly(), updates.EVERY)
+        with mock.patch.object(updates, "LATEST", "http://127.0.0.1:1/"):
+            self.assertEqual(updates.quietly(), updates.AGAIN)
+            with self.assertRaises(net.Problem):
+                updates.check()
+        self.assertEqual(updates.newer()["version"], "99.0.0")  # what was known stays known
 
     def test_long_notes_are_cut_at_a_word(self):
         Release.answer = {"tag_name": "v99.0.0", "body": "word " * 200}

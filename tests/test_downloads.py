@@ -113,7 +113,7 @@ class PullOnly(AppTest):
         self.connect()
         calls = len(self.services.calls)
         time.sleep(3)
-        self.assertEqual(len(self.services.calls), calls)
+        self.assertEqual([call for call in self.services.calls[calls:] if "/releases/latest" not in str(call)], [])  # it may only ask for a newer Reelhaul
         self.assertEqual(videos_in(self.library), [])
 
     def test_a_restart_remembers_and_repeats_nothing(self):
