@@ -2,7 +2,7 @@
 
 *For people who are not idiots, but would like to be treated like one for about ten minutes. It is very relaxing.*
 
-Reelhaul is a small app that fetches movies, TV shows, music and books, puts each one in the right folder, and then quietly gets out of the way. It runs on an Umbrel home server or on a Mac. It does not play anything. Playing things is Emby's job, and Emby is very good at it and gets upset if anyone else tries.
+Reelhaul is a small app that fetches movies, TV shows, music and books, puts each one in the right folder, and then quietly gets out of the way. It runs on an Umbrel home server or on a Mac. On a Mac it also plays them. On an Umbrel it leaves that to Emby, or hands the film to the nearest screen.
 
 This guide covers everything. You can read it from the top, which is traditional, or skip to the part that is currently on fire.
 
@@ -13,6 +13,9 @@ This guide covers everything. You can read it from the top, which is traditional
 - [Getting something](#getting-something)
 - [Downloads](#downloads)
 - [Your library](#your-library)
+- [Watching](#watching-mac-only)
+- [Watching on other screens](#watching-on-other-screens)
+- [Streams](#streams-mac-only)
 - [Put.io and Offcloud](#putio-and-offcloud)
 - [Settings](#settings)
 - [Knowing when something is new](#knowing-when-something-is-new)
@@ -84,7 +87,7 @@ Overview is the first page. It shows, from top to bottom:
 - **A new version**, if one is out. A green line with one button. More on that under [Updates](#updates).
 - **Your numbers.** Movies, TV shows, what is downloading, and how much free space is left. Each number is a link to its page.
 - **What is downloading**, only while something is.
-- **New movies** and **New TV shows**, as posters. Press **Show all** to see the rest.
+- **One row of the newest**, as posters. One row. The rest is in the library, where it lives.
 
 The **I'm an idiot** button in the corner opens a shorter version of this guide inside the app. It is there for everyone. Nobody checks.
 
@@ -145,17 +148,48 @@ A TV show keeps all its seasons together. Click a show to see its episodes.
 
 Press the small **Play** button on a poster, next to an episode, or the big **Play** at the top of a movie or show. It plays right there, in Reelhaul. No other app, no codec packs, no tears.
 
-- **Subtitles** next to the film or inside it appear in your language. Choose others with the speech bubble at the bottom.
-- **Stopped halfway?** It goes on where you stopped. Reelhaul remembers, so you do not have to, which is the whole idea of a computer.
-- **A show?** The next episode starts by itself. Responsibility for the rest of your evening lies with you.
-- **AirPlay:** the TV button at the top sends it to an Apple TV.
-- **Esc** or **Close** goes back to your library.
+- **The bar** at the bottom goes away after two seconds. Move the mouse and it is back, like a good waiter.
+- **Keys:** Space pauses, the arrows go ten seconds back or ahead, F fills the screen, Esc goes back.
+- **Subtitles** next to the film or inside it appear in your language. In the same menu you make them larger, or move them in time when they arrive before the actors.
+- **Stopped halfway?** It asks whether to go on or start over. Reelhaul remembers, so you do not have to, which is the whole idea of a computer.
+- **A show?** The next episode starts after ten seconds. **Cancel** is there for the strong.
+- **Small window:** the film stays in a corner, above everything else. Your spreadsheet will never know.
+- **Watch on:** a Chromecast or an Apple TV at home. With a Chromecast, the Mac and your phone become the remote. Keep the Mac awake.
 
-**Watch on other screens.** In **Settings**, turn on **Watch on other screens**. Now open `reelhaul.local` on a TV, an iPad or a phone in the same house, and your films are there, in a dark room of their own. Found a magnet link on your phone? Paste it under **Send to the Mac** on that same page, and the Mac downloads it. Those devices can only watch: they never see your settings, keys or clouds. Keep the Mac awake while someone watches. It is a Mac, not a cinema, and it does like a nap.
+**Got 90 minutes?** On **Movies**, this button shows what you have not seen and what ends before bedtime.
+
+## Watching on other screens
+
+In **Settings**, turn on **Watch on other screens**. Press **Show code** and point your phone at it, or open the address yourself: `reelhaul.local` for a Mac, `umbrel.local:7336` for an Umbrel. Your films are there, in a dark room of their own. With the Mac your streams are there too, one at a time or with Four eyes. They need a browser that can play them, like Safari or Chrome.
+
+On top is one big picture: what you were watching, or what is live now. The menu shows only what you have: Movies, TV shows, Streams and Other videos. Press a poster for the story and **Play**.
+
+- **With the remote of the TV:** the arrows move, OK opens, Back goes back. During a film, left and right jump ten seconds, OK pauses, and down goes to the buttons.
+- **The pictures:** from Emby when it is connected, else from TVmaze and Wikipedia. When nobody has a poster, the Mac takes a scene from the film.
+
+- **The remote:** while a film plays on the Mac, the page on your phone has the buttons for it. Nobody has to get up.
+- **Phone home:** found a magnet link on your phone? Paste it at the bottom of that same page, and it downloads at home.
+- Those devices can only watch: they never see your settings, keys or clouds. There is no password, so anybody in your home can watch while it is on.
+- The Umbrel sends a film as it is and never converts it. A few files are too exotic for a browser. Those are for Emby.
+- Keep the Mac awake while someone watches. It is a Mac, not a cinema, and it does like a nap.
+
+## Streams (Mac only)
+
+It starts empty, on purpose. Reelhaul brings no streams and never looks for any. Paste the link of a list you have, of one stream, or of a live video on YouTube or Twitch. For the next one, press **Add a stream**. The same window shows what you added, with **Remove** beside it.
+
+- **The star** keeps a stream within reach.
+- **Follow a YouTube channel:** paste the link of the channel, like youtube.com/@name. Reelhaul looks every ten minutes, tells you when it is live, and shows when the next live video starts if the channel says so. Did you add a single video? Press the three dots, then **Follow this YouTube channel**.
+- **Several links for one show:** paste them all at once, one under the other, and give the show a name. There is no limit. A link that is not on yet is welcome too.
+- **The show goes on:** when a stream stops, the next one that works takes over by itself. The same one from another list is in reserve already. YouTube and Twitch come last, because they do not say when they stop.
+- **The three dots** beside a stream: its name, its backups and their order, more links, and **Hide** or **Remove**.
+- **Four eyes:** four streams on one screen, silent at the start. Press a place to fill it, with one of your streams or a pasted YouTube link. Press a picture to hear it, and double-click it to make it the big one. A YouTube channel that is not live yet keeps its place and starts by itself.
+- **Saved sets,** at the top of Four eyes: give these four a name, and they come back with one press, on your other screens too. Make as many sets as you like. The keys 1 to 4 choose the sound. Every stream counts as a viewer for whoever sends it, and some allow only one.
+- **Hide and show:** untick the groups you never watch. Stars, and streams you added alone, always stay.
+- Nothing is recorded. Use only what you have the right to watch.
 
 ## Put.io and Offcloud
 
-Once connected, each cloud has its own page in the menu, with its files and folders. Press **Download** to bring something home. With **Delete from cloud after download** turned on in Settings, Reelhaul removes it from the cloud, but only after every file has arrived at its full size. Not before. Never before.
+Once connected, each cloud has its own page in the menu, with its files and folders. Movies, TV shows, music and the rest are apart, a show is one poster, and you sort them by newest, name or size. **Not on my disk yet** hides what is home already. In the wrong group? Tick it and press **Move**. Press **Download** to bring something home. With **Delete from cloud after download** turned on in Settings, Reelhaul removes it from the cloud, but only after every file has arrived at its full size. Not before. Never before.
 
 ## Settings
 
@@ -180,9 +214,11 @@ Settings has four groups. Every change is saved the moment you make it. There is
 
 **Friends with keys:** connect **Put.io**, **Offcloud**, **Emby** and **Open Subtitles**. Open Subtitles is a free account: the Connect window shows the three steps, about two minutes, no card. Each one shows where to find its key. You paste it, Reelhaul checks it, and nobody ever sees it again, including you.
 
-**Under the bonnet:** **Notifications**, **Updates**, **Watch on other screens** (Mac), and **Appearance**, light or dark.
+**More rooms, same films:** **Watch on other screens**, and **Appearance**, light or dark.
 
-**Feed** sits under **Downloads**: paste it once, and forget about it. That is what it is for.
+**Show more** opens what most people need once: the feed, the speed, **Notifications**, **Updates**, **Your setup** (your choices in one small file, for another Mac or Umbrel) and **Make a report** (a few lines for whoever helps you). There is no key in either.
+
+**Feed** sits under **Show more**: paste it once, and forget about it. That is what it is for.
 
 ![Dark](pictures/dark.png)
 
