@@ -11,4 +11,4 @@ Safety rules, on purpose:
   * cloud keys travel only over https, and never go to a file link or through a redirect
 """
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"

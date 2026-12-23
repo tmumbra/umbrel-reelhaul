@@ -14,11 +14,12 @@ from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
 
 PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
-KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
+KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png"}
 # Only the files found here at the start can ever be served. "/" is the page itself.
 PAGE = {"/" + os.path.relpath(os.path.join(folder, name), PAGE_DIR): os.path.join(folder, name)
         for folder, _, names in os.walk(PAGE_DIR) for name in names if os.path.splitext(name)[1] in KINDS}
 PAGE["/"] = PAGE["/index.html"]
+PAGE["/favicon.ico"], PAGE["/apple-touch-icon.png"] = PAGE["/tab.png"], PAGE["/touch.png"]  # browsers that ask without looking at the page
 # The page may load and contact only this app, and no other site may show it in a frame.
 # Only the players of YouTube and Twitch may be shown inside it, for a live video that the user added.
 POLICY = "default-src 'self'; media-src 'self' http:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"

@@ -21,6 +21,7 @@ from .state import config, load, lock, save_config
 PORTS = (80, 8080) if paths.ON_MAC else (int(os.environ.get("SHARE_PORT", "7336")),)
 _PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
 _FILES = {"/": ("tv.html", "text/html"), "/style.css": ("style.css", "text/css"), "/tv.css": ("tv.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
+_FILES.update({name: ("tab.png", "image/png") for name in ("/tab.png", "/favicon.ico")}, **{name: ("touch.png", "image/png") for name in ("/touch.png", "/apple-touch-icon.png")})
 _FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js", "remote.js", "qr.js", "notice.js", "screens.js", "feed.js", "streams.js", "wall.js", "theatre.js", "arrows.js", "scenes.js", "loom.js")})
 _POLICY = "default-src 'self'; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
