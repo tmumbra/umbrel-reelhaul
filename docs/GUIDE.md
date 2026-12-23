@@ -216,7 +216,7 @@ Settings has four groups. Every change is saved the moment you make it. There is
 
 **More rooms, same films:** **Watch on other screens**, and **Appearance**, light or dark.
 
-**Show more** opens what most people need once: the feed, the speed, **Notifications**, **Updates**, **Your setup** (your choices in one small file, for another Mac or Umbrel) and **Make a report** (a few lines for whoever helps you). There is no key in either.
+**Show more** opens what most people need once: the feed, the speed, **Notifications**, **Your setup** (your choices in one small file, for another Mac or Umbrel) and **Make a report** (a few lines for whoever helps you). There is no key in either.
 
 **Feed** sits under **Show more**: paste it once, and forget about it. That is what it is for.
 
@@ -234,12 +234,12 @@ Open the page and the dot goes away. That is the whole system. It was designed b
 
 ## Updates
 
-When a new version is out, a green line on Overview says so.
+When a new version is out, a green line on Overview says so, a few seconds after you open Reelhaul. In a hurry? **Settings**, **Updates**, **Check now**.
 
 - **On a Mac**, press **Update**. Reelhaul fetches the new version from this page, checks that it really is Reelhaul, closes, and opens again a little wiser. The Update button of 2.5.0 and older could stop halfway, so from there, download the new one once by hand. If you keep Reelhaul in your Applications folder, it can update itself. Anywhere else, macOS will not let it, and Reelhaul will say so.
 - **On Umbrel**, press **App Store**, then **Update**, the same as every other app.
 
-Your settings, keys and downloads stay. **Later** hides the line until the next version. You can turn the check off in **Settings**, under **App**.
+Your settings, keys and downloads stay. **Later** hides the line until the next version. You can turn the check off in **Settings**, next to **Check now**.
 
 ## On your phone
 
