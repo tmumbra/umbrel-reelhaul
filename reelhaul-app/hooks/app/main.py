@@ -3,7 +3,7 @@ import os
 import threading
 import traceback
 
-from reelhaul import captions, catalog, downloads, emby, feeds, finder, home, library, live, missing, preview, ready, schedule, share, shelf, state, tools, updates, web
+from reelhaul import captions, catalog, downloads, emby, feeds, finder, home, library, live, missing, paths, preview, ready, schedule, share, shelf, state, tools, updates, web
 
 
 def repair_subtitles():
@@ -57,8 +57,9 @@ def main():
     threading.Thread(target=updates.worker, daemon=True).start()
     threading.Thread(target=feeds.worker, daemon=True).start()
     threading.Thread(target=shelf.worker, daemon=True).start()
-    if live.ready():  # only on a Mac
-        threading.Thread(target=preview.worker, daemon=True).start()
+    if live.ready():
+        if paths.ON_MAC:
+            threading.Thread(target=preview.worker, daemon=True).start()
         threading.Thread(target=live.worker, daemon=True).start()
     threading.Thread(target=emby.watcher, args=(catalog.suggest_all,), daemon=True).start()
     threading.Thread(target=look_at_disk, daemon=True).start()
