@@ -160,9 +160,11 @@ Press the small **Play** button on a poster, next to an episode, or the big **Pl
 
 ## Watching on other screens
 
-In **Settings**, turn on **Watch on other screens**. Press **Show code** and point your phone at it, or open the address yourself: `reelhaul.local` for a Mac, `umbrel.local:7336` for an Umbrel. Your films are there, in a dark room of their own. With the Mac your streams are there too, one at a time or with Four eyes. They need a browser that can play them, like Safari or Chrome.
+In **Settings**, turn on **Watch on other screens**. Press **Show code** and point your phone at it, or open the address yourself: `reelhaul.local` for a Mac, `umbrel.local:7336` for an Umbrel. Your films are there, in a dark room of their own. Your streams are there too. They need a browser that can play them, like Safari or Chrome.
 
-On top is one big picture: what you were watching, or what is live now. The menu shows only what you have: Movies, TV shows, Streams and Other videos. Press a poster for the story and **Play**.
+![The page for your other screens](pictures/tv.png)
+
+On top is one big picture: what you were watching, or what is new. **Play** starts it at once. The menu has Home, Movies, TV series and Streams. Everything goes up and down, never sideways. Press a poster for its story.
 
 - **With the remote of the TV:** the arrows move, OK opens, Back goes back. During a film, left and right jump ten seconds, OK pauses, and down goes to the buttons.
 - **The pictures:** from Emby when it is connected, else from TVmaze and Wikipedia. When nobody has a poster, the Mac takes a scene from the film.
@@ -170,12 +172,15 @@ On top is one big picture: what you were watching, or what is live now. The menu
 - **The remote:** while a film plays on the Mac, the page on your phone has the buttons for it. Nobody has to get up.
 - **Phone home:** found a magnet link on your phone? Paste it at the bottom of that same page, and it downloads at home.
 - Those devices can only watch: they never see your settings, keys or clouds. There is no password, so anybody in your home can watch while it is on.
-- The Umbrel sends a film as it is and never converts it. A few files are too exotic for a browser. Those are for Emby.
+- The Umbrel plays its own films and those on Put.io. A film goes out as it is when the screen can play it. When it cannot, the Umbrel makes it fit while you watch, one film at a time, and your other apps go first.
+- Copy-protected films do not play, and subtitles that are pictures are not shown.
 - Keep the Mac awake while someone watches. It is a Mac, not a cinema, and it does like a nap.
 
-## Streams (Mac only)
+## Streams
 
-It starts empty, on purpose. Reelhaul brings no streams and never looks for any. Paste the link of a list you have, of one stream, or of a live video on YouTube or Twitch. For the next one, press **Add a stream**. The same window shows what you added, with **Remove** beside it.
+On a Mac you watch them in Reelhaul itself, and on your other screens. On an Umbrel you add them under **Streams**, and watch them on the page for other screens. Four eyes starts on the Mac.
+
+It starts empty, on purpose. Reelhaul brings no streams and never looks for any. Paste the link of a list you have, of one stream, or of a live video on YouTube or Twitch. For the next one, press **Invite or kick out**. The same window shows what you added, with **Remove** beside it. Removed the wrong one? **Undo** waits a few seconds.
 
 - **The star** keeps a stream within reach.
 - **Follow a YouTube channel:** paste the link of the channel, like youtube.com/@name. Reelhaul looks every ten minutes, tells you when it is live, and shows when the next live video starts if the channel says so. Did you add a single video? Press the three dots, then **Follow this YouTube channel**.
