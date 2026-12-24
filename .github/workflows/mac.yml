@@ -1,0 +1,27 @@
+# Builds the Mac app for both kinds of Mac, and adds the four files to a release that is still a draft. Only by hand.
+name: Mac app
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The tag of the draft release, like v3.1.2
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        chip: [arm64, x86_64]
+    env:
+      CHIP: ${{ matrix.chip }}
+      TAG: ${{ inputs.release }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: which cmake ninja || brew install cmake ninja
+      - run: sh mac/build.sh
+      - run: test "v$(plutil -extract CFBundleShortVersionString raw mac/Info.plist)" = "$TAG"
+      - run: shasum -a 256 mac/build/*.dmg mac/build/*.zip
+      - run: gh release upload "$TAG" mac/build/*.dmg mac/build/*.zip --repo "$GITHUB_REPOSITORY" --clobber
