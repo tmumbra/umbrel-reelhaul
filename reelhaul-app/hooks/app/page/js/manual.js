@@ -7,7 +7,7 @@ import {savedWhere, store} from './store.js';
 /** The way in: a sunny note, and then the steps. */
 export function confess() {
   const sun = make('div', 'sunny', sunset('Good morning', 412, 190));
-  ask('Nobody did.', sun, make('p', '', 'It is still in the plastic, under the warranty card.'), make('p', 'dim', 'Here is the short version, with pictures. No towel needed, and we tell nobody.'),
+  ask('So did my knees.', sun, make('p', '', 'The manual is still in the plastic, under the warranty card.'), make('p', 'dim', 'Here is the short version, with pictures. No towel needed, and we tell nobody.'),
     make('div', 'pair', button('', 'I am fine', () => byId('dialog').close()), button('main', 'Show me', () => (location.hash = '#manual'))));
   byId('dialog').classList.add('confession');
   byId('dialog').addEventListener('close', () => byId('dialog').classList.remove('confession'), {once: true});

@@ -28,7 +28,7 @@ export function showOverview() {
     element.id = id;
     return element;
   };
-  byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', 'Overview'), make('p', 'dim', today)), button('', 'Who read the manual?', confess)),
+  byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', 'Overview'), make('p', 'dim', today)), button('who', 'It worked in 1974', confess)),
     place('update'), place('soon'), place('state'), place('shelf'), downloadsCard(), place('new'));
   refreshOverview();
   drawShelf(byId('shelf'), '', true).then(() => byId('new') && refreshOverview());

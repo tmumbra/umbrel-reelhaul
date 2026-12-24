@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.3
+
+- The way to the manual on Overview is a real button again. It worked in 1974
+- The manual has its buttons back, and the words in its pictures stay inside them
+- The new logo appears everywhere, also where a browser or a Mac kept the old one
+
 ## 3.1.2
 
 A new Reelhaul. The Mac app is now a home for your films and the player for them, and the page on your other screens looks the same.

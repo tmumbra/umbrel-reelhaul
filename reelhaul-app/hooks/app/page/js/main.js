@@ -169,7 +169,7 @@ function drawDots(news) {
 function nameTab() {
   document.title = (waiting ? `(${waiting}) ` : '') + pageTitle;
   const tabIcon = document.getElementById('tab-icon');
-  const wanted = waiting ? 'icon-news.svg?reel' : 'icon.svg?reel';
+  const wanted = waiting ? 'icon-news.svg?wheel' : 'icon.svg?wheel';
   if (!tabIcon.href.endsWith(wanted)) tabIcon.href = wanted;
 }
 

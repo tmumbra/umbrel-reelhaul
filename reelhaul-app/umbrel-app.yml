@@ -15,7 +15,7 @@ permissions:
   - GPU
 category: media
 name: Umbrel Reelhaul
-version: "3.1.2"
+version: "3.1.3"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
   Reelhaul manages the media on your home server. Movies, TV shows, music and other media are in one place, next to what you keep on Put.io and Offcloud.
@@ -31,14 +31,14 @@ description: >-
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: A new look, on the Umbrel and on every screen that watches. Overview tells you in one line whether everything is well. Music and audiobooks have their own pages. Films start sooner, go on where you stopped, and the player shows only the film. Subtitles come at the right moment. Playing works calmer and never uses more than two cores. Your keys and settings stay.
+releaseNotes: The way to the manual is a real button again, and the manual reads well at every size. New in 3.1.2 - a new look, on the Umbrel and on every screen that watches. Overview tells you in one line whether everything is well. Music and audiobooks have their own pages. Films start sooner, go on where you stopped, and the player shows only the film. Subtitles come at the right moment. Playing works calmer and never uses more than two cores. Your keys and settings stay.
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
 repo: https://github.com/tmumbra/umbrel-reelhaul
 support: https://github.com/tmumbra/umbrel-reelhaul/issues
 port: 7335
-icon: https://raw.githubusercontent.com/tmumbra/umbrel-reelhaul/main/icon.png
+icon: https://raw.githubusercontent.com/tmumbra/umbrel-reelhaul/main/logo.png
 gallery: []
 path: ""
 defaultUsername: ""

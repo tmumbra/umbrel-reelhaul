@@ -1,4 +1,4 @@
-<img src="icon.png" width="120" alt="Four stripes from the seventies around a film reel">
+<img src="logo.png" width="120" alt="Four stripes from the seventies around a film reel">
 
 # Umbrel Reelhaul
 

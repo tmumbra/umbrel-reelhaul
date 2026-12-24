@@ -1253,6 +1253,14 @@ body:not([data-web], .tv) #content .episode .play { background: none; color: var
 .music-actions .main .icon { fill: currentColor; }
 @media (max-width: 720px) { body:not([data-web], .tv) #content .tools button { flex: none; } [data-web] .stage .actions { gap: 6px; } }
 body:not([data-web], .tv) dialog :is(.row, .result) :is(button, .button):not(.bar button, .switch, .title, .path, .folder, .song, .round) { padding: 0; justify-content: flex-end; text-align: right; }
+/* the way to the manual is always a real button, also on a calm page */
+body:not([data-web], .tv) #content .head > button.who:not(.main) { width: auto; height: 40px; padding: 0 20px; background: var(--button); color: var(--on-button); font-weight: 500; text-align: center; }
+body:not([data-web], .tv) #content .head > button.who:hover { filter: brightness(.97); text-decoration: none; }
+/* the manual keeps its buttons, and the small ones in its pictures are as wide as their words */
+body:not([data-web], .tv) #content#content .step .button { width: 160px; height: 36px; padding: 0 12px; background: var(--button); color: var(--on-button); font-weight: 500; text-align: center; }
+body:not([data-web], .tv) #content#content .step .button:hover { filter: brightness(.97); text-decoration: none; }
+@media (min-width: 721px) { body:not([data-web], .tv) .screen { width: 320px; } }
+body:not([data-web], .tv) .pill { flex: none; width: auto; min-width: 72px; padding: 0 10px; white-space: nowrap; }
 
 /* ---------- the welcome: three short lines ---------- */
 .welcome ol { margin: 10px 0 0; padding: 0; list-style: none; }
