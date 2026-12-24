@@ -36,8 +36,10 @@ tar xzf "build/loaded/prowlarr-$CHIP" -C "$tools/$CHIP"
 # Transmission offers no background program for the Mac, so it is built from its source. This needs cmake and ninja.
 if [ ! -f "$tools/transmission-daemon" ]; then
   [ -d build/loaded/transmission-4.1.5 ] || tar xJf build/loaded/transmission -C build/loaded
+  # Every library comes from its own source, never from what else is on this Mac: that may be for the other kind of Mac.
+  own=$(for each in EVENT2 DEFLATE DHT MINIUPNPC NATPMP UTP B64 PSL; do printf -- "-DUSE_SYSTEM_%s=OFF " $each; done)
   cmake -G Ninja -S build/loaded/transmission-4.1.5 -B "build/loaded/out-$CHIP" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_OSX_ARCHITECTURES="$CHIP" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DWITH_CRYPTO=ccrypto -DUSE_SYSTEM_DEFAULT=OFF \
+    -DCMAKE_OSX_ARCHITECTURES="$CHIP" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DWITH_CRYPTO=ccrypto $own \
     -DENABLE_DAEMON=ON -DENABLE_MAC=OFF -DENABLE_GTK=OFF -DENABLE_QT=OFF -DENABLE_UTILS=OFF -DENABLE_CLI=OFF -DENABLE_TESTS=OFF \
     -DENABLE_NLS=OFF -DINSTALL_WEB=OFF >/dev/null
   cmake --build "build/loaded/out-$CHIP"
