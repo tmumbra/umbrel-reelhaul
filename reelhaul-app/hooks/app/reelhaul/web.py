@@ -190,7 +190,7 @@ ACTIONS = {
     "/api/search/download": download_found,
     "/api/schedule": lambda body: schedule.add(body.get("title"), body.get("kind"), body.get("year"), body.get("quality"), body.get("to")),
     "/api/schedule/change": lambda body: schedule.change(body.get("id"), body.get("quality"), body.get("to")),
-    "/api/missing": lambda body: missing.find(body.get("title")),
+    "/api/missing": lambda body: missing.find(body.get("title"), body.get("season"), body.get("looks", 10)),
     "/api/schedule/episodes": lambda body: schedule.add_episodes(body.get("title"), body.get("episodes"), "", body.get("quality"), body.get("to")),
     "/api/show": lambda body: titles.show(body.get("title")),
     "/api/film": lambda body: titles.film(body.get("title"), body.get("year")),

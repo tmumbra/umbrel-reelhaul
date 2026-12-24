@@ -4,8 +4,10 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 
 USER_AGENT = "reelhaul/1.0"
+NO_ANSWER = (OSError, HTTPException)  # no connection, or one that breaks off in the middle of the answer
 ALLOW_HTTP = os.environ.get("ALLOW_HTTP") == "1"  # tests only
 
 
@@ -78,7 +80,7 @@ class Api:
                 data = json.loads(response.read())
         except urllib.error.HTTPError as error:
             raise self._explain(error)
-        except OSError as error:
+        except NO_ANSWER as error:
             raise Problem("Cannot reach %s (%s)" % (self.name, getattr(error, "reason", error)), temporary=True)
         except ValueError:
             raise Problem("%s sent an answer I could not read" % self.name, temporary=True)

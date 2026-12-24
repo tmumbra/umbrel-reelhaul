@@ -1,5 +1,5 @@
 // Starts the page, shows the right part of it, and keeps it up to date.
-import {getStatus, onStatus, send} from './api.js';
+import {getStatus, onStatus, send, SIGN_IN} from './api.js';
 import {drawArrived, readyTitles} from './arrived.js';
 import {icon} from './art.js';
 import {mark} from './loom.js';
@@ -25,6 +25,7 @@ import {showTheme} from './theme.js';
 import {openSearch, startJourney} from './journey.js';
 
 const CHECK_EVERY = 2000;
+const LOST = byId('lost').textContent;
 const PAGES = {
   overview: {name: 'Overview', show: showOverview, refresh: refreshOverview},
   download: {name: 'Downloads', show: showDownload, refresh: refreshDownload},
@@ -228,7 +229,8 @@ addEventListener('focus', () => {
 async function check() {
   try {
     await getStatus();
-  } catch {
+  } catch (error) {
+    byId('lost').textContent = error.message === SIGN_IN ? SIGN_IN : LOST;
     byId('lost').hidden = false;
   }
 }

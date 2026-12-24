@@ -7,9 +7,21 @@ export function onStatus(listener) {
   showStatus = listener;
 }
 
+export const SIGN_IN = 'Your Umbrel wants you to sign in again. Reload this page';
+
 async function request(path, options) {
-  const response = await fetch(path, options);
-  const data = await response.json();
+  let response, data;
+  try {
+    response = await fetch(path, {...options, redirect: 'manual'});  // Reelhaul itself never sends you elsewhere. An Umbrel that wants a password does
+  } catch {
+    throw new Error('Reelhaul does not answer. Try again in a moment');
+  }
+  if (response.type === 'opaqueredirect') throw new Error(SIGN_IN);
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('That did not work. Try again in a moment. Even computers need a breather');
+  }
   if (!response.ok) throw new Error(data.error || 'That did not work. Try again in a moment. Even computers need a breather');
   return data;
 }

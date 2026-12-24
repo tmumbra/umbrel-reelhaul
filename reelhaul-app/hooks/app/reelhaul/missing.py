@@ -14,17 +14,15 @@ import urllib.request
 
 from . import catalog, schedule, search
 from .names import episodes_in, norm, show_name
-from .net import USER_AGENT, Problem, need_https
+from .net import NO_ANSWER, USER_AGENT, Problem, need_https
 from .state import config, home, load, lock, save, view
 
 TVMAZE = os.environ.get("TVMAZE_API", "https://api.tvmaze.com")
 PAUSE = float(os.environ.get("TVMAZE_PAUSE_SECONDS", "1"))  # it allows two questions in a second
 _AGE = 3 * 86400
 _FILE = "episodes.json"
-_OFFERS_AGE = 6 * 3600
 
 _lists = {}  # compared name -> {"at": when it was read, "episodes": [[season, episode, when it was on television]]}
-_offers = {}  # title -> (when, what was missing then, what can be downloaded)
 _wake = threading.Event()
 
 
@@ -52,7 +50,7 @@ def _read_lists():
             continue
         try:
             episodes = _episodes_of(title, shows[title])
-        except (OSError, ValueError, KeyError, TypeError):
+        except (*NO_ANSWER, ValueError, KeyError, TypeError):
             return  # no connection: the next look tries again
         with lock:
             _lists[norm(title)] = {"at": time.time(), "episodes": episodes}
@@ -122,16 +120,13 @@ def for_page():
     return result
 
 
-def find(title):
-    """What can be downloaded for the gaps of one show. Remembered for some hours, so a look at the page is cheap."""
-    gaps = for_page().get(str(title))
+def find(title, season=None, looks=10):
+    """What can be downloaded for the gaps of one show, or of one of its seasons. `looks` is how many episodes may be searched one by one."""
+    gaps = [gap for gap in for_page().get(str(title), []) if season in (None, gap["season"])]
     if not gaps:
         raise Problem("Nothing is missing")
-    when, before, lines = _offers.get(title, (0, None, []))
-    old = any(line["version"] and search.identity(line["version"]["id"]) is None for line in lines)
-    if before != gaps or old or time.time() - when > _OFFERS_AGE:
-        lines = schedule.offers_for(title, gaps)
-        _offers[title] = (time.time(), gaps, lines)
+    looks = min(max(looks, 0), 10) if isinstance(looks, int) else 0
+    lines = [line for gap in gaps for line in schedule.offers_for(title, gap, looks)]
     coming = {item["magnet"] for item in list(home.values()) if item["state"] != "done"}
     scheduled = schedule.looked_for(title)
     return [dict(line, coming=bool(line["version"]) and search.identity(line["version"]["id"]) in coming

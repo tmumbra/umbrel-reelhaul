@@ -11,7 +11,7 @@ import urllib.request
 
 from . import __version__, catalog
 from .names import norm, show_name
-from .net import Problem, need_https
+from .net import NO_ANSWER, Problem, need_https
 
 TVMAZE = os.environ.get("TVMAZE_API", "https://api.tvmaze.com")
 WIKIDATA = os.environ.get("WIKIDATA_API", "https://www.wikidata.org/w/api.php")
@@ -160,7 +160,7 @@ def _ask(url):
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             return json.loads(response.read())
-    except (OSError, ValueError):
+    except (*NO_ANSWER, ValueError):
         raise Problem("TVmaze or Wikidata cannot be reached right now", temporary=True)
 
 

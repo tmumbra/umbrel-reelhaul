@@ -1270,3 +1270,6 @@ body:not([data-web], .tv) .pill { flex: none; width: auto; min-width: 72px; padd
 .welcome .number { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--fill); font-size: 13px; }
 .welcome .ready .number { background: #17a090; color: #fff; } .welcome .number .icon { width: 14px; height: 14px; stroke-width: 2.5; }
 .welcome li > button.quiet, .welcome li > .button.quiet { padding: 0; }
+
+/* "Download all" gets room for its words at every size */
+body:not([data-web], .tv) #content .results.show > .top > button { flex: none; width: auto; min-width: 104px; padding: 0 14px; white-space: nowrap; }

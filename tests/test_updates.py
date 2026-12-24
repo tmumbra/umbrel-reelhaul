@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import threading
+import time
 import unittest
 from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -135,6 +136,30 @@ class RestingSources(unittest.TestCase):
             self.assertEqual(finder.resting(), [])
         finally:
             finder._search_one = original
+
+    def hunt(self, seconds):
+        hunt = finder.Hunt.__new__(finder.Hunt)
+        hunt.rows, hunt._answers, hunt._news, hunt._end = [{"id": 1, "name": "Odd"}], {}, threading.Condition(), time.monotonic() + seconds
+        return hunt
+
+    def test_a_source_that_breaks_off_is_done(self):
+        hunt, original = self.hunt(5), finder._search_one
+        def broken(query, source_id):
+            raise RuntimeError
+        finder._search_one = broken
+        try:
+            self.assertRaises(RuntimeError, hunt._look, "x", 1)
+        finally:
+            finder._search_one = original
+        started = time.monotonic()
+        hunt.wait()
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual(hunt._answers, {1: None})
+
+    def test_a_search_ends_when_a_source_never_does(self):
+        hunt = self.hunt(.3)
+        hunt.wait()
+        self.assertEqual(hunt._answers, {1: None})
 
     def test_a_rest_ends(self):
         finder._resting["Tired"] = 0

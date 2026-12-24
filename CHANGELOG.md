@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.4
+
+- **Missing episodes** appear season by season, as soon as they are found. One slow source holds nobody up, and an episode that arrives starts no new search
+- An episode that is out but was not found says "Not found yet", and names the source that did not answer. Every missing episode gets its turn
+- Every search ends, also when a source hangs up in the middle of a sentence
+- The screens keep working while Emby takes its time
+- A download that nobody shares says so, instead of searching for ever
+- When something goes wrong, Reelhaul says it in plain words, also when your Umbrel wants you to sign in again
+
 ## 3.1.3
 
 - The way to the manual on Overview is a real button again. It worked in 1974

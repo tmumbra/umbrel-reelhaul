@@ -16,6 +16,7 @@ from .state import config, home, lock, save_home
 
 ACTIVE = ("waiting", "downloading")
 CHECK_EVERY = float(os.environ.get("HOME_SECONDS", "2"))
+QUIET = float(os.environ.get("HOME_QUIET_SECONDS", "600"))  # without a byte for this long, nobody shares it
 DAY_LIMIT = 3000  # kilobytes a second, so films keep playing smoothly
 ENGINE_LIBRARY = os.environ.get("ENGINE_LIBRARY", library.ROOT)  # the same folder, as the engine sees it
 _READ_NAME = re.compile(r"(?i)\b(?:m4b|audio ?books?|unabridged)\b")
@@ -25,6 +26,7 @@ QUALITY_LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
 _IDENTITY = re.compile(r"(?i)^magnet:\?(?:.*&)?xt=urn:btih:([0-9a-f]{40}|[a-z2-7]{32})(?:&|$)")
 
 _wake = threading.Event()
+_moved = {}  # id -> when it last got something, or was not looking
 _silent_since = [0.0]  # when the engine stopped answering, or 0
 
 
@@ -116,6 +118,7 @@ def resume(item_id):
     item = home.get(str(item_id))
     if not item or item["state"] != "paused":
         raise Problem("That download is not paused")
+    _moved.pop(item["id"], None)
     _change(item, state="waiting")
 
 
@@ -164,7 +167,7 @@ def for_page():
     with lock:
         newest = sorted(home.values(), key=lambda item: -item["created"])
         return [dict({k: item[k] for k in ("id", "state", "done", "total", "speed", "error", "emby")},
-                     name=title_of(item["name"]), folder=_shown_folder(item), **_shown_as(item), files=[done["path"] for done in item["files"]]) for item in newest[:50]]
+                     quiet=item["state"] in ACTIVE and time.time() - _moved.get(item["id"], time.time()) > QUIET, name=title_of(item["name"]), folder=_shown_folder(item), **_shown_as(item), files=[done["path"] for done in item["files"]]) for item in newest[:50]]
 
 
 def _shown_as(item):
@@ -216,6 +219,7 @@ def _step():
     if not busy:
         for item in items:
             item["speed"] = 0
+        _moved.clear()
         return
     engine.limit(speed_limit())
     known = engine.downloads()
@@ -263,6 +267,8 @@ def _follow(item, torrent):
     if torrent["error"] == 3:  # trouble on this side. A silent tracker is not a reason to stop
         raise Problem(torrent["errorString"] or "The download stopped")
     total = torrent["sizeWhenDone"]
+    if torrent["rateDownload"] or torrent["status"] != 4 or item["id"] not in _moved:  # 4: it is trying. In line behind others does not count
+        _moved[item["id"]] = time.time()
     item.update(done=total - torrent["leftUntilDone"], total=total, speed=torrent["rateDownload"],
                 state="downloading" if torrent["rateDownload"] or item["done"] else "waiting")
     if torrent["metadataPercentComplete"] < 1 or not total:
@@ -316,8 +322,9 @@ def _finish(item, torrent):
     os.sync()
     shutil.rmtree(base, ignore_errors=True)
     engine.remove(torrent["hashString"])  # only now, with every video in its place
+    told = bool(config["emby_key"]) and emby.scan()  # before the lock: Emby may take its time, and no screen waits for that
     with lock:
-        item.update(state="done", speed=0, link="", emby=bool(config["emby_key"]) and emby.scan())
+        item.update(state="done", speed=0, link="", emby=told)
         save_home()
     library.read()
     catalog.suggest_all()

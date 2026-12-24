@@ -15,6 +15,7 @@ from .state import config, load, lock, save, save_config
 _SMALLEST_VIDEO = 50 * 1000 ** 2  # anything smaller is not the film it claims to be
 _TITLES, _VERSIONS = 20, 12
 _LIST_AGE = 86400
+_HURRY = 2  # seconds
 _SETTLE = float(os.environ.get("SOURCES_SETTLE_SECONDS", "20"))  # right after a start, Prowlarr fetches its newest list
 
 _offers = {}  # id -> one result, for as long as the page may ask for it
@@ -87,6 +88,16 @@ def choose(ids):
 def find(query):
     """The titles that all sources together have."""
     return arrange(query, _hunt(query).wait().result()[0])
+
+
+def look(query, enough):
+    """(titles, names of the sources without an answer). Once `enough(titles)` is true, a slow source gets a few seconds and no more."""
+    hunt = _hunt(query).wait(known=0).wait(seconds=_HURRY)
+    titles = arrange(query, hunt.result()[0])
+    if enough(titles):
+        return titles, []
+    found, silent, _ = hunt.wait().result()
+    return arrange(query, found), silent
 
 
 def start(query):

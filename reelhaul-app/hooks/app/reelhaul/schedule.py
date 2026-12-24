@@ -17,9 +17,11 @@ _PACES = ((3 * _DAY, _HOUR), (14 * _DAY, 6 * _HOUR))  # out for less than this -
 _TEST = float(os.environ.get("SCHEDULE_SECONDS", "0"))  # one short pace for everything
 _AT_ONCE = 5  # new episodes of one show in one look
 _LOOKS = 10  # chosen episodes that are searched one by one in one look
+_KEEP, _KEEP_NOTHING, _KEEP_SILENT = 6 * _HOUR, _HOUR, 120  # how long an answer counts: found, not found, and a source was silent
 _SOON = 600  # until the next look for the rest of them
 
 _wake = threading.Event()
+_asked = {}  # (what was asked, quality) -> (until when it counts, silent sources, what was found)
 _removed = {}  # id -> a wish that was just taken off, so Undo can put it back as it was
 
 
@@ -325,26 +327,61 @@ def looked_for(title):
     return {tuple(pair) for wish in list(wishes.values()) if _same(wish, title, "tv", "") for pair in wish.get("only") or []}
 
 
-def offers_for(title, seasons):
-    """What can be downloaded now for the missing part of a show: one line for a whole season, or one for each episode.
+def offers_for(title, gap, looks=_LOOKS):
+    """What can be downloaded now for the missing part of one season: one line for all of it, or one for each episode.
 
-    `seasons` is a list of {"season", "episodes", "whole"}. A line without a version was not found.
+    `gap` is {"season", "episodes", "whole"}. A line without a version was not found; "silent" names the sources that did not answer.
+    At most `looks` episodes are searched one by one. A line with "later" was not looked for yet.
     """
-    wish, lines, looks = {"title": title, "year": ""}, [], _LOOKS
-    for gap in seasons:
-        season, parts = gap["season"], _parts({"title": title, "year": ""}, "%s S%02d" % (title, gap["season"]))
-        pack = next((part for part in parts if part["season"] == season and not part["episode"] and part["until"] == season), None)
-        best = _best(pack) if gap["whole"] else None
-        if best:
-            lines.append({"season": season, "episodes": gap["episodes"], "whole": True, "version": best})
+    season, episodes = gap["season"], gap["episodes"]
+
+    def pack(parts):
+        return _best(next((part for part in parts if part["season"] == season and not part["episode"] and part["until"] == season), None))
+
+    def enough(parts):
+        return gap["whole"] and pack(parts) or all(_best(_part_of(parts, season, number)) for number in episodes)
+
+    parts, silent, _ = _known_parts(title, "%s S%02d" % (title, season), enough)
+    if gap["whole"] and pack(parts):
+        return [{"season": season, "episodes": episodes, "whole": True, "version": pack(parts)}]
+    lines = []
+    for number in episodes:
+        line = {"season": season, "episodes": [number], "whole": False, "version": _best(_part_of(parts, season, number))}
+        lines.append(line)
+        if line["version"]:
             continue
-        for number in gap["episodes"]:
-            best = _best(_part_of(parts, season, number))
-            if not best and looks:
-                looks -= 1
-                best = _best(_part_of(_parts(wish, "%s S%02dE%02d" % (title, season, number)), season, number))
-            lines.append({"season": season, "episodes": [number], "whole": False, "version": best})
+        query = "%s S%02dE%02d" % (title, season, number)
+        if len(silent) >= len(config["sources"]):  # nobody answers, so asking for each episode is of no use
+            line["silent"] = silent
+            continue
+        if looks <= 0 and not _is_kept(query):
+            line["later"] = True
+            continue
+        alone, quiet, asked = _known_parts(title, query, lambda parts: _best(_part_of(parts, season, number)))
+        looks -= asked
+        line.update(version=_best(_part_of(alone, season, number)), silent=sorted({*silent, *quiet}))
     return lines
+
+
+def _is_kept(query):
+    """Whether this was asked a short while ago, and its results can still be downloaded."""
+    until, _, parts = _asked.get((query, config["quality"]), (0, [], []))
+    return time.time() < until and all(search.identity(version["id"]) is not None for part in parts for version in part["versions"])
+
+
+def _known_parts(title, query, enough):
+    """(parts, silent sources, whether the sources were asked). An answer is remembered, so an episode that arrives does not start every search again."""
+    key = query, config["quality"]
+    if _is_kept(query):
+        _, silent, parts = _asked[key]
+        return parts, silent, False
+    wish = {"title": title, "year": ""}
+    titles, silent = search.look(query, lambda titles: enough(_parts_in(titles, wish)))
+    parts = _parts_in(titles, wish)
+    _asked[key] = time.time() + (_KEEP if enough(parts) else _KEEP_SILENT if silent else _KEEP_NOTHING), silent, parts
+    while len(_asked) > 500:
+        _asked.pop(next(iter(_asked)), None)
+    return parts, silent, True
 
 
 def _part_of(parts, season, number):
@@ -358,7 +395,11 @@ def _best(part):
 
 
 def _parts(wish, query):
-    return [part for title in search.find(query) if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
+    return _parts_in(search.find(query), wish)
+
+
+def _parts_in(titles, wish):
+    return [part for title in titles if title["kind"] == "tv" and _is(title, wish) for part in title["parts"]]
 
 
 def _take(wish, parts, season, number, better):

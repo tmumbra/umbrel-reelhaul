@@ -31,15 +31,17 @@ const label = (title, ...end) => make('div', 'label', make('h2', '', title), ...
 /** The page of a show. `back` draws the results again. */
 export async function openShow(found, back) {
   const place = byId('found');
-  place.replaceChildren(make('section', 'card wait', make('b', '', found.title), make('p', 'dim', 'Looking up the seasons…')));
+  const wait = make('section', 'card wait', make('b', '', found.title), make('p', 'dim', 'Looking up the seasons…'));
+  place.replaceChildren(backButton('Back to results', back), wait);
   let show;
   try {
     show = await send('show', {title: found.year ? `${found.title} ${found.year}` : found.title});
   } catch (error) {
+    if (!wait.isConnected) return;
     place.replaceChildren(backButton('Back to results', back), make('section', 'card wait', make('p', 'bad', error.message)));
     return;
   }
-  drawShow(show, found, back);
+  if (wait.isConnected) drawShow(show, found, back);  // else the user went on to something else
 }
 
 function backButton(name, press) {

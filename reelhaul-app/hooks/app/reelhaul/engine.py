@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 
 from . import vpn
-from .net import Problem
+from .net import NO_ANSWER, Problem
 
 URL = os.environ.get("ENGINE_URL", "http://reelhaul-app_vpn_1:9091/transmission/rpc")
 SWITCH_DIR = os.environ.get("SWITCH_DIR", "/switch")  # read by engine.sh and vpn.sh
@@ -68,7 +68,7 @@ def call(method, **arguments):
                     _session = error.headers.get("X-Transmission-Session-Id") or ""
                     continue
                 raise Problem("The download engine answered with error %d" % error.code, temporary=True)
-        except (OSError, ValueError):
+        except (*NO_ANSWER, ValueError):
             raise Problem("The download engine is starting", temporary=True)
         if answer.get("result") != "success":
             raise Problem("The download engine: %s" % answer.get("result"))

@@ -9,7 +9,7 @@ import re
 import time
 
 from . import __version__
-from .net import Problem, open_file
+from .net import NO_ANSWER, Problem, open_file
 from .state import config
 
 LATEST = os.environ.get("UPDATES_URL", "https://api.github.com/repos/tmumbra/umbrel-reelhaul/releases/latest")
@@ -48,7 +48,7 @@ def check():
     """The user asked. The newer version, or "" if this is the newest."""
     try:
         look()
-    except (OSError, ValueError, Problem):
+    except (*NO_ANSWER, ValueError, Problem):
         raise Problem("GitHub does not answer. Is the internet on? Try again in a minute") from None
     return found["version"] if number(found["version"]) > number(__version__) else ""
 
@@ -58,7 +58,7 @@ def quietly():
     if config["updates"]:
         try:
             look()
-        except (OSError, ValueError, Problem):
+        except (*NO_ANSWER, ValueError, Problem):
             return min(AGAIN, EVERY)
     return EVERY
 

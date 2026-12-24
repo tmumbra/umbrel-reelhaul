@@ -33,7 +33,7 @@ function lines({jobs, home, arrived}) {
   }
   const local = home.items.filter(each => ['waiting', 'downloading', 'paused'].includes(each.state)).reverse()
     .map(item => ({...item, item, keys: [], jobs: [],
-      said: item.state === 'paused' ? 'Paused' : home.waiting ? (home.vpn ? 'Waiting for VPN' : 'Starting') : !home.on ? 'Waiting, Reelhaul is off' : item.total ? '' : 'Searching'}));
+      said: item.state === 'paused' ? 'Paused' : home.waiting ? (home.vpn ? 'Waiting for VPN' : 'Starting') : !home.on ? 'Waiting, Reelhaul is off' : item.quiet ? 'Nobody is sharing it right now' : item.total ? '' : 'Searching'}));
   const checking = arrived.filter(each => each.state === 'checking')
     .map(each => ({...each, name: each.title, check: each.id, folder: '', keys: ['local:' + each.file], jobs: [], done: 1, total: 1, speed: 0, said: 'Checking it plays'}));
   return [...found.values(), ...local, ...checking];

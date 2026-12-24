@@ -13,7 +13,7 @@ import urllib.request
 
 from . import __version__
 from .names import episode, stem
-from .net import Problem, need_https, open_file, open_keyed
+from .net import NO_ANSWER, Problem, need_https, open_file, open_keyed
 from .state import config, lock, save_config
 
 API = os.environ.get("OPENSUBTITLES_API", "https://api.opensubtitles.com/api/v1")
@@ -145,5 +145,5 @@ def _call(method, path, body=None, signed=False, key=None):
         if error.code in (406, 429):
             raise Problem("Open Subtitles allows no more downloads today. Tomorrow, then.", code=429)
         raise Problem("Open Subtitles is not answering right now", code=error.code)
-    except (urllib.error.URLError, OSError, ValueError):
+    except (*NO_ANSWER, ValueError):
         raise Problem("Open Subtitles cannot be reached right now", temporary=True)

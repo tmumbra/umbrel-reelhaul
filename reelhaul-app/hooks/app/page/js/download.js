@@ -98,15 +98,17 @@ async function search(query) {
   }
   asked = query;
   last = null;
+  let result, draw;
   const said = make('p', 'dim', `Searching ${Object.values(sources).join(', ')}`);
   byId('found').replaceChildren(make('section', 'card wait', make('b', '', query), said));
   const patience = setTimeout(() => (said.textContent = 'Still searching. The first one is always slow, like the first pancake'), 8000);
   try {
     const coming = comingFilm(query);  // a film that is not out yet comes first, with its date
-    let result = await send('search', {query});
+    result = await send('search', {query});
     if (asked !== query) return;
     const page = make('div', 'found-page');
     const {card, show} = resultsCard(query, () => byId('found')?.replaceChildren(page));
+    draw = show;
     show(result);
     page.append(card);
     last = {query, card: page};
@@ -118,7 +120,8 @@ async function search(query) {
       show(result);
     }
   } catch (error) {
-    if (asked === query && !last) byId('found')?.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
+    if (result?.busy.length && draw) draw({...result, busy: [], silent: [...result.silent, ...result.busy]});  // what was found stays, and nobody keeps digging
+    else if (asked === query && !last) byId('found')?.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
   } finally {
     clearTimeout(patience);
   }

@@ -6,7 +6,7 @@ import time
 import urllib.error
 import urllib.request
 
-from .net import USER_AGENT, Problem, open_keyed
+from .net import NO_ANSWER, USER_AGENT, Problem, open_keyed
 from .state import config, problems
 
 _watched = {}        # end of a path -> the names of everybody who saw it to the end
@@ -28,7 +28,7 @@ def call(method, path, url=None, key=None, timeout=20):
     except urllib.error.HTTPError as error:
         raise Problem("Emby did not accept the key" if error.code == 401
                       else "Emby answered with error %d" % error.code, code=error.code)
-    except (OSError, ValueError) as error:
+    except (*NO_ANSWER, ValueError) as error:
         raise Problem("Cannot reach Emby (%s)" % getattr(error, "reason", error))
 
 

@@ -100,6 +100,32 @@ class Extras(Search):
         self.assertEqual([line["coming"] for line in again], [True, True, False])
         self.assertEqual(self.post("/api/missing", {"title": "Nobody"})[0], 400)
 
+    def test_an_episode_that_arrives_starts_no_new_search(self):
+        self.services.shows = {"Cool Show": [[1, n, PAST] for n in (1, 2, 3)]}
+        self.own((1, 1))
+        self.look()
+        self.missing()
+        self.finder.results = [result(1, "Cool.Show.S01E02.1080p", SHOW), result(2, "Cool.Show.S01E03.1080p", SHOW)]
+        self.assertEqual(len(self.post("/api/missing", {"title": "Cool Show", "season": 1, "looks": 0})[1]["result"]), 2)
+        asked = len(self.finder.asked)
+        self.own((1, 2))
+        self.look()
+        lines = self.post("/api/missing", {"title": "Cool Show", "season": 1, "looks": 0})[1]["result"]
+        self.assertEqual([line["episodes"] for line in lines], [[3]])
+        self.assertEqual(len(self.finder.asked), asked)
+        self.assertEqual(self.post("/api/missing", {"title": "Cool Show", "season": 2})[0], 400)
+
+    def test_what_was_not_looked_for_yet_says_so(self):
+        self.services.shows = {"Cool Show": [[1, n, PAST] for n in range(1, 6)]}
+        self.own((1, 1))
+        self.look()
+        self.missing()
+        self.finder.results = []
+        ask = lambda looks: [bool(line.get("later")) for line in self.post("/api/missing", {"title": "Cool Show", "season": 1, "looks": looks})[1]["result"]]
+        self.assertEqual(ask(0), [True] * 4)
+        self.assertEqual(ask(3), [False] * 3 + [True])
+        self.assertEqual(ask(3), [False] * 4)
+
     def test_a_whole_season_is_one_download(self):
         self.finder.results = [result(1, "Cool.Show.S02.1080p", SHOW)] + [result(n + 1, "Cool.Show.S02E0%d.1080p" % n, SHOW) for n in (1, 2, 3)]
         self.engine.finished = False

@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 
 from . import engine, torrent
-from .net import Problem
+from .net import NO_ANSWER, Problem
 
 URL = os.environ.get("FINDER_URL", "http://reelhaul-app_vpn_1:9696")
 START_TIME = float(os.environ.get("FINDER_START_SECONDS", "90"))
@@ -88,7 +88,7 @@ def _ask(path, method="GET", body=None, timeout=30):
         with error:
             # Right after a start it answers, but is not ready: that is worth waiting for.
             raise Problem("The search answered with error %d" % error.code, error.code)
-    except (OSError, ValueError):
+    except (*NO_ANSWER, ValueError):
         raise Slow("The search did not start. Try again in a minute.", temporary=True)
 
 
@@ -188,23 +188,32 @@ class Hunt:
         self.resting = sorted(left_out & {row["name"] for row in rows}) if len(self.rows) < len(rows) else []
         self._answers = {}  # id of a source -> what it found, or None if it did not answer
         self._news = threading.Condition()
+        self._end = time.monotonic() + PATIENCE + 5  # whatever happens to a source, the search is over then
         for row in self.rows:
             threading.Thread(target=self._look, args=(query, row["id"]), daemon=True).start()
 
     def _look(self, query, source_id):
-        answer = _search_one(query, source_id)
-        name = next(row["name"] for row in self.rows if row["id"] == source_id)
-        _misses[name] = _misses.get(name, 0) + 1 if answer is None else 0
-        if _misses[name] >= 2:
-            _resting[name] = time.monotonic() + REST_SOURCE
-        with self._news:
-            self._answers[source_id] = answer
-            self._news.notify_all()
+        answer = None
+        try:
+            answer = _search_one(query, source_id)
+            name = next(row["name"] for row in self.rows if row["id"] == source_id)
+            _misses[name] = _misses.get(name, 0) + 1 if answer is None else 0
+            if _misses[name] >= 2:
+                _resting[name] = time.monotonic() + REST_SOURCE
+        finally:  # a source that is not counted as done would be waited for
+            with self._news:
+                self._answers[source_id] = answer
+                self._news.notify_all()
 
-    def wait(self, known=None):
-        """Until every source is done, or until there are more than `known` results."""
+    def wait(self, known=None, seconds=None):
+        """Until every source is done, until there are more than `known` results, or for some seconds. Never longer than a search may take."""
+        left = max(0, self._end - time.monotonic())
         with self._news:
-            self._news.wait_for(lambda: len(self._answers) == len(self.rows) or (known is not None and len(self._found()) > known))
+            self._news.wait_for(lambda: len(self._answers) == len(self.rows) or (known is not None and len(self._found()) > known),
+                                left if seconds is None else min(left, seconds))
+            if time.monotonic() >= self._end:
+                for row in self.rows:
+                    self._answers.setdefault(row["id"], None)
             return self
 
     def _found(self):
@@ -253,5 +262,5 @@ def _follow(link):
         with error:
             target = error.headers.get("Location") or ""
             return target if target.startswith("magnet:") else ""
-    except (OSError, ValueError):
+    except (*NO_ANSWER, ValueError):
         return ""
