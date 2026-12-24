@@ -100,6 +100,14 @@ class Mac(unittest.TestCase):
         process.wait(10)
         self.assertTrue(all(self.gone(number) for number in numbers))
 
+    def test_a_film_in_the_making_ends_with_the_app_too(self):
+        making = "import signal, subprocess; one = subprocess.Popen(['/bin/sleep', '60']); one.send_signal(signal.SIGSTOP); open(%r, 'w').write(str(one.pid)); print('ready'" % self.notes["run"]
+        process, _ = self.launch("-c", ONLY_TOOLS.replace("print('ready'", making))
+        film = self.number("run")
+        process.stdin.close()
+        process.wait(10)
+        self.assertTrue(self.gone(film))
+
     def test_leftovers_of_a_crash_are_ended_and_nothing_else(self):
         process, _ = self.launch("-c", ONLY_TOOLS)
         left = self.turn_on("run")

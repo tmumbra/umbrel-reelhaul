@@ -26,8 +26,8 @@ class MacFolders(test_home.LocalApp):
 
     def test_a_new_mac_saves_in_downloads_itself(self):
         status = self.get("/api/status")
-        self.assertEqual(status["folders"], {"movie": "", "tv": "", "music": "", "other": ""})
-        self.assertEqual(status["folder_groups"], [[["movie", "tv", "music", "other"], ""]])
+        self.assertEqual(status["folders"], {"movie": "", "tv": "", "music": "", "books": "", "other": ""})
+        self.assertEqual(status["folder_groups"], [[["movie", "tv", "music", "books", "other"], ""]])
         self.on()
         self.add("Some.Film.2011", ("Some.Film.2011/Some.Film.2011.1080p.mkv", EPISODE), ("Some.Film.2011/English.srt", SUBTITLE))
         self.assertIn("Some Film (2011)/Some.Film.2011.1080p.mkv", self.item("done")["files"])
@@ -57,7 +57,7 @@ class MacFolders(test_home.LocalApp):
     def test_each_kind_may_get_its_own_folder_and_two_may_share_one(self):
         self.assertEqual(self.post("/api/folder", {"folders": {"movie": "Films", "tv": "Films", "music": "Music"}})[0], 200)
         status = self.get("/api/status")
-        self.assertEqual(status["folder_groups"], [[["movie", "tv"], "Films"], [["music"], "Music"], [["other"], ""]])
+        self.assertEqual(status["folder_groups"], [[["movie", "tv"], "Films"], [["music"], "Music"], [["books", "other"], ""]])
         self.on()
         self.add("Some.Show.S01E02", ("Some.Show.S01E02.720p.mkv", EPISODE))
         self.assertEqual(self.item("done")["files"], ["Films/Some Show/Season 01/Some.Show.S01E02.720p.mkv"])

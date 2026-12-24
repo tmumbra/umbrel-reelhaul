@@ -255,6 +255,8 @@ class AppTest(unittest.TestCase):
         self.temp.cleanup()
 
     def start(self, **settings):
+        if self.app and self.app.poll() is None:
+            self.stop()
         with ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as free:
             port = free.server_port
         self.url = "http://127.0.0.1:%d" % port

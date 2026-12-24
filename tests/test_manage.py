@@ -97,10 +97,10 @@ class Manage(HomeTest):
         self.stop()
         self.start()
         self.assertEqual(self.get("/api/status")["folders"],
-                         {"movie": "Films", "tv": "Media/Series", "music": "Music", "other": "Other"})
+                         {"movie": "Films", "tv": "Media/Series", "music": "Music", "books": "Audiobooks", "other": "Other"})
 
     def test_bad_folders_are_refused(self):
-        bad = [("movie", "../x"), ("music", "TV/Songs"), ("books", "Books")]
+        bad = [("movie", "../x"), ("music", "TV/Songs"), ("comics", "Comics")]
         if sys.platform != "darwin":  # a Mac may save into the main folder itself, and kinds may share one there
             bad += [("movie", ""), ("movie", "TV")]
         for kind, folder in bad:

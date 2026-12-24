@@ -207,7 +207,7 @@ class Pieces(Private):
         self.assertIn("tonemap", picture[1])
         self.assertNotIn("tonemap", pieces._picture_by_processor({"codec": "vc1", "rest": ", yuv420p(tv, bt709), 1920x1080"})[1][1])
 
-    def test_put_io_plays_only_on_an_umbrel_and_only_what_is_there(self):
+    def test_put_io_plays_only_when_it_is_connected_and_only_what_is_there(self):
         state.config["putio_key"] = "k"
         row = {"key": "putio:7", "source": "putio", "id": "7", "name": "Far.Film.2003.mkv", "kind": "movie", "title": "Far Film", "year": "2003", "season": 0, "episode": 0, "extra": "",
                "size": 5, "ready": True, "have": False, "copy": False, "created": "", "subtitles": []}
@@ -215,12 +215,13 @@ class Pieces(Private):
         state.videos.clear()
         state.videos.update({"putio:7": row, "putio:8": dict(row, key="putio:8", have=True)})
         try:
-            paths.ON_MAC = True
-            self.assertEqual(catalog.away(), [])
-            with self.assertRaises(Problem):
-                watch._video("putio:7")
-            paths.ON_MAC = False
-            self.assertEqual([each["key"] for each in share.library()], ["putio:7"])  # the other one is on the disk already
+            for paths.ON_MAC in (True, False):
+                state.config["putio_key"] = ""
+                self.assertEqual(catalog.away(), [])
+                with self.assertRaises(Problem):
+                    watch._video("putio:7")
+                state.config["putio_key"] = "k"
+                self.assertEqual([each["key"] for each in share.library()], ["putio:7"])  # the other one is on the disk already
             self.assertEqual(watch._title("putio:7"), "Far Film")
             with self.assertRaises(Problem):
                 watch._video("putio:9")
@@ -259,8 +260,8 @@ class Sharing(Private):
             if not path.startswith("/api/files") and not path.startswith("/api/status"):
                 self.assertEqual(self.ask(path)[0], 404, path)
         status = json.loads(self.ask("/api/status")[1])
-        self.assertEqual(set(status), {"player", "subtitles", "tv", "mac", "converts", "live", "cast", "now", "continuing"})
-        for action in ("/api/connect", "/api/delete", "/api/options", "/api/share", "/api/feed", "/api/add", "/api/live/add", "/api/live/remove", "/api/live/hide", "/api/live/rename", "/api/live/favourite", "/api/live/streams", "/api/live/eyes/save", "/api/live/eyes/remove"):
+        self.assertEqual(set(status), {"player", "subtitles", "tv", "mac", "converts", "live", "cast", "now", "continuing", "version", "sounds"})
+        for action in ("/api/connect", "/api/delete", "/api/options", "/api/share", "/api/feed", "/api/add", "/api/live/add", "/api/live/remove", "/api/live/hide", "/api/live/rename", "/api/live/streams", "/api/live/eyes/save", "/api/live/eyes/remove"):
             self.assertEqual(self.ask(action, {})[0], 404, action)
 
     def test_only_movies_and_shows_are_listed_and_a_weaker_copy_is_left_out(self):
@@ -288,7 +289,7 @@ class Sharing(Private):
 
     def test_every_page_a_tv_asks_for_is_there(self):
         """A module that is not on the list would leave the TV with an empty page."""
-        page, seen, wanted = os.path.join(APP, "page"), set(), ["tv.js"]
+        page, seen, wanted = os.path.join(APP, "page"), set(), ["tv.js", "web.js"]
         while wanted:
             name = wanted.pop()
             if name not in seen:
@@ -296,9 +297,10 @@ class Sharing(Private):
                 self.assertEqual(self.ask("/js/" + name)[0], 200, name)
                 with open(os.path.join(page, "js", name)) as f:
                     wanted += re.findall(r"from '\./([\w-]+\.js)'", f.read())
-        with open(os.path.join(page, "tv.html")) as f:
-            for name in re.findall(r'(?:href|src)="([\w/.-]+)"', f.read()):
-                self.assertEqual(self.ask("/" + name)[0], 200, name)
+        for each in ("tv.html", "web.html"):
+            with open(os.path.join(page, each)) as f:
+                for name in re.findall(r'(?:href|src)="([\w/.-]+)"', f.read()):
+                    self.assertEqual(self.ask("/" + name)[0], 200, name)
 
     def test_other_videos_have_their_own_name_and_books_stay_out(self):
         def other(name):

@@ -76,7 +76,7 @@ class Shows(AppTest):
     def test_the_overview_extras_answer(self):
         code, answer = self.post("/api/shelf", {})
         self.assertEqual(code, 200)
-        self.assertEqual(set(answer["result"]), {"continuing", "space", "copies", "sets"})
+        self.assertEqual(set(answer["result"]), {"continuing", "places", "seen", "list", "space", "copies", "sets"})
         self.assertEqual(self.post("/api/calendar", {})[0], 200)
 
 
