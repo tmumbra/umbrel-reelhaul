@@ -4,7 +4,7 @@
 
 **Plato had shadows on a cave wall. You have Emby.**
 
-Reelhaul manages the media on your home server or your Mac: what you have, what is missing, and what is on its way. You watch in Emby.
+Reelhaul manages the media on your home server or your Mac: what you have, what is missing, and what is on its way. Watch on the Mac, on any screen at home, or in Emby.
 
 ![Reelhaul for Mac, with example media](docs/pictures/mac-overview.png)
 
@@ -22,13 +22,21 @@ Both are complete, and neither needs the other. New here? Read [the guide for id
 | Umbrel | Mac |
 | --- | --- |
 | ![Overview on Umbrel](docs/pictures/umbrel-overview.png) | ![Settings on a Mac](docs/pictures/mac-settings.png) |
-| **Overview:** your numbers, problems only when there are any, what is downloading, and your newest titles | **Settings:** four groups. On a Mac, one folder for everything |
+| **Overview:** one line that says whether everything is well, what is downloading, and your newest titles | **Settings:** four groups. On a Mac, one folder for everything |
 | ![Downloads](docs/pictures/downloads.png) | ![Movies](docs/pictures/library.png) |
-| **Downloads:** one small field to search or paste a link. What is downloading, up next and ready, in the same rows | **Library:** posters, a search, and filters that only appear when they hold something |
+| **Downloads:** one small field to search or paste a link. What is downloading, up next and ready, in the same rows | **Library:** posters, whole and without frames |
 | ![Dark](docs/pictures/dark.png) | ![The welcome, with three steps](docs/pictures/welcome.png) |
-| **Dark**, in the same 70s colors | **Welcome:** three steps, about a minute |
+| **Dark**, in the same 70s colors | **Welcome:** three short lines |
 
-**On your TV, tablet and phone at home:**
+**Sofa mode on the Mac, and the same look on your tablet and phone at home:**
+
+![Home in sofa mode](docs/pictures/sofa.png)
+
+**Music and audiobooks:**
+
+![Music](docs/pictures/music.png)
+
+**On a TV:**
 
 ![The page for your other screens](docs/pictures/tv.png)
 
@@ -41,8 +49,10 @@ Both are complete, and neither needs the other. New here? Read [the guide for id
 - **Ready to watch:** with Emby connected, Reelhaul checks that a new video opens and is not too short, and only then tells you. If it is faulty, it looks for another version
 - **Schedule and follow:** choose a title that is not available yet, and Reelhaul downloads it when it is. Follow a show, and every new episode downloads by itself. Each title has its own quality, and can go to Put.io or Offcloud instead
 - **Feed:** paste a feed from a site where you follow shows. What appears in it from now on downloads by itself
-- **Watch on a Mac:** press Play. Subtitles in your language, the film goes on where it stopped, the next episode follows, and AirPlay sends it to an Apple TV, or a Chromecast plays it with your phone as the remote
+- **Watch on a Mac:** press **Sofa mode**, then Play. Only the film, with subtitles when you choose them. It goes on where it stopped, the next episode follows, and AirPlay sends it to an Apple TV, or a Chromecast plays it with your phone as the remote
 - **Watch on other screens:** turn it on, and open reelhaul.local (Mac) or umbrel.local:7336 (Umbrel) on a TV, iPad or phone at home. Your streams are there too. It plays, and takes a magnet link to download at home. Settings and keys stay where they are. The Umbrel plays its own films and those on Put.io. It sends a film as it is when the screen can play it, and makes it fit when it cannot
+- **Music and audiobooks:** they play in Reelhaul, with playlists you make yourself. A book goes on where you stopped
+- **Put.io:** on the Mac, watch what is there without a download, or bring it home
 - **Streams:** paste the link of a list you have. Reelhaul comes without any, and never looks for one. When a stream stops, the next one goes on by itself. Nothing is recorded
 - **Shows by season:** search a show, see what is out, what you have and what comes next. Films that are not out yet can be scheduled
 - **Calendar, Continue watching, Complete the set:** what comes soon, what you were watching, and the missing films of a series you have

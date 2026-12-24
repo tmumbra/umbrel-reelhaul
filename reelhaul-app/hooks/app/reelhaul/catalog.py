@@ -2,10 +2,10 @@
 import threading
 import time
 
-from . import cleanup, emby, library, paths
+from . import cleanup, emby, library
 from .clouds import CLOUDS
 from .identify import agree
-from .names import folder_name, norm
+from .names import PLAIN, folder_name, norm
 from .net import Problem
 from .state import config, jobs, load, lock, problems, save_config, save_videos, videos, view
 
@@ -76,21 +76,21 @@ def suggest_all():
 
 
 def _plain_kind(row):
-    """"music" or "other", when it is that by itself or because the user moved it there."""
+    """One of PLAIN, when it is that by itself or because the user moved it there."""
     kind = config["moved"].get(row["key"], row.get("plain", ""))
-    return kind if kind in ("music", "other") else ""
+    return kind if kind in PLAIN else ""
 
 
 def move(keys, kind):
     """The user put these cloud files in another group."""
-    if not isinstance(keys, list) or not keys or kind not in ("movie", "tv", "music", "other"):
+    if not isinstance(keys, list) or not keys or kind not in ("movie", "tv", *PLAIN):
         raise Problem("Select something first")
     with lock:
         rows = [videos.get(str(key)) for key in keys]
         if None in rows:
             raise Problem("The list has changed. Select the items again.")
         if kind in ("movie", "tv") and any(row.get("plain") for row in rows):
-            raise Problem("There is no film in it, so it can only be Music or Other")
+            raise Problem("There is no film in it, so it can only be Music, Audiobooks or Other")
         before = config["moved"]
         config["moved"] = dict({key: value for key, value in before.items() if key in videos}, **{row["key"]: kind for row in rows})
         try:
@@ -178,8 +178,8 @@ def at_home():
 
 
 def away():
-    """What an Umbrel can play straight from Put.io. A film that is on the disk too counts once, as the one on the disk."""
-    if paths.ON_MAC or not config["putio_key"]:
+    """What can be played straight from Put.io, for whoever connected it. A film that is on the disk too counts once, as the one on the disk."""
+    if not config["putio_key"]:
         return []
     with lock:
         return [dict(row, file=row["key"]) for row in videos.values() if row["source"] == "putio" and row["ready"] and not _plain_kind(row)
@@ -188,7 +188,7 @@ def away():
 
 def look_away():
     """A screen shows what there is. When nobody opened Reelhaul for a while, Put.io is asked again, and the screen does not wait for it."""
-    if paths.ON_MAC or not config["putio_key"] or time.time() - max(view["checked"], _looked[0]) < 600:
+    if not config["putio_key"] or time.time() - max(view["checked"], _looked[0]) < 600:
         return
     _looked[0] = time.time()
     threading.Thread(target=refresh, args=("putio",), daemon=True).start()

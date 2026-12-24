@@ -15,7 +15,7 @@ let drawn = '';
 
 export const scheduleCard = () => card;
 
-const TEXTS = {movie: 'Downloads once, as soon as a proper copy is available.', tv: 'Downloads every new episode from now on.'};
+const TEXTS = {movie: 'Comes home once, as soon as a decent copy exists', tv: 'Every new episode comes home by itself. Like a good dog'};
 
 /** "Season 2, Episodes 3 and 5" */
 function chosen(only) {

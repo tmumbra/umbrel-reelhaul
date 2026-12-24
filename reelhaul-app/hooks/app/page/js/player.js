@@ -4,19 +4,35 @@ import {send} from './api.js';
 import {icon} from './art.js';
 import {button, make} from './dom.js';
 import {feed} from './feed.js';
-import {curtain, whileStuck} from './loom.js';
+import {curtainIfSlow, whileStuck} from './loom.js';
 import {cover} from './pictures.js';
 import {clock, slider} from './remote.js';
 import {findScreens, shareCard} from './screens.js';
 import {store} from './store.js';
+import {about} from './theatre.js';
 import {joinWall} from './wall.js';
 
 let playing = null;  // what is open: {key, video, box, film or live, ...}
 const app = window.webkit?.messageHandlers?.reelhaul;  // the small Mac app around the page
-const SIZES = {small: 'Small', middle: 'Medium', large: 'Large'};
+const screen = (sessionStorage.screen ||= Math.random().toString(36).slice(2));  // this window, also after a reload
 const keep = (name, value) => (value === undefined ? localStorage.getItem(name) : localStorage.setItem(name, value));
 
-export const canPlay = file => Boolean(store.status?.player) && (file.source === 'Local' || (store.status.tv && file.source === 'Put.io')) && file.videos > 0;
+export const canPlay = file => Boolean(store.status?.player) && (file.source === 'Local' || (file.source === 'Put.io' && file.ready !== false && !file.have)) && file.videos > 0;
+
+/** A film that the viewer looks at gets ready a little, so that Play is quick. Resting on it for a moment is enough. */
+let glance = 0, glanced = '';
+export function soon(key, page = false) {
+  clearTimeout(glance);
+  if (!store.status?.player || !key?.startsWith('putio:') || key + page === glanced || playing) return;
+  glance = setTimeout(() => {
+    glanced = key + page;
+    send('watch/soon', {key, page, hevc: hasHevc(document.createElement('video'))}).catch(() => (glanced = ''));
+  }, 300);
+}
+for (const what of ['pointerover', 'focusin']) addEventListener(what, ({target}) => {
+  const link = target.closest?.('a[href^="#play/"]');
+  if (link) soon(decodeURIComponent(link.getAttribute('href').split('/')[1]));
+});
 
 /** `go` goes on where the film stopped, without the question. */
 export const playAddress = (file, go = false) => '#play/' + encodeURIComponent(file.key) + (go ? '/go' : '');
@@ -104,25 +120,33 @@ function build(key) {
   const mute = round('sound', 'Mute', () => setMuted(!video.muted));
   const texts = round('captions', 'Subtitles and sound', () => toggleMenu('texts'));
   const where = round('cast', 'Watch on', () => toggleMenu('where'));
+  const chapters = round('list', 'Pick an episode', () => toggleMenu('chapters'));
+  chapters.hidden = true;
   const small = round('small', 'Small window', toggleSmall);
   const full = round('full', 'Full screen', toggleFull);
   texts.hidden = where.hidden = true;
   small.hidden = !app && !canFloat(video);
   full.hidden = !fullable(video);
-  const track = make('div', 'track', line, peek), sofa = store.status.tv;
+  const track = make('div', 'track', line, peek);
   const back = round('back10', 'Back 10 seconds', () => skip(-10)), ahead = round('ahead10', 'Ahead 10 seconds', () => skip(10));
-  const bar = make('div', 'player-bar', ...(sofa ? [track, make('div', 'keys', passed, make('div', 'icons', texts, back, play, ahead, mute, volume, where, small, full), left)] : [play, passed, track, left, mute, volume, texts, where, small, full]));
-  if (sofa) for (const [knob, words] of [[texts, 'What did they say?'], [back, 'Wait, what?'], [ahead, 'Boring bit'], [mute, 'Pardon?'], [where, 'Over there'], [small, 'Tiny cinema'], [full, 'Big cinema']]) knob.dataset.say = words;
+  const stop = button('stop', 'Stop', leave);  // straight back to the page, like Escape
+  const bar = make('div', 'player-bar console',
+    make('div', 'console-keys', make('div', 'left-keys', stop, mute, volume), make('div', 'mid-keys', back, play, ahead), make('div', 'right-keys', chapters, texts, where, small, full)),
+    make('div', 'console-line', passed, track, left));
   const menu = make('div', 'player-menu');
   menu.hidden = true;
-  const box = make('div', '', video, words, make('div', 'player-top', round('back', 'Back', leave), title), said, menu, bar);
+  const box = make('div', '', video, words, make('div', 'player-top', wayBack(leave, full), title), said, menu, bar);
   box.id = 'player';
+  const hop = button('hop', '', jumpOver);  // over the tune, or over what you saw last time. It comes and goes with the controls
+  hop.hidden = true;
+  box.append(hop);
   document.body.append(box);
-  if (sofa) whileStuck(box);
+  whileStuck(box);
   document.body.classList.add('watching');
-  playing = {key, video, box, menu, bar, title, words, said, passed, left, line, volume, play, mute, texts, where, small, full, peek, timers: [], air: false, menuName: '', screens: null, cards: []};
+  playing = {hop, chapters, key, video, box, menu, bar, title, words, said, passed, left, line, volume, play, mute, texts, where, small, full, peek, timers: [], air: false, menuName: '', screens: null, cards: []};
   video.onclick = () => (playing.menuName ? toggleMenu('') : matchMedia('(pointer: coarse)').matches ? box.classList.toggle('quiet') : toggle());
   video.ondblclick = toggleFull;
+  if (!store.status.tv) box.addEventListener('click', event => event.detail && event.target.closest('button')?.blur());  // after a click the space bar belongs to the film again
   line.onmousemove = event => {
     const {left: start, width} = line.getBoundingClientRect();
     showPeek((event.clientX - start) / width);
@@ -141,23 +165,31 @@ function build(key) {
   }
   quietBar();
   setVolumeLine();
-  if (!store.status.tv) listen();
+  if (!store.status.tv && !store.status.guest) listen();
   return playing;
 }
 
-/** The bar and the pointer leave after two seconds, and come back when the pointer moves. */
+/** The bar and the pointer leave after a moment, and come back when the pointer moves. */
 function quietBar() {
   const {box, video} = playing;
   let timer = 0;
   const wake = () => {
     box.classList.remove('quiet');
     clearTimeout(timer);
-    timer = setTimeout(() => !video.paused && !playing?.menuName && !playing?.line.held && box.classList.add('quiet'), 2200);
+    const rest = () => {  // the picture belongs to the film: also in a pause, and a forgotten menu closes
+      if (playing?.box !== box) return;
+      if (playing.line.held || playing.volume.held) return void wake();
+      if (playing.menuName) toggleMenu('');
+      clearTimeout(timer);
+      box.classList.add('quiet');
+      if (store.status.tv && box.contains(document.activeElement)) document.activeElement.blur();  // OK on the remote is Play again
+    };
+    timer = setTimeout(rest, playing?.menuName ? 5000 : video.paused ? 3000 : 1500);
   };
   ['pointermove', 'keydown'].forEach(name => box.addEventListener(name, wake));
   playing.wake = wake;
-  video.addEventListener('play', wake);
-  video.addEventListener('pause', () => box.classList.remove('quiet'));
+  box.classList.add('quiet');  // a film begins with nothing but the film
+  video.addEventListener('pause', wake);
 }
 
 /** A film in pieces begins somewhere in the middle, so its own clock begins there too. This is the place in the whole film. */
@@ -177,7 +209,25 @@ function draw() {
   if (!line.held) passed.textContent = clock(at);
   left.textContent = all ? '-' + clock(all - at) : '';
   line.show(all ? at / all : 0);
+  const part = film?.skip?.find(({from, to, what}) => at >= from && at < to - 1 && (what !== 'end' || playing.next || all - to > 20)), look = part && !playing.offer ? part.what + part.to : '';
+  if (look !== playing.partLook) {
+    Object.assign(playing, {part: look ? part : null, partLook: look});
+    playing.hop.hidden = !look;
+    clearTimeout(playing.hopTimer);
+    playing.hop.classList.toggle('fresh', Boolean(look));  // it shows itself for a few seconds, and after that only with the other buttons
+    if (look) playing.hopTimer = setTimeout(hop => hop.classList.remove('fresh'), 8000, playing.hop);
+    if (look) playing.hop.replaceChildren(part.what === 'recap' ? 'I remember all that' : part.what === 'tune' ? 'Skip the tune' : all - part.to > 20 ? 'Skip the names' : 'One more. Just one', icon('onward'));
+  }
   if (film) offerNext(all && all - at);
+}
+
+/** Over the tune, over what you saw last time, or over the names at the end: to the scene after them, or to the next episode. */
+function jumpOver() {
+  const {part, film, next} = playing || {};
+  if (!part) return;
+  if (part.what !== 'end' || length() - part.to > 20) return seek(part.to);
+  send('watch/where', {key: film.key, seconds: film.duration, duration: film.duration}).catch(() => {});  // seen
+  location.replace(playAddress(next));
 }
 
 function showPeek(part) {
@@ -203,7 +253,7 @@ function say(text, ...more) {
   clearTimeout(playing.saying);
   said.replaceChildren(make('span', '', text), ...more);
   said.hidden = !text;
-  if (text) playing.saying = setTimeout(() => (said.hidden = true), more.length ? 9000 : 5000);
+  if (text) playing.saying = setTimeout(() => (said.hidden = true), more.length ? (store.status.tv ? 9000 : 12000) : store.status.tv ? 5000 : 3000);
 }
 
 // ---------- the buttons ----------
@@ -251,13 +301,44 @@ function setVolumeLine() {
 export const fullNow = () => document.fullscreenElement || document.webkitFullscreenElement;
 export const fullable = video => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled || video?.webkitEnterFullscreen);
 
+let wide = false;  // the window of the Mac app fills the screen, which only the app knows
+export const isFull = () => Boolean(fullNow() || wide);
+export function leaveFull() {
+  if (fullNow()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else if (wide) app.postMessage({full: false});
+}
+
+/** Back, for the corner on the left. In full screen there is only the film: no arrow and no title, and Escape leaves. `full` is the other button for it. */
+export function wayBack(back, full) {
+  const arrow = round('back', 'Back', back);
+  arrow.dress = () => {
+    arrow.hidden = isFull();
+    arrow.closest('#player')?.classList.toggle('alone', isFull());
+    full.look(isFull() ? 'unfull' : 'full', isFull() ? 'Exit full screen' : 'Full screen');
+    if (full.dataset.say) full.dataset.say = isFull() ? 'Back to normal' : 'Big cinema';
+  };
+  setTimeout(arrow.dress);
+  return arrow;
+}
+function dressAll() {
+  document.querySelectorAll('.player-top .knob').forEach(each => each.dress?.());
+}
+for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, dressAll);
+addEventListener('windowfull', ({detail}) => {
+  wide = detail === true;
+  dressAll();
+});
+
 function toggleFull() {
   if (playing.isSmall) toggleSmall();
   toggleFullOf(playing.box, playing.video);
 }
 
 export function toggleFullOf(box, video) {
-  if (fullNow()) return void (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  if (isFull()) {
+    if (playing) playing.staysOpen = true;
+    return leaveFull();
+  }
   const go = box.requestFullscreen || box.webkitRequestFullscreen;
   if (go && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) Promise.resolve(go.call(box)).catch(() => {});
   else video?.webkitEnterFullscreen?.();  // an iPhone fills the screen with the video alone
@@ -269,6 +350,7 @@ const canFloat = video => Boolean(document.pictureInPictureEnabled || video.webk
 function toggleSmall() {
   const {video, box, small} = playing;
   if (app) {
+    if (wide) return leaveFull();  // a window that fills the screen first becomes a window again
     playing.isSmall = !playing.isSmall;
     if (playing.isSmall && fullNow()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     app.postMessage({small: playing.isSmall});
@@ -286,14 +368,10 @@ function toggleSmall() {
 export async function showPlayer(key, go = false) {
   const now = build(key);
   const {video, title} = now;
-  const veil = store.status.tv ? curtain(now.box) : null;  // the stripes, for a moment, while the film gets ready
-  if (veil) {
-    now.bar.prepend(title);
-    now.veil = veil;
-    veil.seen.then(() => setTimeout(veil.end, 20000));
-  }
+  const veil = curtainIfSlow(now.box);  // the wheel, only when the film is not there at once
+  now.veil = veil;
   try {
-    const film = await send('watch', {key, hevc: hasHevc(video), ...(go === 'new' ? {at: 0} : {})});
+    const film = await send('watch', {key, screen, hevc: hasHevc(video), ...(go === 'new' ? {at: 0} : {})});
     if (playing !== now) return void send('watch/stop', {id: film.id}).catch(() => {});  // the viewer left before it opened
     use(film);
     title.textContent = document.title = film.title;
@@ -304,16 +382,17 @@ export async function showPlayer(key, go = false) {
     video.addEventListener('error', () => cannot(now));
     video.addEventListener('playing', () => setTimeout(() => video.currentTime > 1 && !video.videoWidth && cannot(now), 3000));  // only sound: this screen does not know the picture
     now.texts.hidden = false;
+    now.chapters.hidden = episodesOf(film).length < 2;
     now.where.hidden = Boolean(store.status.tv) && !store.status.cast && !window.WebKitPlaybackTargetAvailabilityEvent;
-    if (veil) {
+    {
       await veil.seen;
       if (playing !== now) return;
       video.addEventListener('playing', veil.end, {once: true});
       video.addEventListener('error', veil.end, {once: true});
     }
-    if (film.at > 60 && !go) {
-      veil?.end();
-      askResume(film);
+    if (film.at > 60 && !go) {  // no question: the film goes on, and starting over is one press away
+      begin(film.at);
+      say(`Where you nodded off, ${clock(film.at)}`, button('', 'Start over', () => (say(''), seek(0))));
     } else begin(go === 'new' ? 0 : film.at || 0);
   } catch (error) {
     veil?.end();
@@ -324,14 +403,16 @@ export async function showPlayer(key, go = false) {
 /** This film, in this form, is what the video shows. */
 function use(film, at = film.at) {
   const {video} = playing;
-  const wish = keep('words');
+  const [wish, role = ''] = (film.choice?.words ?? keep('words') ?? '').split('/'), before = playing.film?.key === film.key ? playing.shown : undefined;  // this show, as it was chosen last time, on every screen
   video.querySelectorAll('track').forEach(track => track.remove());
   for (const {track, grows} of playing.film?.texts || []) if (grows && track) track.mode = 'disabled';
   playing.fed?.stop();
   playing.fed = null;
   playing.film = Object.assign(film, {at});
   playing.shown = null;
-  const chosen = wish === 'off' ? null : film.texts.find(text => text.language && text.language === wish) || (film.texts[0] && wanted(film.texts[0].language, film) ? film.texts[0] : null);
+  const mine = film.texts.filter(text => (text.language || 'on') === wish), first = film.texts[0];
+  const chosen = before !== undefined ? film.texts.find(text => text.file === before?.file) : wish === 'off' ? null  // a jump or another sound changes nothing about the words
+    : mine.find(text => text.role === role) || mine.find(text => text.role !== 'signs') || (first && first.role !== 'signs' && wanted(first.language, film) ? first : null);
   film.texts.forEach(text => addTrack(text, text === chosen));
   const now = playing;
   if (!film.direct && fedByHand) now.fed = feed(video, film.src, () => cannot(now));
@@ -359,7 +440,7 @@ async function makeFrom(seconds) {
         await new Promise(done => setTimeout(done, 350));
         if (playing !== now) return;
       } while (now.aim !== target);
-      film = await send('watch', {key: now.key, at: target, sound: now.film.sound, convert: Boolean(now.converted), hevc: hasHevc(video), instead: now.film.id});
+      film = await send('watch', {key: now.key, screen, at: target, sound: now.film.sound, convert: Boolean(now.converted), hevc: hasHevc(video), instead: now.film.id});
       if (playing !== now) return void send('watch/stop', {id: film.id}).catch(() => {});
       if (now.aim !== target) now.film.id = film.id;  // the viewer is already on the way to another place
       else {
@@ -386,26 +467,13 @@ function begin(seconds) {
   });
 }
 
-function askResume(film) {
-  const question = make('div', 'player-ask', make('b', '', 'Where were we?'), make('div', 'pair',
-    button('', 'Start over', () => answer(0)), button('main', `Resume at ${clock(film.at)}`, () => answer(film.at))));
-  const answer = seconds => {
-    fadeOut(question);
-    playing.question = null;
-    begin(seconds);
-  };
-  playing.question = {yes: () => answer(film.at)};
-  startAt(film.at);  // the picture behind the question is the right one already
-  playing.box.append(question);
-}
-
 /** This screen does not show the picture as it is. The Mac or the Umbrel makes one that every screen shows. */
 async function cannot(now) {
   if (playing !== now || !now.video.getAttribute('src') || now.aim !== undefined) return;
   const at = now.video.currentTime ? place() : now.film.at || 0;
   if (now.base) {  // that address does not work: on with the film here
     now.base = '';
-    say('That screen could not reach this Mac');
+    say('That screen does not hear this Mac. Same Wi-Fi?');
     use(now.film, at);
     return begin(at);
   }
@@ -414,13 +482,13 @@ async function cannot(now) {
     return playing === now && makeFrom(at);
   }
   if (now.converted || (store.status.tv && !store.status.converts)) {
-    return (now.title.textContent = store.status.mac === false ? 'This screen cannot play this film. Emby can' : 'This film does not play here');
+    return (now.title.textContent = store.status.mac === false ? 'This screen cannot play this film. Emby can' : 'This film refuses to perform here');
   }
   now.converted = true;
-  say('One moment, Reelhaul makes it fit this screen');
+  say('One moment. Taking it in at the waist for this screen');
   try {
     const old = now.film.id;
-    const film = await send('watch', {key: now.key, convert: true, at, sound: now.film.sound, ...(now.film.pieces ? {instead: old} : {})});
+    const film = await send('watch', {key: now.key, screen, convert: true, at, sound: now.film.sound, ...(now.film.pieces ? {instead: old} : {})});
     if (!now.film.pieces) send('watch/stop', {id: old}).catch(() => {});
     if (playing !== now) return;
     use(film, at);
@@ -448,7 +516,8 @@ function startAt(seconds) {
 function remember() {
   const {film, video} = playing || {};
   if (!film || !video.currentTime || playing.question || playing.aim !== undefined) return;
-  send('watch/where', {key: film.key, seconds: place(), duration: film.duration || length() || 0}).catch(() => {});
+  send('watch/where', {key: film.key, seconds: place(), duration: film.duration || length() || 0})
+    .then(found => found?.skip && (film.skip = found.skip)).catch(() => {});  // the tune may have been found meanwhile
 }
 
 /** The next episode of the same show, or nothing. */
@@ -458,6 +527,33 @@ function after(film) {
   return store.files.filter(file => canPlay(file) && file.kind === 'tv' && file.title === now.title && !file.extra && !file.worse
     && (file.season > now.season || (file.season === now.season && file.episode > now.episode)))
     .sort((a, b) => a.season - b.season || a.episode - b.episode)[0] || null;
+}
+
+const episodesOf = film => {
+  const now = store.files.find(file => file.key === film.key);
+  return now?.episode ? store.files.filter(file => canPlay(file) && file.kind === 'tv' && file.title === now.title && !file.extra && !file.worse).sort((a, b) => a.season - b.season || a.episode - b.episode) : [];
+};
+/** Every episode, without leaving the film. The one that plays is in the middle, and a tick says what was seen. */
+async function drawChapters() {
+  const now = playing, {menu, film} = now, list = episodesOf(film);
+  const fillIn = (names, places, seen) => {
+    let season;
+    menu.replaceChildren(...list.flatMap(file => {
+      const name = names[`${file.season}.${file.episode}`]?.name, [at, all] = places[file.key] || [];
+      const line = item(file.key === film.key, `${file.episode}. ${name || 'Episode ' + file.episode}`, file.key === film.key ? 'You are here' : at ? `${Math.max(1, Math.round((all - at) / 60))} min left` : seen.includes(file.key) ? 'Seen it' : '', () => {
+        toggleMenu('');
+        if (file.key !== film.key) remember(), location.replace(playAddress(file, true));
+      });
+      const heads = file.season === season ? [] : [make('h3', '', file.season ? `Season ${file.season}` : 'Specials')];
+      season = file.season;
+      return [...heads, line];
+    }));
+    const here = menu.querySelector('.on');
+    if (here) menu.scrollTop = here.offsetTop - menu.clientHeight / 2;
+  };
+  fillIn({}, {}, []);
+  const [{episodes = {}}, {places = {}, seen = []}] = await Promise.all([about(list[0].key).catch(() => ({})), send('shelf').catch(() => ({}))]);
+  if (playing === now && now.menuName === 'chapters') fillIn(episodes, places, seen), beside(now.chapters);
 }
 
 /** In the last half minute: the next episode, and a way to say no. */
@@ -487,51 +583,51 @@ function offerNext(left) {
 const wanted = (language, film) => Boolean(language) && (store.status.subtitles?.languages || []).includes(language)
   && !film.audio.some(sound => sound.index === film.sound && languageName(language) === sound.name);
 
-const moved = () => JSON.parse(keep('moved') || '{}');  // key of a film -> how many seconds later its words come
-
 function addTrack(text, on = false) {
   if (text.grows) return grow(text, on);
-  const element = make('track');
+  const element = make('track'), from = playing.film.from || 0;
   Object.assign(element, {kind: 'subtitles', src: `watch/${playing.film.id}/${text.file}`, srclang: text.language || 'und', label: text.name});
   playing.video.append(element);
   const {track} = element;
   text.track = track;
   track.mode = 'disabled';
   element.onload = () => {
-    track.base = -(playing?.film?.from || 0);
-    shift(track, moved()[playing?.key] || 0);
+    for (const cue of [...track.cues || []]) {  // a film in pieces has a clock that begins later
+      cue.was ||= [cue.startTime, cue.endTime];
+      cue.startTime = Math.max(0, cue.was[0] - from);
+      cue.endTime = Math.max(.01, cue.was[1] - from);
+    }
     showWords();
   };
   track.oncuechange = showWords;
   if (on) showTrack(text);
 }
 
-/** Words inside a film in pieces arrive with the picture, a few minutes ahead. */
+/** Words inside a film in pieces arrive with the picture, a few minutes ahead. They have the clock of the whole film. */
 function grow(text, on) {
   const now = playing, {film, video} = now;
   const track = text.track = video.addTextTrack('subtitles', text.name, text.language || 'und');
   track.mode = 'disabled';
   track.oncuechange = showWords;
-  let have = 0, last = '';
+  let have = 0, last = '', until = 0, asked = 0;
   const look = async () => {
     if (playing !== now || now.film !== film) return clearInterval(timer);
-    if (now.shown !== text) return;
+    if (now.shown !== text || (until > video.currentTime + 30 && Date.now() - asked < 5000)) return;
+    asked = Date.now();
     const words = await fetch(`watch/${film.id}/${text.file}`, {cache: 'no-store'}).then(answer => (answer.ok ? answer.text() : '')).catch(() => '');
     const found = [...words.matchAll(/(?:(\d+):)?(\d\d):(\d\d\.\d{3}) --> (?:(\d+):)?(\d\d):(\d\d\.\d{3})[^\n]*\n((?:[^\n]+\n?)*)/g)];
     const sure = words === last ? found.length : found.length - 1;  // the last one may still be half written
     last = words;
-    const time = (hours, minutes, seconds) => (hours || 0) * 3600 + minutes * 60 + Number(seconds), by = track.shift || 0;
+    const time = (hours, minutes, seconds) => Math.max(0, (hours || 0) * 3600 + minutes * 60 + Number(seconds) - (film.from || 0));
     for (; have < sure; have++) {
-      const [, a, b, c, d, e, f, line] = found[have], cue = new VTTCue(Math.max(0, time(a, b, c) + by), Math.max(.01, time(d, e, f) + by), line.trim());
-      cue.was = [time(a, b, c), time(d, e, f)];
-      track.addCue(cue);
+      const [, a, b, c, d, e, f, line] = found[have];
+      track.addCue(new VTTCue(time(a, b, c), until = Math.max(.01, time(d, e, f)), line.trim()));
     }
     showWords();
   };
   text.look = look;
-  const timer = setInterval(look, 4000);
+  const timer = setInterval(look, 1000);
   now.timers.push(timer);
-  shift(track, moved()[now.key] || 0);
   if (on) showTrack(text);
 }
 
@@ -543,22 +639,11 @@ function showTrack(text) {
   showWords();
 }
 
-function shift(track, seconds) {
-  track.shift = seconds;
-  for (const cue of [...track.cues || []]) {
-    cue.was ||= [cue.startTime, cue.endTime];
-    const by = seconds + (track.base || 0);
-    cue.startTime = Math.max(0, cue.was[0] + by);
-    cue.endTime = Math.max(.01, cue.was[1] + by);
-  }
-}
-
-/** The page writes the words itself, in the chosen size. Where the video leaves the page, the screen there does it. */
+/** The page writes the words itself. Where the video leaves the page, the screen there does it. */
 function showWords() {
   if (!playing) return;
   const {video, words, shown} = playing;
   const away = video.webkitDisplayingFullscreen || document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture' || video.webkitCurrentPlaybackTargetIsWireless;
-  words.className = 'words ' + (keep('size') || 'middle');
   if (!shown?.track) return words.replaceChildren();
   shown.track.mode = away ? 'showing' : 'hidden';
   words.replaceChildren(...(away ? [] : [...shown.track.activeCues || []].map(cue => {
@@ -571,16 +656,33 @@ function showWords() {
 // ---------- the menus ----------
 function toggleMenu(name) {
   if (!playing) return;
-  const {menu, texts, where} = playing;
+  const {menu, texts, where, chapters, streams} = playing;
   playing.menuName = playing.menuName === name ? '' : name;
   menu.hidden = !playing.menuName;
   texts.classList.toggle('on', playing.menuName === 'texts');
   where.classList.toggle('on', playing.menuName === 'where');
+  chapters.classList.toggle('on', playing.menuName === 'chapters');
+  streams?.classList.toggle('on', playing.menuName === 'streams');
+  menu.classList.toggle('wide', playing.menuName === 'chapters');
   playing.more = false;
   if (playing.menuName === 'texts') drawTexts();
   if (playing.menuName === 'where') drawWhere();
+  if (playing.menuName === 'chapters') drawChapters();
   if (playing.menuName === 'streams') drawStreams();
+  playing.words.style.left = playing.words.style.right = '';
+  if (playing.menuName) beside({texts, where, chapters, streams}[playing.menuName]);
   playing.wake();
+}
+
+/** The menu opens right above the button that was pressed, and never outside the window. */
+function beside(knob) {
+  const {menu, bar, box, words} = playing;
+  if (!knob) return void (menu.style.left = menu.style.bottom = '');
+  const all = box.getBoundingClientRect(), at = knob.getBoundingClientRect(), half = menu.offsetWidth / 2 + 16;
+  menu.style.left = `${Math.max(half, Math.min(all.width - half, at.left + at.width / 2 - all.left))}px`;
+  menu.style.bottom = `${all.bottom - bar.getBoundingClientRect().top + 8}px`;
+  const room = parseFloat(menu.style.left) - menu.offsetWidth / 2 - 16;  // the subtitles stay low and make room beside the menu
+  if (room > 360) Object.assign(words.style, {left: '16px', right: `${all.width - room}px`});
 }
 
 function item(on, words, detail, press) {
@@ -591,47 +693,23 @@ function item(on, words, detail, press) {
   return line;
 }
 
-/** Minus, the value, plus. */
-function stepper(label, value, less, more) {
-  const by = (name, press) => {
-    const element = button('step-by', name, press);
-    element.setAttribute('aria-label', `${label}, ${name === '−' ? 'less' : 'more'}`);
-    return element;
-  };
-  return make('div', 'item stepper', make('span', 'grow', label), by('−', less), make('span', 'value', value), by('+', more));
-}
-
 function drawTexts() {
-  const {film, menu, shown, key} = playing;
+  const {film, menu, shown} = playing;
   if (playing.more) return drawLanguages();
   const pick = text => {
-    keep('words', text ? text.language || 'on' : 'off');
+    const words = text ? `${text.language || 'on'}/${text.role || ''}` : 'off';
+    keep('words', words);
+    send('watch/choice', {key: film.key, words}).catch(() => {});
     showTrack(text);
-    drawTexts();
+    if (store.status.tv) drawTexts();
+    else toggleMenu('');  // chosen is done: one press opens, one press chooses
   };
-  const offset = moved()[key] || 0;
-  const setOffset = seconds => {
-    const all = moved();
-    delete all[key];
-    if (seconds) all[key] = Math.round(seconds * 2) / 2;
-    keep('moved', JSON.stringify(Object.fromEntries(Object.entries(all).slice(-200))));
-    film.texts.forEach(text => text.track && shift(text.track, all[key] || 0));
-    showWords();
-    drawTexts();
-  };
-  const sizes = Object.keys(SIZES), size = keep('size') || 'middle';
-  const setSize = by => {
-    keep('size', sizes[Math.max(0, Math.min(2, sizes.indexOf(size) + by))]);
-    showWords();
-    drawTexts();
-  };
-  const where = text => (text.where === 'inside' ? 'In the film' : 'Beside it');
-  menu.replaceChildren(make('h3', '', 'Subtitles'), item(!shown, 'Off', '', () => pick(null)),
-    ...film.texts.map(text => item(text === shown, text.name, where(text), () => pick(text))),
-    ...(store.status.subtitles?.fetch ? [item(false, 'Another language…', '', () => ((playing.more = true), drawTexts()))] : []),
-    ...(shown ? [stepper('Size', SIZES[size], () => setSize(-1), () => setSize(1)),
-      stepper('Timing', offset ? `${offset > 0 ? '+' : '−'}${Math.abs(offset)} s` : 'As it is', () => setOffset(offset - .5), () => setOffset(offset + .5))] : []),
-    ...(film.audio.length > 1 ? [make('hr'), make('h3', '', 'Sound'), ...film.audio.map(sound => item(sound.index === film.sound, sound.name, sound.detail, () => changeSound(sound.index)))] : []));
+  const choices = [make('h3', '', 'Subtitles'), item(!shown, 'Off', '', () => pick(null)),
+    ...film.texts.map(text => item(text === shown, text.name, text.detail, () => pick(text))),
+    ...(store.status.subtitles?.fetch ? [item(false, 'Another language…', '', () => ((playing.more = true), drawTexts()))] : [])];
+  const sounds = film.audio.length > 1 ? [make('h3', '', 'Sound'), ...film.audio.map(sound => item(sound.index === film.sound, sound.name, sound.detail, () => changeSound(sound)))] : [];
+  // with a mouse, what is chosen most often stands closest to the button
+  menu.replaceChildren(...(sounds.length ? (store.status.tv ? [...choices, make('hr'), ...sounds] : [...sounds, make('hr'), ...choices]) : choices));
 }
 
 function drawLanguages() {
@@ -640,7 +718,7 @@ function drawLanguages() {
   const said = make('p', 'detail', 'From Open Subtitles');
   const list = (store.status.subtitles.all || []).filter(code => !have.has(code)).sort((a, b) => languageName(a).localeCompare(languageName(b)))
     .map(code => item(false, languageName(code), '', async () => {
-      said.textContent = `Looking for ${languageName(code)}…`;
+      said.textContent = `Asking around for ${languageName(code)}…`;
       try {
         const texts = await send('watch/subtitles', {key: film.key, language: code});
         if (playing?.film !== film) return;
@@ -658,11 +736,12 @@ function drawLanguages() {
 }
 
 /** Another sound track means another copy of the film, from the same moment. */
-async function changeSound(sound) {
+async function changeSound({index: sound, name, detail}) {
   const now = playing;
   const at = place(), old = now.film.id, {pieces} = now.film;
+  send('watch/choice', {key: now.key, sound: `${name}|${detail || ''}`}).catch(() => {});  // the whole show remembers it, on every screen
   toggleMenu('');
-  say('Changing the sound');
+  say('Turning the record over');
   try {
     const film = await send('watch', {key: now.key, sound, at, hevc: hasHevc(now.video), convert: Boolean(now.converted), ...(pieces ? {instead: old} : {})});
     if (!pieces) send('watch/stop', {id: old}).catch(() => {});
@@ -691,16 +770,16 @@ function drawWhere() {
     now.screens = null;
     drawWhere();
   };
-  menu.replaceChildren(make('h3', '', 'Watch on'), item(!away, tv ? 'This screen' : 'This Mac', '', () => (away ? airPlay() : toggleMenu(''))),
+  menu.replaceChildren(make('h3', '', 'Watch on'), item(!away, tv || document.body.dataset.web ? 'This screen' : 'This Mac', '', () => (away ? airPlay() : toggleMenu(''))),
     ...(app || now.air ? [item(away, 'AirPlay', airplay.join(', ') || 'Apple TV', airPlay)] : []),
     ...screens.map(each => item(false, each.name, 'Chromecast', () => castTo(each))),
     ...(!cast || screens.length ? [] : blocked ? [item(false, 'Chromecast', app ? 'Not allowed yet. Open settings' : 'Not allowed yet', () => {
       app?.postMessage({settings: 'network'});
       now.screens = null;  // the next look may find one
       toggleMenu('');
-    })] : [item(false, 'Chromecast', looking ? 'Looking…' : 'None found. Look again', () => looking || again())]),
-    ...(tv ? [] : [make('hr'), ...(share.on && now.code ? [make('h3', '', 'Phone, tablet or TV'), shareCard()]
-      : [item(false, 'Phone, tablet or TV', 'Show code', async () => {
+    })] : [item(false, 'Chromecast', looking ? 'Looking…' : 'Nobody home. Knock again', () => looking || again())]),
+    ...(tv || document.body.dataset.web ? [] : [make('hr'), ...(share.on && now.code ? [make('h3', '', 'Phone, tablet or TV'), shareCard()]
+      : [item(false, 'Phone or tablet', 'Show code', async () => {
         now.code = true;
         if (!share.on) await send('share', {on: true}).catch(error => say(error.message));
         if (playing === now) drawWhere();
@@ -743,7 +822,7 @@ async function castTo({id, name}) {
     if (film) remember();
     leave();
   } catch (error) {
-    say(error.message || `${name} does not answer`);
+    say(error.message || `${name} does not pick up`);
     video.play().catch(() => {});
   }
 }
@@ -754,23 +833,26 @@ export const noStreams = video => !video.canPlayType('application/vnd.apple.mpeg
 
 export async function showLive(channel) {
   const now = build('');
-  const {box, title} = now;
+  const {box, title} = now, sorry = text => (box.classList.add('sorry'), title.textContent = text), veil = now.veil = curtainIfSlow(box);
   box.classList.add('is-live');
   try {
     const live = await send('live/watch', {id: channel});
     if (playing !== now) return void (live.id && send('live/stop', {id: live.id}).catch(() => {}));
     title.textContent = document.title = live.name;
-    now.title.after(now.four = button('next-stream', 'Four eyes', () => joinWall({id: channel, name: live.name})));
-    if (live.webs?.length && !live.id) return showWeb(live.webs, channel, false);
+    const four = () => joinWall({id: channel, name: live.name});
+    liveKeys(now, four);
+    if (live.webs?.length && !live.id) return veil?.end(), showWeb(live.webs, channel, false);
     now.live = Object.assign(live, {turn: 0, channel});
-    if (noStreams(now.video)) return (title.textContent = 'This browser cannot play streams. Safari and Chrome can');
+    if (noStreams(now.video)) return sorry('This browser never learned streams. Safari and Chrome did');
     now.where.hidden = Boolean(store.status.tv) && !store.status.cast && !window.WebKitPlaybackTargetAvailabilityEvent;
     now.video.addEventListener('error', () => now.live && (now.live.broken = true));
-    now.video.addEventListener('timeupdate', () => now.live && now.video.currentTime > .1 && now.video.readyState > 2 && arrived(now));
+    now.video.addEventListener('timeupdate', () => now.live && now.video.currentTime > .1 && now.video.readyState > 2 && (veil?.end(), arrived(now)));
     box.classList.add('waiting');
+    setTimeout(() => veil?.end(), 25000);  // then it says what is wrong
     follow(now);
   } catch (error) {
-    title.textContent = error.message;
+    veil?.end();
+    sorry(error.message);
   }
 }
 
@@ -793,7 +875,7 @@ function showWeb(webs, channel, others, place = 0) {
     });
     now.title.after(now.nextWeb);
   }
-  if (!frame) return (now.title.textContent = `${site} plays only on the Mac itself`);
+  if (!frame) return box.classList.add('sorry'), (now.title.textContent = `${site} plays only on the Mac itself`);
   (now.frame || video).replaceWith(frame);
   now.frame = frame;
   bar.hidden = true;
@@ -802,7 +884,7 @@ function showWeb(webs, channel, others, place = 0) {
 
 /** The player of the site itself. Twitch answers only pages on the same computer. `silent` starts without sound, and can be told later. */
 export function frameOf({site, id}, silent = false) {
-  if (site !== 'YouTube' && store.status.tv && !['localhost', '127.0.0.1'].includes(location.hostname)) return null;
+  if (site !== 'YouTube' && (store.status.tv || store.status.guest) && !['localhost', '127.0.0.1'].includes(location.hostname)) return null;
   const frame = make('iframe');
   Object.assign(frame, {allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin', title: site,
     src: site === 'YouTube' ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${silent ? '&mute=1&enablejsapi=1' : ''}` : `https://player.twitch.tv/?${new URLSearchParams({channel: id, parent: location.hostname, autoplay: 'true', ...(silent ? {muted: 'true'} : {})})}`});
@@ -874,6 +956,7 @@ async function follow(now) {
     if (state.gone) {
       now.box.classList.remove('waiting');
       if (!now.lost) {
+        now.veil?.end();  // the wheel only turns while there is something to wait for
         now.lost = make('div', 'player-ask', make('b', '', 'This stream does not answer'), make('div', 'pair', button('', 'Close', leave), button('main', 'Try again', () => {
           const {channel} = live;
           closePlayer();
@@ -892,10 +975,10 @@ async function follow(now) {
       isStill.again();
       if (!first && live.place !== before) {
         live.news = [`Switched to stream ${live.place + 1}`, button('', 'Go back', () => jump(before))];
-      } else if (!first) live.news ||= ['Picked it up again'];
+      } else if (!first) live.news ||= ['Got it back. Nobody noticed'];
     } else if (!state.ready && live.turn && state.turn !== live.turn && !live.telling) {
       live.telling = true;
-      say(state.streams > 1 && state.place !== live.place ? `Trying stream ${state.place + 1}…` : 'The stream stopped. Picking it up again…');
+      say(state.streams > 1 && state.place !== live.place ? `Wiggling the antenna, stream ${state.place + 1}…` : 'Somebody tripped over the cable. Plugging it back in…');
       setTimeout(() => (live.telling = false), 5000);
     }
     live.streams = state.streams;
@@ -909,21 +992,34 @@ async function follow(now) {
 
 const jump = place => send('live/jump', {id: playing.live.id, place}).catch(error => say(error.message));
 
-/** On a live channel the line has no end. A press on "Live" goes back to now after a pause. */
-function drawLive() {
-  const {video, live, passed, left} = playing;
-  const end = video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0;
-  const behind = end - video.currentTime;
-  const look = [live.place, live.streams, live.webs?.length, behind > 20].join();
-  if (playing.liveLook === look) return;
-  playing.liveLook = look;
-  const now = button('now-live' + (behind > 20 ? '' : ' on'), 'Live', () => {
+/** A stream has no beginning and no end, so its controls are one row: no line, no time, and no ten seconds back. */
+function liveKeys(now, four) {
+  const keys = now.bar.querySelector('.console-keys'), mid = keys.querySelector('.mid-keys'), side = keys.querySelector('.right-keys');
+  now.catchUp = round('onward', 'Catch up', () => {  // only after a pause: back to what is on the air now
+    const {video} = now;
+    now.held = false;
     video.currentTime = Math.max(0, video.seekable.end(video.seekable.length - 1) - 6);
     video.play().catch(() => {});
   });
-  passed.replaceChildren(now);
-  const all = live.streams + (live.webs?.length || 0);
-  left.replaceChildren(...(all > 1 ? [button('next-stream', `Stream ${live.place + 1} of ${all}`, () => toggleMenu('streams'))] : []));
+  now.video.addEventListener('pause', () => (now.held = true));
+  now.catchUp.classList.add('gone');
+  now.streams = round('live', 'Other streams', () => toggleMenu('streams'));
+  now.streams.hidden = true;
+  mid.replaceChildren(make('span', 'knob gone'), now.play, now.catchUp);
+  side.prepend(now.streams, round('grid', 'Four eyes', four));
+  now.bar.replaceChildren(keys);
+}
+
+/** The two buttons of a stream that are only there when they have something to do. */
+function drawLive() {
+  const {video, live} = playing;
+  const end = video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0;
+  const behind = end - video.currentTime;
+  const look = [live.place, live.streams, live.webs?.length, behind > 20, playing.held].join();
+  if (playing.liveLook === look) return;
+  playing.liveLook = look;
+  playing.catchUp.classList.toggle('gone', behind <= 20 || !playing.held);
+  playing.streams.hidden = live.streams + (live.webs?.length || 0) < 2;
   if (playing.menuName === 'streams') drawStreams();
 }
 
@@ -939,7 +1035,7 @@ function drawStreams() {
 /** What a phone presses arrives here at once, and the phone hears what plays. */
 async function listen() {
   const now = playing;
-  const tell = () => playing === now && (now.film || now.live) && !now.question && send('remote/now', {title: now.film?.title || now.live.name, key: now.key, at: now.video.currentTime,
+  const tell = () => playing === now && (now.film || now.live) && !now.question && send('remote/now', {title: now.film?.title || now.live.name, key: now.key, at: now.live ? now.video.currentTime : place(),
     duration: now.live ? 0 : length(), paused: now.video.paused, volume: now.video.muted ? 0 : now.video.volume, live: Boolean(now.live)}).catch(() => {});
   now.timers.push(setInterval(tell, 5000));
   ['play', 'pause', 'seeked', 'volumechange'].forEach(name => now.video.addEventListener(name, tell));
@@ -976,7 +1072,13 @@ addEventListener('hashchange', ({oldURL}) => {
   if (!isPlayer(location.hash)) (page = location.hash), (entered = false);
   else if (!isPlayer(new URL(oldURL).hash)) entered = true;
 });
-const goBack = () => (store.status.tv && entered ? history.back() : location.replace(page || '#'));  // with a remote, Back is pressed all the time
+let going = 0;
+function goBack() {  // with a remote, Back is pressed all the time
+  if (Date.now() - going < 600) return;  // Escape pressed twice goes back once, not out of the page
+  going = Date.now();
+  if (store.status.tv && entered) history.back();
+  else location.replace(page || '#');
+}
 
 /** From the four streams back to the page behind them. */
 export const leaveTo = goBack;
@@ -1006,7 +1108,7 @@ export function closePlayer() {
   if (now.base) send('cast/home', {on: false}).catch(() => {});
   if (now.film) send('watch/stop', {id: now.film.id}).catch(() => {});
   if (now.live) send('live/stop', {id: now.live.id}).catch(() => {});
-  if (!store.status.tv) send('remote/now', {title: ''}).catch(() => {});
+  if (!store.status.tv && !store.status.guest) send('remote/now', {title: ''}).catch(() => {});
 }
 
 /** A closed page cannot wait for an answer, but the machine at home should know that nobody watches. */
@@ -1015,6 +1117,7 @@ addEventListener('pagehide', () => playing?.film && fetch('api/watch/stop', {met
 export const isPlaying = () => Boolean(playing);
 
 const KEYS = {
+  s: jumpOver,
   ' ': toggle, k: toggle, f: toggleFull, m: () => setMuted(!playing.video.muted),
   ArrowLeft: () => skip(-10), ArrowRight: () => skip(10),
   ArrowUp: () => setVolume(playing.video.volume + .1), ArrowDown: () => setVolume(playing.video.volume - .1),
@@ -1036,7 +1139,7 @@ function byRemote(event) {
     const same = knobs.filter(each => each.closest(top ? '.player-top' : '.player-bar'));
     to = same[same.indexOf(target) + (key === 'ArrowRight' ? 1 : -1)];
   } else if (at >= 0 && (top ? key === 'ArrowDown' : key === 'ArrowUp')) target.blur();
-  else if (/Up|Down/.test(key)) to = at >= 0 ? null : knobs.find(each => each.closest(key === 'ArrowUp' ? '.player-top' : '.player-bar')) || knobs[0];
+  else if (/Up|Down/.test(key)) to = at >= 0 ? null : knobs.includes(playing.play) ? playing.play : knobs[0];
   else return false;
   to?.focus();
   event.preventDefault();
@@ -1044,11 +1147,19 @@ function byRemote(event) {
   return true;
 }
 
+/** Escape in the full screen closes the film too. The button and F only make it smaller. */
+for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, () => {
+  if (!playing || store.status.tv || fullNow()) return;
+  if (!playing.staysOpen) leave();
+  if (playing) playing.staysOpen = false;
+});
+
 addEventListener('keydown', event => {
   if (!playing || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key === 'Escape') {
-    if (fullNow()) return;  // the browser leaves the full screen by itself
+    if (event.repeat || fullNow()) return;  // the browser leaves the full screen by itself
     if (playing.menuName) toggleMenu('');
+    else if (wide) leaveFull();
     else leave();
     return;
   }

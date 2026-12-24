@@ -13,14 +13,15 @@ import {setTheme, theme} from './theme.js';
 import {lookNow} from './update.js';
 
 const SERVICES = {
-  putio: {name: 'Put.io', text: 'Cloud storage. Send things there, bring them home here', on: 'Connected. What you send there comes here when you say so', steps: [
-    ['Open ', ['app.put.io/oauth', 'https://app.put.io/oauth'], ' and create an app.'], ['Select its key icon and copy the OAuth token.'], ['Paste it here.']]},
-  offcloud: {name: 'Offcloud', text: 'Cloud storage. Same idea, different cloud', on: 'Connected. Same idea, different cloud', steps: [
-    ['Open ', ['your Offcloud account', 'https://offcloud.com/#/account'], '.'], ['Copy the API key.'], ['Paste it here.']]},
+  putio: {name: 'Put.io', text: 'Cloud storage. Send things there, bring them home here', on: 'Connected. What you send there comes here when you say so',
+    mac: ['Stream your Put.io films here, or bring them home for the plane', 'Connected. Stream it here, or download it for the plane'], steps: [
+    ['Open ', ['app.put.io/oauth', 'https://app.put.io/oauth'], ' and create an app.'], ['Press the little key there and copy the long secret under OAuth token'], ['Paste it here. We will not read it out loud']]},
+  offcloud: {name: 'Offcloud', text: 'Cloud storage, like Put.io', on: 'Connected. Works like Put.io', steps: [
+    ['Open ', ['your Offcloud account', 'https://offcloud.com/#/account'], '.'], ['Copy the key called API key. It looks like a cat walked over it'], ['Paste it here. We will not read it out loud']]},
   emby: {name: 'Emby', text: 'Tells Emby about every new arrival, so it shows up at once', on: 'Connected. Emby hears about every new arrival', steps: [
-    ['In Emby, open Settings, Advanced, API Keys.'], ['Copy the key for Reelhaul, or create a new one.'], ['Paste it here. Leave the address as it is.']]},
+    ['In Emby, open Settings, then Advanced, then API Keys. Bring a torch'], ['Copy the key for Reelhaul, or have a new one cut'], ['Paste it here. Leave the address alone, it knows where it lives']]},
 };
-const SPEEDS = {fast: ['Full', 'As fast as your connection allows. The internet is yours'], night: ['Scheduled', 'Full speed from midnight to 07:00. Tonight, the internet is yours'], slow: ['Limited', 'Gentle, all day. Someone else wants the internet too']};
+const SPEEDS = {fast: ['Full', 'As fast as your connection allows'], night: ['Scheduled', 'Full speed from midnight to 07:00'], slow: ['Limited', 'Gentle, all day']};
 const VPNS = {'': 'None', proton: 'Proton', mullvad: 'Mullvad', other: 'Other'};
 let drawn = '';
 let more = false;  // the settings most people never need
@@ -45,7 +46,7 @@ function chooseFeed() {
     await send('feed', {url: ''});
     byId('dialog').close();
   }));
-  form('Feed', [['Open the site where you follow shows, and copy its feed link (RSS).'], ['Paste it here. What appears in the feed from now on downloads by itself.']],
+  form('Feed', [['Open the site where you follow shows and copy its feed link, called RSS. Think of it as a paper round'], ['Paste it here. Whatever lands in it from now on is brought to the door']],
     [url], async ({url: field}) => send('feed', {url: field.value}), undefined, leave, 'Save');
 }
 
@@ -61,9 +62,10 @@ function folderRows({folder_groups: groups, root}) {
   const one = groups.length === 1;
   return groups.map(([kinds, folder]) => {
     const where = folder ? `${root} / ${folder.replaceAll('/', ' / ')}` : root;
-    const text = one ? `${where}. One folder for all of it, until you decide otherwise` : where;
-    return row(one ? 'folder' : kinds[0], one ? 'Everything' : together(kinds), text,
-      ...(store.status.mac ? [button('', 'Show in Finder', () => attempt(() => send('reveal', {folder})))] : []), button('', 'Change', () => chooseFolder(kinds)));
+    const text = one ? `${where}. One folder for everything` : where;
+    const path = store.status.mac ? button('path', text, () => attempt(() => send('reveal', {folder}))) : text;  // press the folder itself, and Finder opens it
+    if (path.title !== undefined) path.title = 'Show in Finder';
+    return row(one ? 'folder' : kinds[0], one ? 'Everything' : together(kinds), path, button('quiet', 'Change', () => chooseFolder(kinds)));
   });
 }
 
@@ -71,9 +73,9 @@ function folderRows({folder_groups: groups, root}) {
 function shareRow(share) {
   const same = store.status.live ? 'Your films and streams' : 'The same films';
   const text = share.on && share.port ? make('p', 'dim', shareAddress(), `. ${same} on a TV, tablet or phone at home`)
-    : share.on ? 'Another program uses its place. Close it, then turn this on again' : `${same} on a TV, tablet or phone at home. Same thing, bigger sofa`;
+    : share.on ? 'Somebody is in our seat. Close that other program, then try again' : `${same} on a TV, tablet or phone at home`;
   return [row('airplay', 'Watch on other screens', text, ...(share.on && share.port ? [copyButton(), button('', 'Show code', () => ask('Point your phone at it',
-    make('p', 'dim', 'The phone must be on the same Wi-Fi'), shareCard(), make('div', 'pair', button('', 'Close', () => byId('dialog').close()))))] : []),
+    make('p', 'dim', 'Phone and Reelhaul must share the same Wi-Fi. Family rules'), shareCard(), make('div', 'pair', button('', 'Close', () => byId('dialog').close()))))] : []),
   toggle('Watch on other screens', share.on, on => attempt(() => send('share', {on}))))];
 }
 
@@ -98,7 +100,7 @@ function useSetup() {
     try {
       setup = JSON.parse(await file.files[0].text());
     } catch {
-      throw new Error('This is not a setup from Reelhaul');
+      throw new Error('This is not a Reelhaul setup. Nice try');
     }
     const {followed} = await send('setup/use', {setup});
     notice(followed ? `Done. ${count(followed, 'title')} followed here too` : 'Done. This Reelhaul knows your choices now');
@@ -121,7 +123,7 @@ export function showSettings() {
   const {home, services, search} = status;
   const speedText = make('p', 'dim', SPEEDS[home.speed][1]);
   const vpn = home.vpn in VPNS ? home.vpn : 'other';
-  const vpnText = make('p', 'dim', home.vpn ? 'Your IP address is hidden. Nobody needs to know' : 'Your IP address is visible to everyone you download from');
+  const vpnText = make('p', 'dim', home.vpn ? 'Your IP address is hidden' : 'Your IP address is visible to everyone you download from');
   const speeds = segmented('Download speed', Object.entries(SPEEDS).map(([value, [name]]) => [value, name]), home.speed, speed => {
     speedText.textContent = SPEEDS[speed][1];
     attempt(() => send('home', {speed}));
@@ -137,47 +139,48 @@ export function showSettings() {
   byId('content').replaceChildren(make('div', 'settings',
     make('div', 'head', make('h1', '', 'Settings'), make('p', 'dim', 'Changes save themselves. There is no button to forget')),
     ...group('Home sweet folder', ...folderRows(status)),
-    ...(shared ? [make('p', 'note', 'Want Movies, TV shows and Music apart? Press Change and give each its own folder. '
-      + 'What is already downloaded stays where it is: moving house is your job.')] : []),
+    ...(shared ? [make('p', 'note', 'Want Movies, TV shows, Music and Audiobooks apart? Press Change and give each its own folder. '
+      + 'What is already downloaded stays where it is.')] : []),
     ...group('The art of fetching',
-      row('search', 'Search sources', Object.values(search.sources).join(', ') || 'None yet. Reelhaul cannot find what it is not allowed to look for',
-        button('', Object.keys(search.sources).length ? 'Change' : 'Choose', () => chooseSources())),
-      row('quality', 'Preferred quality', 'Shown first in the results. Your eyes, your call', segmented('Preferred quality',
+      row('search', 'Search sources', Object.values(search.sources).join(', ') || 'None yet. Choose where Reelhaul may look',
+        button(Object.keys(search.sources).length ? 'quiet' : '', Object.keys(search.sources).length ? 'Change' : 'Choose', () => chooseSources())),
+      row('quality', 'Preferred quality', 'Shown first in the results', segmented('Preferred quality',
         ['2160p', '1080p', '720p'].map(each => [each, each]), search.quality, quality => attempt(() => {
           rememberQuality(quality);
           return send('options', {quality});
         }))),
       row('captions', 'Subtitles', languages ? `${languages}. They arrive with the film` : 'None yet. Choose your languages, and they arrive with the film',
-        button('', languages ? 'Change' : 'Choose', chooseLanguages)),
-      ...(status.mac ? [] : [row('download', 'Download to this Umbrel', 'Links download straight here, no cloud in between',
+        button(languages ? 'quiet' : '', languages ? 'Change' : 'Choose', chooseLanguages)),
+      ...(status.mac ? [] : [row('download', 'Download to this Umbrel', 'Links come straight here, without a cloud in between',
         toggle('Download to this Umbrel', home.on, on => attempt(() => send('home', {on}))))]),
       ...(status.mac ? [] : [row('shield', 'VPN', vpnText, vpns)])),
-    ...group('Friends with keys', ...Object.entries(SERVICES).map(([service, {name, text, on}]) => {
+    ...group('Friends with keys', ...Object.entries(SERVICES).map(([service, {name, text, on, mac}]) => {
       const {set} = services[service];
+      if (mac && status.player) [text, on] = mac;
       return row(service === 'emby' ? 'tv' : 'cloud', name, make('span', set ? 'state on' : 'state', set ? on : text),
-        button('', set ? 'Manage' : 'Connect', () => connect(service)));
+        button(set ? 'quiet' : '', set ? 'Manage' : 'Connect', () => connect(service)));
     }), row('captions', 'Open Subtitles', make('span', subtitles.set ? 'state on' : 'state', subtitles.set
       ? `Connected as ${subtitles.username}. Subtitles in your languages, for everything`
       : 'Free account. Finds subtitles in your languages for everything you download'),
-    button('', subtitles.set ? 'Manage' : 'Connect', connectSubtitles))),
+    button(subtitles.set ? 'quiet' : '', subtitles.set ? 'Manage' : 'Connect', connectSubtitles))),
     ...group('More rooms, same films',
       ...shareRow(status.share),
-      row('sun', 'Appearance', 'Light or dark. The films do not mind', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme))),
+      row('sun', 'Appearance', 'Light or dark, on every page', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme))),
     ...group('Fresh from the projector',
       row('up', 'Updates', `This is Reelhaul ${status.running}. ${status.updates ? 'You will hear when there is a newer one' : 'It does not look by itself'}`,
         ...(status.updates ? [checkNow()] : []), option('updates', 'Updates'))),
     ...(more ? group('Under the bonnet',
-      row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed, and whatever appears in it from now on downloads by itself'),
-        button('', status.feed.url ? 'Change' : 'Add', chooseFeed)),
+      row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed once, and what lands in it arrives here'),
+        button('quiet', status.feed.url ? 'Change' : 'Add', chooseFeed)),
       row('gauge', 'Download speed', speedText, speeds),
       ...(services.putio.set || services.offcloud.set ? [row('cloud', 'Clean up the cloud',
-        `Deletes the cloud copy once the one on ${here()} is complete. Never a second sooner`, option('clean_cloud', 'Clean up the cloud'))] : []),
-      row('tv', 'Missing episodes', 'Compares your shows with TVmaze and tells you what is missing. A polite nag', option('missing', 'Missing episodes')),
-      row('disk', 'Space guard', 'Warns before the disk is full, and suggests what you have already watched', option('space_guard', 'Space guard')),
-      row('bookmark', 'Watchlist', 'Bring your Letterboxd or IMDb watchlist. Everything on it is scheduled', button('', 'Import', importWatchlist)),
-      row('bell', 'Notifications', 'When something is ready, or stuck. Never just to say hello', option('notify', 'Notifications')),
-      row('bookmark', 'Your setup', 'Your choices and the shows you follow, in one small file. No keys in it', button('', 'Use one', useSetup), button('', 'Save', saveSetup)),
-      row('ask', 'Something is wrong?', 'A short report for whoever helps you. No titles, no names, no keys', button('', 'Make a report', makeReport))) : []),
+        `Deletes the cloud copy once the one on ${here()} is complete`, option('clean_cloud', 'Clean up the cloud'))] : []),
+      row('tv', 'Missing episodes', 'Compares your shows with TVmaze and tells you what is missing', option('missing', 'Missing episodes')),
+      row('disk', 'Space guard', 'Speaks up before the disk is full, and points at what you have seen', option('space_guard', 'Space guard')),
+      row('bookmark', 'Watchlist', 'Bring your Letterboxd or IMDb list', button('quiet', 'Import', importWatchlist)),
+      row('bell', 'Notifications', 'When something is ready, or stuck', option('notify', 'Notifications')),
+      row('bookmark', 'Your setup', 'Your choices and shows in one small file, without the keys', button('quiet', 'Use one', useSetup), button('quiet', 'Save', saveSetup)),
+      row('ask', 'Something is wrong?', 'A short note for whoever helps you, without titles or names', button('quiet', 'Make a report', makeReport))) : []),
     make('div', 'end-line middle', button('', more ? 'Show less' : 'Show more', () => {
       more = !more;
       showSettings();
@@ -185,7 +188,7 @@ export function showSettings() {
 }
 
 function checkNow() {
-  const press = button('', 'Check now', async () => {
+  const press = button('quiet', 'Check now', async () => {
     press.disabled = true;
     press.textContent = 'Checking…';
     await lookNow();
@@ -256,7 +259,7 @@ function connect(service) {
     await send('disconnect', {service});
     byId('dialog').close();
   }));
-  form(name, list, [...address, input('password', 'key', store.status.services[service].set ? 'Paste a new key to change it' : 'Paste your key')],
+  form(name, list, [...address, input('password', 'key', store.status.services[service].set ? 'New key, same door. Paste it here' : 'Paste your key')],
     fields => send('connect', {service, key: fields.key.value, url: fields.url?.value}), undefined, leave);
 }
 
@@ -267,13 +270,13 @@ function connectSubtitles() {
     await send('opensubtitles/disconnect');
     byId('dialog').close();
   }));
-  const key = input('password', 'key', set ? 'Paste a new key to change it' : 'API key');
+  const key = input('password', 'key', set ? 'New key, same door. Paste it here' : 'API key');
   const username = input('text', 'username', 'User name', store.status.opensubtitles.username);
   const password = input('password', 'password', 'Password');
   form('Open Subtitles', [
     ['Make a free account at ', ['opensubtitles.com', 'https://www.opensubtitles.com/en/users/sign_up'], '. Two minutes, no card.'],
     ['In your profile, open ', ['API consumers', 'https://www.opensubtitles.com/en/consumers'], ', press New consumer and copy the key.'],
-    ['Paste the key here, with your user name and password.']],
+    ['Paste the key here, with your user name and password. Then breathe']],
   [key, username, password], fields => send('opensubtitles', {key: fields.key.value, username: fields.username.value, password: fields.password.value}),
   undefined, leave);
   byId('dialog').querySelector('form').append(make('p', 'dim small', `Kept on ${here()}, locked. Reelhaul only uses it to fetch subtitles.`));
@@ -288,7 +291,7 @@ function importWatchlist() {
     const text = await file.files[0]?.text();
     if (!text) return;
     const items = readWatchlist(text);
-    if (!items.length) return notice('This file has no films in it');
+    if (!items.length) return notice('No films in this file. Somebody handed you the shopping list');
     try {
       const {added, had} = await send('watchlist', {items});
       notice(`${added} scheduled${had ? `. ${had} you already have, or wait for` : ''}`);
@@ -322,7 +325,7 @@ function readWatchlist(text) {
 
 function connectVpn(vpn, closed) {
   const name = VPNS[vpn] === 'Other' ? 'VPN' : VPNS[vpn];
-  form(name, [[`Open your ${name} account and create a WireGuard file.`], ['Open the file and copy everything in it.'], ['Paste it here.']],
+  form(name, [[`Open your ${name} account and create a WireGuard file.`], ['Open the file and copy all of it. Yes, the ugly bits too'], ['Paste it here. We will not read it out loud']],
     [input('textarea', 'key', 'WireGuard file')], fields => send('home', {vpn, key: fields.key.value}), closed);
 }
 
@@ -343,14 +346,14 @@ function chooseLanguages() {
       said.textContent = error.message;
     }
   });
-  ask('Subtitles', make('p', 'dim', store.status.opensubtitles.set ? 'Reelhaul fetches missing subtitles in these languages with your Open Subtitles account.'
+  ask('Subtitles', make('p', 'dim', store.status.opensubtitles.set ? 'Missing subtitles in these languages come along with the film. No more leaning in and asking what he said'
     : 'Missing subtitles in these languages arrive with the film. Connect Open Subtitles below, or let Emby fetch them with its own.'),
     make('div', 'folder-list', ...rows), said, make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), save));
 }
 
 /** Reelhaul starts again with the new folder, so nothing may be on its way. */
 function changeRoot() {
-  if (activeDownloads(store.status)) notice('Finish or remove your downloads first');
+  if (activeDownloads(store.status)) notice('Not while the van is still unloading. Finish or remove your downloads first');
   else chooseRoot();
 }
 
@@ -362,7 +365,7 @@ function chooseFolder(kinds) {
   const which = make('div', 'kinds', ...Object.entries(KINDS).map(([kind, {name}]) =>
     make('label', 'source', checkbox(name, picked.has(kind), on => picked[on ? 'add' : 'delete'](kind)), make('span', 'grow', name))));
   const places = [...(store.status.mac ? [''] : []), ...new Set([...list, ...Object.values(folders).filter(Boolean)])].sort((a, b) => !a ? -1 : !b ? 1 : a.localeCompare(b));
-  const name = input('text', 'folder', 'Or type a new folder name');
+  const name = input('text', 'folder', 'Or name a new folder. Avoid \u201cnew folder (2)\u201d');
   const said = make('p', 'bad');
   const options = places.map(folder => {
     const option = button('folder', icon('folder'), () => {
@@ -376,7 +379,7 @@ function chooseFolder(kinds) {
   const show = () => options.forEach((option, i) => option.setAttribute('aria-pressed', places[i] === chosen && !name.value.trim()));
   name.oninput = show;
   const use = button('main', 'Use this folder', async () => {
-    if (!picked.size) return (said.textContent = 'Tick at least one');
+    if (!picked.size) return (said.textContent = 'Tick at least one. This is not a philosophy exam');
     try {
       const folder = name.value.trim() || chosen;
       await send('folder', {folders: Object.fromEntries([...picked].map(kind => [kind, folder]))});
@@ -388,6 +391,6 @@ function chooseFolder(kinds) {
   show();
   const elsewhere = chooseRoot ? [make('p', 'dim', `All of it lives in ${root}. `, make('a', '', 'Choose another main folder'))] : [];
   if (chooseRoot) Object.assign(elsewhere[0].lastChild, {href: '#settings', onclick: event => (event.preventDefault(), byId('dialog').close(), changeRoot())});
-  ask('A place for everything', make('p', 'dim', 'New downloads are saved here. What is already downloaded stays where it is: moving house is your job.'),
+  ask('A place for everything', make('p', 'dim', 'New things go in here. The old ones stay where they are: moving house is your job'),
     which, make('div', 'folder-list', ...options), name, ...elsewhere, said, make('div', 'pair wide', button('', 'Cancel', () => byId('dialog').close()), use));
 }

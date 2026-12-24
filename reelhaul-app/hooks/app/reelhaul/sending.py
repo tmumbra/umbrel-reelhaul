@@ -26,11 +26,11 @@ def answer(handler, path, open_to_all=False):
     part = None
     if len(parts) == 4:
         read = {"watch": watch.file, "live": live.file, "shots": preview.picture}.get(parts[1])
-        part = read(parts[2], parts[3]) if read else None
+        part = read(parts[2], parts[3], *([True] if open_to_all and parts[1] == "watch" else [])) if read else None
     if not part:
         return _nothing(handler)
     data, kind = part
-    fresh = parts[1] == "live" or parts[3].endswith(".m3u8")
+    fresh = parts[1] == "live" or parts[3].endswith((".m3u8", ".vtt"))
     _head(handler, 200, [("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-cache" if fresh else "private, max-age=3600")] + more)
     if handler.command != "HEAD":
         handler.wfile.write(data)
@@ -48,7 +48,12 @@ def _nothing(handler):
     _head(handler, 404, [("Content-Length", "0")])
 
 
-def _file(handler, path, more):
+def sound(handler, path, kind):
+    """A song or a chapter, from any second of it."""
+    _file(handler, path, [], kind)
+
+
+def _file(handler, path, more, kind=None):
     """One film, or the piece of it that was asked for."""
     try:
         f = open(path, "rb")
@@ -68,7 +73,7 @@ def _file(handler, path, more):
                 handler.close_connection = True
                 return _head(handler, 416, [("Content-Range", "bytes */%d" % size), ("Content-Length", "0")] + more)
         length = last - first + 1
-        _head(handler, code, [("Content-Type", KINDS.get(ext_of(path), "application/octet-stream")), ("Content-Length", str(length)), ("Accept-Ranges", "bytes"),
+        _head(handler, code, [("Content-Type", kind or KINDS.get(ext_of(path), "application/octet-stream")), ("Content-Length", str(length)), ("Accept-Ranges", "bytes"),
                               ("Cache-Control", "no-store")] + ([("Content-Range", "bytes %d-%d/%d" % (first, last, size))] if code == 206 else []) + more)
         if handler.command == "HEAD":
             return
@@ -80,7 +85,8 @@ def _file(handler, path, more):
                     break
                 handler.wfile.write(block)
                 length -= len(block)
-                watch.film(path_number(handler.path))  # still being watched
+                if not kind:
+                    watch.film(path_number(handler.path))  # still being watched
         except (ConnectionError, TimeoutError):
             handler.close_connection = True  # the viewer jumped or left
 

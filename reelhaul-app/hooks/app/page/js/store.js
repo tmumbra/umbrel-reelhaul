@@ -1,10 +1,12 @@
 // What the app knows: its status, every title on the server and in the clouds, and what is selected.
 import {getFiles} from './api.js';
+import {deal} from './scenes.js';
 
 export const KINDS = {
   movie: {name: 'Movies', one: 'Movie', unit: 'file'},
   tv: {name: 'TV shows', one: 'TV show', unit: 'episode'},
   music: {name: 'Music', one: 'Music', unit: 'track'},
+  books: {name: 'Audiobooks', one: 'Audiobook', unit: 'chapter'},
   other: {name: 'Other media', one: 'Other', unit: 'file'},
 };
 export const CLOUDS = {putio: 'Put.io', offcloud: 'Offcloud'};
@@ -25,6 +27,7 @@ export const store = {status: null, files: [], missing: {}, version: 0, picked: 
 export async function reload() {
   const {files, version, missing} = await getFiles();
   Object.assign(store, {files, version, missing});
+  deal(files);
   const known = new Set(files.map(file => file.key));
   store.picked.forEach(key => known.has(key) || store.picked.delete(key));
 }
@@ -34,11 +37,11 @@ const sameFile = file => [file.source, file.name, file.size, file.kind, file.tit
 /** One comparer for all: making a new one for every pair takes a second in a big library. */
 export const byName = new Intl.Collator(undefined, {numeric: true}).compare;
 
-/** One entry for each movie, show or album in one place, with all its files. */
-export function entries(wanted) {
+/** One entry for each movie, show or album in one place, with all its files. `together` makes one of the disk and Put.io. */
+export function entries(wanted, together = false) {
   const found = new Map();
   for (const file of store.files.filter(wanted)) {
-    const id = [file.source, file.kind, file.title, file.kind === 'movie' ? file.year : ''].join(':');
+    const id = [together ? '' : file.source, file.kind, file.title, file.kind === 'movie' ? file.year : ''].join(':');
     if (!found.has(id)) found.set(id, {id, kind: file.kind, title: file.title, year: file.year, source: file.source, size: 0, files: []});
     if (file.copy) continue;  // the same file twice in one cloud is shown once
     found.get(id).files.push(file);

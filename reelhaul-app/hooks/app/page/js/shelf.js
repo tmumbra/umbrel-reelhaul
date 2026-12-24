@@ -7,7 +7,7 @@ import {ask, attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {looks} from './schedule.js';
 import {store} from './store.js';
-import {drop, followButton, setHalf, wishFor} from './journey.js';
+import {drop, followButton, setHalves, wishFor} from './journey.js';
 
 let asked = 0;
 let shown = '';
@@ -23,7 +23,7 @@ export async function drawShelf(place, kind = '', now = false) {
   } catch {
     return;
   }
-  setHalf(shelf.continuing[0]);
+  setHalves(shelf.continuing);
   const again = () => drawShelf(place, kind, true);
   const drawn = JSON.stringify([kind, shelf]);
   if (drawn === shown && place.children.length) return;
@@ -63,7 +63,7 @@ function space(disk, again) {
   return make('section', '', label('The disk is getting cosy', make('span', 'dim', `${readable(disk.free)} left`)),
     make('div', 'card', make('p', 'dim say', disk.watched.length
       ? 'These were watched already, biggest first. Tick what can go, and the disk can breathe again.'
-      : 'Nothing was watched yet, so Reelhaul has nothing to suggest. The disk is still nearly full.'),
+      : 'You have not watched a thing, so there is nothing to throw out. The disk is still nearly full. We are not judging'),
     make('div', 'episodes one', ...rows), ...(rows.length ? [make('div', 'end-line', go)] : [])));
 }
 
@@ -174,12 +174,12 @@ async function drawCalendar(place) {
   const wishes = store.status.schedule.filter(wish => !wish.only.length);
   const next = wish => mine.find(item => item.kind === wish.kind && item.title.toLowerCase() === wish.title.toLowerCase());
   const rows = wishes.map(wish => ({wish, item: next(wish)})).sort((a, b) => (a.item?.date || Infinity) - (b.item?.date || Infinity))
-    .map(({wish, item}) => row(wish, item ? `${item.what}, ${shortDay(item.date)}` : wish.date && wish.pace ? 'Out already, ' + looks(wish) : 'No date yet. It appears above as soon as there is one', takeOff(wish)));
+    .map(({wish, item}) => row(wish, item ? `${item.what}, ${shortDay(item.date)}` : wish.date && wish.pace ? 'Out already, ' + looks(wish) : 'No date yet. Hollywood will ring when it is ready', takeOff(wish)));
   rows.unshift(...mine.filter(item => item.kind === 'live').map(item => row(item, `${item.what}, ${shortDay(item.date)}`, endOf(item))));
   const others = [...new Map(days.filter(item => item.kind === 'tv' && !isMine(item)).map(item => [item.title, item])).values()];
   place.replaceChildren(make('section', 'card', make('div', 'month-head', turn('back', -1), month, turn('next', 1)), grid), inside,
     label('What you follow'), make('div', 'card list', ...(rows.length ? rows : [make('p', 'dim row', 'Nothing yet. Press Follow on a show, and its dates appear here')])),
-    ...(others.length ? [label('Coming, but not followed', make('span', 'dim', 'You have these shows already')), make('div', 'card list', ...others.map(item => row(item, `${item.what}, ${shortDay(item.date)}`, followButton(item.title))))] : []));
+    ...(others.length ? [label('Coming, whether you care or not', make('span', 'dim', 'You already have these shows, and good taste')), make('div', 'card list', ...others.map(item => row(item, `${item.what}, ${shortDay(item.date)}`, followButton(item.title))))] : []));
   drawMonth();
   pick(picked);
 }

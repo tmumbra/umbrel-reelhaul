@@ -14,7 +14,7 @@ import {drawShelf} from './shelf.js';
 import {halfWatched} from './journey.js';
 import {playAddress} from './player.js';
 import {updateLine} from './update.js';
-import {welcomeCard} from './welcome.js';
+import {isSettled, stepsDone, welcomeCard} from './welcome.js';
 
 const SERVICES = {...CLOUDS, emby: 'Emby'};
 const SHOWN = 7;  // one row of posters
@@ -23,44 +23,57 @@ let drawn = '';
 export function showOverview() {
   drawn = '';
   const today = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
-  const number = (id, word, address) => {
-    const element = make(address ? 'a' : 'span', '', make('b'), word);
-    if (address) element.href = address;
-    element.firstChild.id = id;
-    return element;
-  };
   const place = id => {
     const element = make('div');
     element.id = id;
     return element;
   };
-  const welcome = welcomeCard();  // on the first day it is all that matters now
-  byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', 'Overview'), make('p', 'dim', today)), button('', 'I’m an idiot', confess)),
-    make('div', 'strip', number('movies', 'movies', '#movie'), number('shows', 'TV shows', '#tv'), number('active', 'downloading', '#download'), number('free', 'free')),
-    place('update'), place('soon'), ...(welcome.children.length ? [welcome] : []), place('warns'), place('shelf'), downloadsCard(), place('new'));
+  byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', 'Overview'), make('p', 'dim', today)), button('', 'Who read the manual?', confess)),
+    place('update'), place('soon'), place('state'), place('shelf'), downloadsCard(), place('new'));
   refreshOverview();
   drawShelf(byId('shelf'), '', true).then(() => byId('new') && refreshOverview());
 }
 
 export function refreshOverview() {
-  const {status} = store;
-  const say = (id, number, word) => {
-    byId(id).textContent = number;
-    byId(id).nextSibling.textContent = number === 1 ? word : word + 's';
-  };
-  say('movies', onServer('movie').length, 'movie');
-  say('shows', onServer('tv').length, 'TV show');
-  byId('active').textContent = activeDownloads(status);
-  byId('free').textContent = readable(status.disk.free) || 'No space';
   updateLine(byId('update'));
   drawSoon(byId('soon'));
   drawShelf(byId('shelf'));
-  const questions = issues();
-  const now = JSON.stringify([questions.map(({name, text}) => [name, text]), newest().map(entry => entry.id), halfWatched()]);
+  drawState(byId('state'));
+  const now = JSON.stringify([newest().map(entry => entry.id), halfWatched()]);
   if (now === drawn) return;
   drawn = now;
-  byId('warns').replaceChildren(...(questions.length ? [make('div', 'label', make('h2', '', 'Something needs a grown-up')), make('div', 'card list', ...questions.map(drawIssue))] : []));
   drawNew();
+}
+
+/** How the server is doing. What needs somebody comes first, then the guide of the first day, and otherwise one line: all is well. */
+function drawState(place) {
+  const questions = issues(), guide = !isSettled(), facts = factsNow(), {on, port} = store.status.share;
+  const now = JSON.stringify([questions.map(({name, text}) => [name, text]), guide && stepsDone(), facts, on, port]);
+  if (place.dataset.now === now) return;
+  place.dataset.now = now;
+  const parts = [];
+  if (questions.length) parts.push(make('div', 'label', make('h2', '', 'Something needs a grown-up')), make('div', 'card list', ...questions.map(drawIssue)));
+  if (guide) parts.push(welcomeCard());
+  if (!parts.length) {
+    const others = on && port ? make('p', 'dim', 'Reelhaul is awake, and every screen at home can watch. Go make a sandwich.')
+      : make('p', 'dim', 'Reelhaul is awake. Other screens cannot watch yet: the switch is in ', Object.assign(make('a', '', 'Settings'), {href: '#settings'}), '.');
+    const cells = facts.map(([number, word, address]) => {
+      const cell = make(address ? 'a' : 'div', '', make('b', '', number), make('p', 'dim', word));
+      if (address) cell.href = address;
+      return cell;
+    });
+    parts.push(make('section', 'card well', make('span', 'tick', icon('check')), make('div', 'grow', make('h2', '', 'All is well. Nothing needs you.'), others), make('div', 'facts', ...cells)));
+  }
+  place.replaceChildren(...parts);
+}
+
+addEventListener('settled', () => byId('state') && drawState(byId('state')));
+
+/** The few numbers that are not in the menu. The Umbrel has to stay cool, so it also says how warm it is and who is watching. */
+function factsNow() {
+  const {disk, calm} = store.status;
+  return [...(calm?.warm ? [[`${Math.round(calm.warm)}\u00b0`, 'warm']] : []), ...(calm ? [[String(calm.screens), 'watching']] : []),
+    [String(activeDownloads(store.status)), 'downloading', '#download'], ...(disk.free ? [[readable(disk.free), 'free']] : [])];
 }
 
 /** A match that starts in a moment. */

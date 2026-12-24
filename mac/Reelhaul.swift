@@ -189,6 +189,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
             DispatchQueue.main.async { self?.wearPageColors() }
         }
         window.minSize = NSSize(width: 380, height: 480)
+        for (name, full) in [(NSWindow.didEnterFullScreenNotification, true), (NSWindow.didExitFullScreenNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in self?.tellPage(full: full) }
+        }
         window.isReleasedWhenClosed = false
         window.contentView = web
         window.center()
@@ -222,7 +225,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     private func say(_ title: String, _ text: String) {
         let safe = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-        web.loadHTMLString("<meta name=color-scheme content='light'><body style='font:15px ui-rounded,-apple-system;background:#fbf5ea;color:#2b241d;display:grid;place-items:center;height:90vh;text-align:center'>"
+        web.loadHTMLString("<meta name=color-scheme content='light'><body style='font:15px -apple-system;background:#fbf5ea;color:#2b241d;display:grid;place-items:center;height:90vh;text-align:center'>"
             + "<div><b>\(title)</b><p>\(safe)</div>", baseURL: nil)
     }
 
@@ -248,7 +251,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         web.load(URLRequest(url: target))  // only the part after # changes, so the page stays
     }
 
-    func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) { openWaiting() }
+    func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
+        openWaiting()
+        if window.styleMask.contains(.fullScreen) { tellPage(full: true) }
+    }
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { load() }
 
@@ -283,6 +289,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     private func openOutside(_ url: URL) {
         if ["http", "https"].contains(url.scheme) { NSWorkspace.shared.open(url) }
+    }
+
+    /// The page cannot see that the window fills the screen, and its player needs a way out of it.
+    private func tellPage(full: Bool) {
+        web.evaluateJavaScript("dispatchEvent(new CustomEvent('windowfull', {detail: \(full)})); 0")
     }
 
     // MARK: the small window of a film
@@ -334,6 +345,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         }
         if news["settings"] as? String == "network" {
             _ = NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork")!)
+            return
+        }
+        if news["full"] as? Bool == false {
+            if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
             return
         }
         if let small = news["small"] as? Bool { return makeWindow(small: small) }

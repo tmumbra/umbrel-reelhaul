@@ -100,7 +100,7 @@ async function search(query) {
   last = null;
   const said = make('p', 'dim', `Searching ${Object.values(sources).join(', ')}`);
   byId('found').replaceChildren(make('section', 'card wait', make('b', '', query), said));
-  const patience = setTimeout(() => (said.textContent = 'Still searching. The first search is always slow, like the first pancake.'), 8000);
+  const patience = setTimeout(() => (said.textContent = 'Still searching. The first one is always slow, like the first pancake'), 8000);
   try {
     const coming = comingFilm(query);  // a film that is not out yet comes first, with its date
     let result = await send('search', {query});
@@ -175,7 +175,7 @@ export function startPaste() {
     const text = event.clipboardData.getData('text');
     if (event.target.closest?.('input, textarea') || !isMagnet(text)) return;
     event.preventDefault();
-    if (byId('dialog').open) return notice('Close this window first');
+    if (byId('dialog').open) return notice('One thing at a time. Close this window first');
     openMagnet(text);
   });
 }

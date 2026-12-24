@@ -7,7 +7,7 @@ import {card, pic, row} from './theatre.js';
 
 /** What a followed YouTube channel does now. */
 export function followed({on, title, starts}) {
-  if (on) return `Live now${title ? `: ${title}` : ''}`;
+  if (on) return `On air${title ? `: ${title}` : ''}`;
   if (!starts) return 'YouTube, tells you when it is live';
   const when = new Date(starts * 1000), today = when.toDateString() === new Date().toDateString();
   return `Live ${today ? 'today' : when.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'})} at ${when.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}${title ? `: ${title}` : ''}`;
@@ -17,7 +17,7 @@ const isOff = ({follow, reserve}) => Boolean(follow && !follow.on && !reserve);
 const looks = ({id, name, picture}, live = false) => {
   const element = pic(name, picture ? ['api/live/picture?' + new URLSearchParams({id})] : [], true);
   if (picture === 'logo') element.classList.add('logo');
-  if (live) element.append(make('span', 'on-air', 'Live now'));
+  if (live) element.append(make('span', 'on-air', 'On air'));
   return element;
 };
 
@@ -43,7 +43,7 @@ export async function streamRow() {
   const [{all, channels}, sets] = await Promise.all([send('live', {query: '', group: '', skip: 0}), allEyes()]);
   if (!all) return null;
   const on = channels.filter(each => !isOff(each)), shown = on.slice(0, on.length < 7 ? 3 : 7);  // whole lines
-  return {live: channels.find(({follow}) => follow?.on), row: row('Happening as we snack', [sets.length ? eyesCard(sets[0]) : newEyes(), ...shown.map(streamCard)], '#streams', all)};
+  return {live: channels.find(({follow}) => follow?.on), row: row('Streams', [sets.length ? eyesCard(sets[0]) : newEyes(), ...shown.map(streamCard)], '#streams', all)};
 }
 
 export const findStreams = async query => (await send('live', {query, group: '', skip: 0})).channels.map(streamCard);
@@ -54,7 +54,7 @@ const here = () => (store.status.mac === false ? 'Umbrel' : 'Mac');
 /** Every stream, with a search and the groups. */
 export async function showStreams(place, head) {
   let rows = [], asked = 0, waiting = 0;
-  const field = Object.assign(make('input', 'field'), {type: 'search', placeholder: 'Search the streams', value: query, autocomplete: 'off', spellcheck: false});
+  const field = Object.assign(make('input', 'field'), {type: 'search', placeholder: 'Search streams', value: query, autocomplete: 'off', spellcheck: false});
   field.setAttribute('aria-label', field.placeholder);
   const select = make('select', 'field');
   select.setAttribute('aria-label', 'Group');
@@ -68,13 +68,13 @@ export async function showStreams(place, head) {
       return grid.replaceChildren(make('p', 'dim', error.message));
     }
     if (number !== asked) return;
-    if (!found.all) return place.replaceChildren(head, make('div', 'page', make('p', 'dim', `Nobody on air yet. Add your own streams in Reelhaul on your ${here()}, under Streams`)));
+    if (!found.all) return place.replaceChildren(head, make('div', 'page', make('p', 'dim', `Nothing here yet. Add your own streams in Reelhaul on your ${here()}, under Streams`)));
     rows = more ? [...rows, ...found.channels] : found.channels;
     const option = (value, text) => Object.assign(make('option', '', text), {value, selected: value === group});
     if (!more) select.replaceChildren(option('', `All streams, ${found.all}`), option('*', `Favourites, ${found.favourites}`), ...found.groups.map(([name, count]) => option(name, `${name}, ${count}`)));
     const cards = found.channels.map(streamCard);
     if (more) grid.append(...cards);
-    else grid.replaceChildren(...(cards.length ? cards : [make('p', 'dim', group === '*' ? `No favourites yet. Press the star in Reelhaul on your ${here()}` : 'Not here. Perhaps under another name')]));
+    else grid.replaceChildren(...(cards.length ? cards : [make('p', 'dim', group === '*' ? `No favourites yet. Press the star in Reelhaul on your ${here()}` : 'Not here. Perhaps it changed its name')]));
     onEnd(list, rows.length < found.total && found.channels.length && (() => load(true)));
   };
   field.oninput = () => {
@@ -88,5 +88,5 @@ export async function showStreams(place, head) {
   };
   place.replaceChildren(head, eyes, make('div', 'finders', make('label', 'find', icon('search'), field), select), list);
   const [sets] = await Promise.all([allEyes(), load()]);
-  eyes.replaceChildren(row('One sofa, four arguments', [...sets.map(eyesCard), newEyes()]));
+  eyes.replaceChildren(row('Four eyes', [...sets.map(eyesCard), newEyes()]));
 }

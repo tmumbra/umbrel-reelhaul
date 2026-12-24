@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f9e9c9">
+  <title>Reelhaul</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="tab.png">
+  <link rel="icon" type="image/svg+xml" href="icon.svg?reel" id="tab-icon">
+  <link rel="apple-touch-icon" href="touch.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/web.js"></script>
+</head>
+<body data-web="yes">
+<div id="scene" aria-hidden="true"></div>
+<header id="top">
+  <a class="logo" href="#home"><span id="sun"></span><span><b>Reelhaul</b></span></a>
+  <nav id="nav" aria-label="Main"></nav>
+  <div class="right" id="right"></div>
+</header>
+<main>
+  <p class="warn" id="lost" role="status" hidden>No connection to Reelhaul. Trying again. Probably the cat on the router</p>
+  <p id="notice" role="status" hidden></p>
+  <div id="content"></div>
+  <div id="undo" role="status" hidden></div>
+</main>
+<dialog id="dialog" tabindex="-1" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>

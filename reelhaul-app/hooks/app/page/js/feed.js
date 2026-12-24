@@ -1,12 +1,14 @@
 // Firefox and some older browsers cannot open a film that comes in parts. This reads the list of parts and hands them over one by one.
 const wait = time => new Promise(done => setTimeout(done, time));
-const AHEAD = 40;  // seconds of film in the browser before it rests
+const AHEAD = 60;  // seconds of film in the browser before it rests
 
 /** What is inside the parts, in the words a browser asks for. */
 function kindOf(start) {
   const text = new TextDecoder('latin1').decode(start), at = text.indexOf('avcC');
   const hex = place => start[place].toString(16).padStart(2, '0');
-  const picture = at > 0 ? `avc1.${hex(at + 5)}${hex(at + 6)}${hex(at + 7)}` : text.includes('hvc1') ? 'hvc1.1.6.L153.B0' : '';
+  const high = text.indexOf('hvcC') + 4, marks = high > 4 ? [2, 3, 4, 5].reduce((all, i) => all * 256 + start[high + i], 0) : 0;
+  const turned = parseInt(marks.toString(2).padStart(32, '0').split('').reverse().join(''), 2).toString(16);  // this is how the name of such a picture is written
+  const picture = at > 0 ? `avc1.${hex(at + 5)}${hex(at + 6)}${hex(at + 7)}` : high > 4 ? `hvc1.${start[high + 1] & 31}.${turned}.${start[high + 1] & 32 ? 'H' : 'L'}${start[high + 12]}.B0` : '';
   return `video/mp4; codecs="${[picture, text.includes('mp4a') && 'mp4a.40.2'].filter(Boolean).join(', ')}"`;
 }
 

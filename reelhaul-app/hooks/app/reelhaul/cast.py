@@ -237,7 +237,7 @@ class Session:
                     raise Problem("This stream does not answer")
                 time.sleep(.1)
             raise Problem("This stream does not answer")
-        old, self.film = self.film, watch.start(self.key, convert=convert)
+        old, self.film = self.film, watch.start(self.key, convert=convert, in_one=True)
         if old:
             watch.stop(old["id"])
         self.converted = convert

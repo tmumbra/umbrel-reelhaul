@@ -10,7 +10,7 @@ import {offerUndo} from './journey.js';
 
 const list = make('div', 'jobs');
 const clear = button('', 'Clear list', () => takeOff('The list is clear. The files stay', readyTitles(store.status).flatMap(each => each.ids)));
-clear.title = 'Takes the titles off this list. The files stay.';
+clear.title = 'Clears the list, not the disk. Like tidying before visitors come';
 const card = make('section', '', make('div', 'label', make('h2', '', 'Fresh out of the oven'), clear), make('div', 'card list', list));
 let drawn = '';
 
@@ -83,6 +83,6 @@ export function drawArrived(status) {
     return make('div', 'job', cover('mini', each.title, [fileOf(each)].filter(Boolean), each),
       make('div', 'grow', make('div', 'ends', make('b', '', each.title), make('span', 'dim', when(each.when))), make('div', 'ends dim', make('span', '', about), make('span', '', hour(each.when)))),
       make('div', 'buttons', ...(playable(each) ? [act('play', 'Play', playAddress(fileOf(each)))] : address ? [act('folder', 'Show in the library', address)] : []),
-        act('close', 'Take off the list. The file stays.', () => takeOff(`${each.title} is off the list. The file stays`, each.ids))));
+        act('close', 'Off the list. The film stays, it paid rent', () => takeOff(`${each.title} is off the list. The file stays`, each.ids))));
   }));
 }

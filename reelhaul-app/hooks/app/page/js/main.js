@@ -3,7 +3,7 @@ import {getStatus, onStatus, send} from './api.js';
 import {drawArrived, readyTitles} from './arrived.js';
 import {icon} from './art.js';
 import {mark} from './loom.js';
-import {all, byId, make} from './dom.js';
+import {all, button, byId, make} from './dom.js';
 import {openMagnet, refreshDownload, showDownload, startPaste} from './download.js';
 import {activeDownloads, drawDownloads} from './downloads.js';
 import {field, leaveLibrary, refreshLibrary, showCloud, searchHere, showShelf, showTitle, soft} from './library.js';
@@ -18,6 +18,9 @@ import {refreshSettings, showSettings} from './settings.js';
 import {CLOUDS, KINDS, onServer, reload, store} from './store.js';
 import {drawSchedule} from './schedule.js';
 import {refreshCalendar, showCalendar} from './shelf.js';
+import {albums, freshMusic, showMusic} from './music.js';
+import {books, freshBooks, showBooks} from './books.js';
+import {corner} from './seventies.js';
 import {showTheme} from './theme.js';
 import {openSearch, startJourney} from './journey.js';
 
@@ -29,6 +32,8 @@ const PAGES = {
   ...Object.fromEntries(Object.entries(KINDS).flatMap(([kind, {name}]) => [[kind, {name, show: () => showShelf(kind), refresh: refreshLibrary, group: 'Library', shelf: true}],
     ...(kind === 'tv' ? [['live', {name: 'Streams', show: showLivePage, refresh: () => {}, group: 'Library'}]] : [])])),
   ...Object.fromEntries(Object.entries(CLOUDS).map(([service, name]) => [service, {name, show: () => showCloud(service), refresh: refreshLibrary, group: 'Sources', picture: 'cloud'}])),
+  music: {name: 'Music', show: showMusic, refresh: () => {}, group: 'Library', shelf: true},
+  books: {name: 'Audiobooks', show: showBooks, refresh: () => {}, group: 'Library', shelf: true},
   settings: {name: 'Settings', show: showSettings, refresh: refreshSettings},
   manual: {name: 'Manual', show: showManual, refresh: () => {}, hidden: true},
 };
@@ -45,7 +50,14 @@ function drawMenu() {
   const seek = make('button', 'seek', icon('search'), make('span', 'name', 'Search'), make('span', 'dim count', '⌘K'));
   seek.type = 'button';
   seek.onclick = () => (showMenu(false), openSearch());
-  menu.append(seek);
+  // the other side of the same app: the same films, only to watch
+  const sofa = button('sofa', icon('sofa'), () => {
+    location.href = 'web.html?mac';
+  });
+  sofa.id = 'sofa';
+  sofa.append('Sofa mode');
+  sofa.hidden = true;
+  menu.append(seek, sofa);
   for (const [id, each] of Object.entries(PAGES).filter(([, {hidden}]) => !hidden)) {
     if (each.group && each.group !== group) {
       menu.append(make('p', 'dim', each.group));
@@ -66,6 +78,7 @@ const isConnected = service => store.status.services[service].set;
 function drawSources() {
   for (const service of Object.keys(CLOUDS)) document.querySelector(`[data-page="${service}"]`).hidden = !isConnected(service);
   document.querySelector('[data-page="live"]').hidden = !store.status.live;
+  byId('sofa').hidden = store.status.mac === false;  // the Umbrel only serves
   document.querySelector('[data-group="Sources"]').hidden = !Object.keys(CLOUDS).some(isConnected);
 }
 
@@ -90,7 +103,7 @@ function startMenu() {
 }
 
 function drawCounts() {
-  for (const kind of Object.keys(KINDS)) document.querySelector(`[data-page="${kind}"] .count`).textContent = onServer(kind).length;
+  for (const kind of Object.keys(KINDS)) document.querySelector(`[data-page="${kind}"] .count`).textContent = kind === 'music' ? albums.length : kind === 'books' ? books.length : onServer(kind).length;
 }
 
 // ---------- pages ----------
@@ -104,7 +117,7 @@ function open() {
   const [name, id, how] = location.hash.slice(1).split('/');
   if (name === 'four' && store.status.live && store.status.mac !== false) return showWall();
   closeWall();
-  if (name === 'play' && id) return showPlayer(decodeURIComponent(id), how === 'go');
+  if (name === 'play' && id && store.status.player) return showPlayer(decodeURIComponent(id), how === 'go');
   if (name === 'live' && id && store.status.mac !== false) return showLive(id);
   closePlayer();
   const title = name === 'open' && id;
@@ -122,6 +135,7 @@ function open() {
     page.show();
   }
   all('[data-page]').forEach(link => (link.dataset.page === last ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current')));
+  corner(last);
   pageTitle = `${title ? 'Title' : PAGES[last].name}, Reelhaul`;
   nameTab();
   scrollTo(0, 0);
@@ -179,6 +193,7 @@ async function draw(status) {
   store.status = status;
   const changed = status.version !== store.version;
   if (changed) await reload();
+  const fresh = (await Promise.all([freshMusic(status.sounds), freshBooks(status.sounds)]).catch(() => [])).some(Boolean);
   byId('lost').hidden = true;
   drawSources();
   drawCounts();
@@ -189,6 +204,10 @@ async function draw(status) {
     open();
     startJourney();
     send('refresh').catch(() => {});
+  } else if (fresh && ['music', 'books'].includes(last) && !byId('dialog').open && !location.hash.startsWith('#open')) {
+    const at = scrollY;
+    page.show();
+    scrollTo(0, at);
   } else if (page && (changed || page.refresh !== refreshLibrary)) {
     page.refresh();
   }
@@ -226,7 +245,7 @@ field.oninput = event => searchHere(event.target.value);
 /** One page flows into the next, and the menu stays where it is. A film has its own way to open. */
 function turnPage() {
   if (!store.status) return;
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || /^#(play|live\/|four|get)/.test(location.hash) || document.querySelector('#player, #wall')) return open();
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || /^#(play|live\/|four|get)/.test(location.hash) || document.querySelector('#player, #wall, .music-bar')) return open();
   const turning = document.startViewTransition(() => {
     open();
     all('.enter').forEach(each => each.classList.remove('enter'));  // the page itself moves already

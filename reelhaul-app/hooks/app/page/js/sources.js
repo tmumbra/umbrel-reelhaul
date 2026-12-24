@@ -16,7 +16,7 @@ function languageOf(code) {
 
 /** `done` runs after the choice is saved. */
 export async function chooseSources(done = () => {}) {
-  const said = make('p', 'dim said', 'Loading the list. The first time takes about a minute.');
+  const said = make('p', 'dim said', 'Fetching the list. The first time takes a minute. The kettle is over there');
   const dialog = ask('Where shall we dig?', said);
   try {
     const list = await send('sources');
@@ -64,7 +64,7 @@ function showList(list, done) {
     try {
       const silent = await send('sources/choose', {sources: [...picked]});
       byId('dialog').close();
-      if (silent.length) notice(`Not available right now: ${silent.join(', ')}`);
+      if (silent.length) notice(`Out to lunch: ${silent.join(', ')}`);
       done();
     } catch (error) {
       said.textContent = error.message;
@@ -76,6 +76,6 @@ function showList(list, done) {
     save.textContent = picked.size ? `Use ${count(picked.size, 'source')}` : 'Save';
   };
   label();
-  ask('Where shall we dig?', make('p', 'dim', 'You decide where Reelhaul searches. Two or three are enough. Download only what you have the right to.'),
+  ask('Where shall we dig?', make('p', 'dim', 'You decide where it searches. Two or three are plenty. Bring home only what you have the right to'),
     filter, advanced, make('div', 'folder-list', ...rows.map(each => each.row)), said, make('div', 'pair', no, save));
 }

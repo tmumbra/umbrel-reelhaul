@@ -8,7 +8,7 @@ import time
 
 from . import finder, home, library
 from .identify import agree
-from .names import QUALITIES, is_filmed, movie_name, norm, quality_of, seasons_of, spaced, title_of
+from .names import PLAIN, QUALITIES, is_filmed, movie_name, norm, quality_of, seasons_of, spaced, title_of
 from .net import Problem
 from .state import config, load, lock, save, save_config
 
@@ -202,7 +202,7 @@ def _understand(name, says):
     kind = home.kind_of(name, what)
     if kind != "tv" and len(says) == 1:
         kind = next(iter(says))
-    if kind in ("music", "other"):
+    if kind in PLAIN:
         return kind, dict(what, kind=kind, title=title_of(name), year="", season=0, episode=0)
     if kind == "tv" and what["kind"] != "tv":  # "Some Show Complete Series"
         what = dict(library.identify_files([{"name": "S01E01.mkv", "path": [name]}], "home")[0], season=0, episode=0)

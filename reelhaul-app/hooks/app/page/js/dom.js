@@ -11,6 +11,46 @@ export function make(tag, className = '', ...content) {
   return element;
 }
 
+/** A large title stays on one line: a long one gets smaller letters. Only one that would become too small to read takes two lines. */
+const SMALLEST = 28;
+function fitTitle(title) {
+  title.style.fontSize = '';
+  title.classList.add('one-line');
+  const room = title.clientWidth, needs = title.scrollWidth, usual = parseFloat(getComputedStyle(title).fontSize);
+  if (!room || needs <= room) return;
+  let size = Math.ceil(usual * room / needs);
+  do title.style.fontSize = `${size}px`; while (title.scrollWidth > room && --size >= SMALLEST);  // small letters are a little wider than large ones
+  if (size >= SMALLEST) return;
+  title.style.fontSize = `${Math.min(SMALLEST, usual)}px`;
+  title.classList.remove('one-line');
+}
+/** The large picture stays quiet up to where the words end, so a long title is as easy to read as a short one. */
+function shade(title) {
+  const words = document.createRange();
+  words.selectNodeContents(title);
+  const last = title.closest('.stage')?.querySelector('.actions')?.lastElementChild;  // the buttons under it are words too
+  const end = Math.max(words.getBoundingClientRect().right, last?.getBoundingClientRect().right || 0);
+  document.documentElement.style.setProperty('--words', `${Math.round(end)}px`);
+}
+const fitting = new ResizeObserver(seen => {
+  for (const {target, contentRect: {width}} of seen) {
+    if (!target.isConnected) fitting.unobserve(target);
+    else if (target.fitted !== width + target.textContent) target.fitted = width + target.textContent, fitTitle(target), shade(target);
+  }
+});
+export function headline(text = '') {
+  const title = make('h1', 'one-line', text);
+  fitting.observe(title);
+  return title;
+}
+/** Another text in the same large title. */
+export function retitle(title, text) {
+  if (title.textContent === text) return;
+  title.textContent = text;
+  title.fitted = '';
+  fitTitle(title);
+}
+
 export function button(className, content, press) {
   const element = make('button', className, content);
   element.type = 'button';

@@ -12,18 +12,49 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import cast, catalog, home, live, opensubs, paths, pictures, posters, preview, remote, sending, shelf, stage, subtitles, watch
+from . import cast, catalog, home, live, opensubs, paths, pictures, posters, preview, remote, sending, shelf, sounds, stage, subtitles, watch
 from .names import VIDEO, ext_of, spaced, stem
 from .net import Problem
-from .state import config, load, lock, save_config
+from .state import config, load, lock, save_config, view
 
 # On a Mac 80 gives the short address; another program may already use it. An Umbrel has one fixed place for it.
 PORTS = (80, 8080) if paths.ON_MAC else (int(os.environ.get("SHARE_PORT", "7336")),)
 _PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
-_FILES = {"/": ("tv.html", "text/html"), "/style.css": ("style.css", "text/css"), "/tv.css": ("tv.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
+_FILES = {"/": ("web.html", "text/html"), "/tv": ("tv.html", "text/html"), "/style.css": ("style.css", "text/css"), "/tv.css": ("tv.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
 _FILES.update({name: ("tab.png", "image/png") for name in ("/tab.png", "/favicon.ico")}, **{name: ("touch.png", "image/png") for name in ("/touch.png", "/apple-touch-icon.png")})
-_FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js", "remote.js", "qr.js", "notice.js", "screens.js", "feed.js", "streams.js", "wall.js", "theatre.js", "arrows.js", "scenes.js", "loom.js")})
+_FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js", "remote.js", "qr.js", "notice.js", "screens.js", "feed.js", "streams.js", "wall.js", "theatre.js", "arrows.js", "scenes.js", "loom.js",
+                                                                         "web.js", "music.js", "books.js", "sleeves.js", "bookscenes.js", "seventies.js", "lines.js", "covers.js", "theme.js")})
+_TELEVISION = re.compile(r"(?i)smart-?tv|tizen|web0s|webos|bravia|aft[a-z]|crkey|hbbtv|googletv|google tv|android tv|apple ?tv|netcast|roku|viera|vidaa|playstation|xbox")  # a remote control instead of a mouse
 _POLICY = "default-src 'self'; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+# What the page of the back office and the page for watching have in common.
+TOGETHER = {
+    "/api/watch/choice": lambda body: watch.choose(body.get("key"), body.get("words"), body.get("sound")),
+    "/api/list": lambda body: shelf.keep(body.get("id"), body.get("on")),
+    "/api/music": lambda body: sounds.music(),
+    "/api/music/list": sounds.change,
+    "/api/music/spun": lambda body: sounds.spun(body.get("id")),
+    "/api/books": lambda body: sounds.books(),
+    "/api/books/where": sounds.where,
+}
+
+
+def together(handler, path, asked):
+    """Pictures, stories and songs, for both pages. False when it is something else."""
+    if path == "/api/song":
+        found = sounds.song(asked.get("id"), asked.get("as") != "m4a")
+        sending.sound(handler, *found) if found else handler.reply(404, {"error": "This song is gone"})
+        return True
+    if path == "/api/about":
+        handler.reply(200, stage.about(asked.get("key")))
+        return True
+    make = {"/api/art": lambda: stage.picture(asked.get("key"), asked.get("what")), "/api/live/picture": lambda: stage.stream(asked.get("id")), "/api/sleeve": lambda: sounds.sleeve(asked.get("id"))}.get(path)
+    if not make:
+        return False
+    found = make()
+    handler.reply(200, *found, cache="private, max-age=%d" % (300 if path == "/api/live/picture" else 604800)) if found else handler.reply(404, {"error": "No picture"})
+    return True
+
 
 _now = {"server": None, "port": 0}
 _lock = threading.Lock()
@@ -158,24 +189,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
         asked = dict(urllib.parse.parse_qsl(query))
+        if together(self, path, asked):
+            return
         if path in _FILES:
-            name, kind = _FILES[path]
+            name, kind = _FILES["/tv" if path == "/" and _TELEVISION.search(self.headers.get("User-Agent") or "") else path]
             with open(os.path.join(_PAGE_DIR, name), "rb") as f:
                 return self.reply(200, f.read(), kind)
         if path == "/api/status":
-            return self.reply(200, {"player": True, "tv": True, "mac": paths.ON_MAC, "converts": watch.ready(), "live": live.ready(), "cast": cast.ready(), "now": remote.now(), "continuing": shelf.continuing(), "subtitles": {
+            return self.reply(200, {"player": True, "tv": True, "version": view["version"], "sounds": sounds.version(), "mac": paths.ON_MAC, "converts": watch.ready(), "live": live.ready(), "cast": cast.ready(), "now": remote.now(), "continuing": shelf.continuing(), "subtitles": {
                 "languages": config["subtitles"], "all": list(subtitles.LANGUAGES), "fetch": opensubs.ready() and watch.ready()}})
         if path == "/api/files":
             catalog.look_away()
-            return self.reply(200, {"files": library(), "version": 1, "missing": {}})
+            return self.reply(200, {"files": library(), "version": view["version"], "missing": {}})
         if path in ("/api/picture", "/api/poster"):
             picture = pictures.get(asked.get("key")) if path == "/api/picture" else posters.get(asked.get("kind"), asked.get("title"), asked.get("year"))
             return self.reply(200, *picture, cache="private, max-age=604800") if picture else self.reply(404, {"error": "No picture"})
-        if path in ("/api/art", "/api/live/picture"):  # for a screen across the room
-            found = stage.picture(asked.get("key"), asked.get("what")) if path == "/api/art" else stage.stream(asked.get("id"))
-            return self.reply(200, *found, cache="private, max-age=%d" % (604800 if path == "/api/art" else 300)) if found else self.reply(404, {"error": "No picture"})
-        if path == "/api/about":
-            return self.reply(200, stage.about(asked.get("key")))
         if path == "/api/live/state":
             return self.reply(200, live.state(asked.get("id")))
         if path == "/api/now":
@@ -187,11 +215,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("X-Reelhaul") != "1":
             return self.reply(403, {"error": "Forbidden"})
-        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc")),
+        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen")),
+                   "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True),
                    "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
                    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
                    "/api/watch/stop": lambda body: watch.stop(body.get("id")),
-                   "/api/live": live.for_others,  # streams can be watched here. Adding, hiding and removing stays on the page of Reelhaul itself
+                   "/api/live": live.for_others,  # streams can be watched and starred here. Adding, hiding and removing stays on the page of Reelhaul itself
                    "/api/live/watch": lambda body: live.start(body.get("id"), body.get("patient") is True),
                    "/api/live/eyes": live.eyes,
                    "/api/live/jump": live.jump,
@@ -200,7 +229,9 @@ class Handler(BaseHTTPRequestHandler):
                    "/api/cast/devices": lambda body: cast.look(),
                    "/api/cast": cast.start,
                    "/api/cast/text": lambda body: cast.text(body.get("file")),
-                   "/api/send": send_link}
+                   "/api/live/favourite": live.favourite,
+                   "/api/shelf": lambda body: shelf.for_screens(),
+                   "/api/send": send_link, **TOGETHER}
         action = actions.get(self.path)
         if not action:
             return self.reply(404, {"error": "Not found"})

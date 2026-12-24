@@ -47,7 +47,22 @@ def leave():
             process.terminate()
         for process in _running.values():
             _end(process)
+    _end_children()
     os._exit(0)
+
+
+def _end_children():
+    """Whatever still works for this program, such as a film that is being made for a screen, ends with it. Also one that rests."""
+    try:
+        said = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return
+    for child, parent in (line.split() for line in said.splitlines()):
+        if int(parent) == os.getpid():
+            try:
+                os.kill(int(child), signal.SIGKILL)
+            except OSError:  # gone already, such as ps itself
+                pass
 
 
 def _stay_with_app():

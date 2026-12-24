@@ -60,7 +60,7 @@ def picture(key, what):
     else:
         tries = [("emby still", show and item.get("id"), lambda: _of_emby(item["id"], "Primary?maxWidth=640&quality=80")),
                  ("still", show and [title, row["season"], row["episode"]], lambda: _fetch(_show(title)["episodes"]["%d.%d" % (row["season"], row["episode"])]["picture"]))]
-    tries.append(("scene", paths.ON_MAC and watch.ready() and [row["file"], row.get("size")], lambda: _scene(row["file"])))
+    tries.append(("scene", paths.ON_MAC and watch.ready() and not row["file"].startswith("putio:") and [row["file"], row.get("size")], lambda: _scene(row["file"])))
     if what == "poster":
         tries.pop()  # a scene is not a poster: the page asks for it itself, and writes the title on it
     return next(filter(None, (_kept("%s %s" % (kind, name), make) for kind, name, make in tries if name)), None)

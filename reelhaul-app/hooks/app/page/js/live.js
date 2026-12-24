@@ -20,25 +20,19 @@ const small = (name, label, press, on = false) => {
   return element;
 };
 
+/** The one search in the menu found something here: only that is shown. */
+export function seekStreams(text) {
+  [query, group] = [text, ''];
+  if (location.hash === '#live') showLivePage();
+  else location.hash = '#live';
+}
+
 export async function showLivePage() {
-  const field = Object.assign(make('input', 'field'), {type: 'search', placeholder: 'Search your streams', value: query, autocomplete: 'off', spellcheck: false, id: 'live-search'});
-  field.setAttribute('aria-label', field.placeholder);
-  let waiting = 0;
-  field.oninput = () => {
-    if (/^https?:\/\/\S/i.test(field.value.trim())) {  // a link in the wrong field is still a link
-      const link = field.value.trim();
-      field.value = query = '';
-      return addMore(link);
-    }
-    query = field.value;
-    clearTimeout(waiting);
-    waiting = setTimeout(() => load(), 200);
-  };
-  const tools = make('div', 'tools', make('label', 'find', icon('search'), field), make('div', 'groups'));
+  const tools = make('div', 'tools', make('div', 'groups'));
   tools.hidden = true;
   const said = make('p', 'dim', 'Nothing here yet. The sofa is ready');
   said.id = 'live-said';
-  const lists = make('div', 'actions', ...(store.status.mac === false ? [] : [button('', 'Four eyes', () => (location.hash = '#four'))]), button('main', 'Invite or kick out', () => addMore()));
+  const lists = make('div', 'actions', ...(store.status.mac === false ? [] : [button('', 'Four eyes', () => (location.hash = '#four'))]), button('main', 'Add or dump streams', () => addMore()));
   lists.hidden = true;
   const place = make('div');
   place.id = 'live';
@@ -76,13 +70,13 @@ function draw() {
   if (empty) return place.replaceChildren(first());
   const what = button('', found.hidden ? `Hide and show, ${found.hidden} hidden` : 'Hide and show', hideAndShow);
   what.hidden = found.lists.every(each => each.one) && !found.hidden;
-  tools.lastChild.replaceChildren(choice(), what);
+  tools.lastChild.replaceChildren(...(query ? [button('', `“${query}”. Show all`, () => seekStreams(''))] : [choice()]), what);
   const more = channels.length < found.total ? [make('div', 'end-line', button('', 'Show more', () => load(true)))] : [];
-  const nothing = query ? `“${query}” is not here` : group === '*' ? 'No favourites yet. Press the star on a stream' : 'Nothing here';
+  const nothing = query ? `“${query}” is not here` : group === '*' ? 'No favourites yet. Press a star, make somebody famous' : 'Nothing here. Not even dust';
   place.replaceChildren(...(channels.length ? [make('div', 'card list', ...channels.map(row)), ...more]
     : [make('div', 'empty', make('p', 'dim nothing', nothing), ...(group || query ? [button('main', group ? 'Look in all' : 'Clear search', () => {
       if (group) group = '';
-      else query = byId('live-search').value = '';
+      else query = '';
       load();
     })] : []))]));
 }
@@ -136,7 +130,7 @@ function linkField(label, value = '') {
 
 function addForm(done, link = '') {
   const field = linkField('Paste a link, or several', link);
-  const name = Object.assign(make('input', 'field'), {type: 'text', placeholder: 'Name it, if you like', autocomplete: 'off', maxLength: 80});
+  const name = Object.assign(make('input', 'field'), {type: 'text', placeholder: 'Give it a name. The cat has one too', autocomplete: 'off', maxLength: 80});
   name.setAttribute('aria-label', 'Name');
   const go = make('button', 'main', 'Add');
   const said = make('p', 'bad');
@@ -196,7 +190,7 @@ function added({name, count: number, channel, links: all, good, follow}, several
 }
 
 /** One window for both: add another one, and see what is there. */
-function addMore(link) {
+export function addMore(link) {
   const rows = found.lists.map(({id, name, count: number, problem, one}) => make('div', 'row', make('div', 'grow', make('b', '', name),
     make('p', problem ? 'bad' : 'dim', problem || (one ? 'One stream' : count(number, 'stream')))), button('', 'Remove', () => remove(id, name))));
   ask('Who’s in, who’s out?', make('p', 'dim', 'A list (M3U), a stream, or a YouTube or Twitch channel. Several links for the same show? Paste them all at once'), ...addForm(added, link),
@@ -282,7 +276,7 @@ async function manage(channel) {
     results.replaceChildren(...others.map(each => make('div', 'backup', make('span', 'grow', make('b', '', each.name), make('span', 'dim', each.address)), button('', 'Add', () => {
       known.set(each.id, each);
       keepOrder([...order, each.id]);
-    }))), ...(words && !others.length ? [make('p', 'dim', 'Nothing else has that name')] : []));
+    }))), ...(words && !others.length ? [make('p', 'dim', 'One of a kind. Nothing else has that name')] : []));
   };
 
   const away = channel.own ? button('', 'Remove', () => remove(channel.own, name.value)) : button('', 'Hide', async () => {
@@ -337,7 +331,7 @@ async function hideAndShow() {
   };
   search.oninput = draws;
   draws();
-  ask('Not in my living room', make('p', 'dim', 'Untick what you never watch. Your stars, and the streams you added yourself, always stay'), search, list, single,
+  ask('Not in my living room', make('p', 'dim', 'Untick what you never watch. Your stars stay, and so does everything you brought yourself'), search, list, single,
     make('div', 'pair', every, button('main', 'Done', () => byId('dialog').close())));
   byId('dialog').addEventListener('close', () => {
     if (group && group !== '*') group = '';  // its group may be hidden now

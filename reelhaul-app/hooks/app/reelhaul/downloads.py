@@ -10,7 +10,7 @@ import uuid
 
 from . import arrivals, catalog, emby, library, news, paths
 from .clouds import CLOUDS
-from .names import VIDEO, episode, ext_of
+from .names import PLAIN, VIDEO, episode, ext_of
 from .net import Problem, open_file
 from .state import config, copies, jobs, lock, save_copies, save_jobs, videos
 
@@ -195,7 +195,7 @@ def save_files(job):
     row = job["row"]
     files, job["left"] = CLOUDS[row["source"]].files(row)
     files.sort(key=lambda f: ext_of(f["name"]) not in VIDEO)  # videos first
-    if row.get("group") in ("music", "other"):
+    if row.get("group") in PLAIN:
         return _save_all(job, files, library.plain_destinations(["/".join(f.get("path", []) + [f["name"]]) if f.get("path") else f["name"] for f in files], row["group"], row["title"]))
     if not any(ext_of(f["name"]) in VIDEO for f in files):
         raise Problem("No video files in this download")

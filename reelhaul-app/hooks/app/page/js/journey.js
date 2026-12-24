@@ -6,7 +6,10 @@ import {openMagnet, searchOnline} from './download.js';
 import {attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {lastQuality} from './quality.js';
-import {KINDS, onServer, store} from './store.js';
+import {KINDS, CLOUDS, entries, onServer, store} from './store.js';
+import {addMore, liveAddress, seekStreams} from './live.js';
+import {albums, art, songs} from './music.js';
+import {art as bookArt, findBooks} from './books.js';
 import {turnOn} from './turnon.js';
 
 const day = seconds => new Date(seconds * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'});
@@ -65,7 +68,14 @@ export function openSearch() {
   if (dialog.open) return;
   const field = Object.assign(make('input', 'field'), {type: 'search', placeholder: 'Search or paste a link', autocomplete: 'off', spellcheck: false});
   field.setAttribute('aria-label', field.placeholder);
-  const found = make('div', 'everything');
+  const found = make('div', 'everything'), other = (picture, title, text, end) => make('div', 'row', picture, make('div', 'grow', make('b', '', title), make('p', 'dim', text)), make('div', 'end', end));
+  let streams = [], asked = 0;
+  const askStreams = async query => {
+    const number = ++asked, answer = store.status.live && query ? await send('live', {query, group: '', skip: 0}).catch(() => null) : null;
+    if (number !== asked) return;
+    streams = (answer?.channels || []).slice(0, 3);
+    draw();
+  };
   const group = (name, rows) => (rows.length ? [make('p', 'dim group', name), ...rows] : []);
   const go = () => {
     const query = field.value.trim();
@@ -75,20 +85,36 @@ export function openSearch() {
   };
   const draw = () => {
     const query = field.value.trim();
-    const has = title => title.toLowerCase().includes(query.toLowerCase());
-    if (!query) return found.replaceChildren(make('p', 'dim', 'Your library, what is coming, and what can be downloaded. One box, no detective work'));
+    const has = title => String(title).toLowerCase().includes(query.toLowerCase());
+    if (!query) return found.replaceChildren(make('p', 'dim', 'Films, shows, music, books, streams and the cloud. One box, no detective work'));
     if (/^magnet:/i.test(query)) {
       dialog.close();
       return openMagnet(query);
     }
-    const mine = Object.keys(KINDS).flatMap(onServer).filter(entry => has(entry.title)).slice(0, 4);
+    if (store.status.live && /^https?:\/\/\S/i.test(query)) {  // a link is for Streams
+      dialog.close();
+      location.hash = '#live';
+      return void setTimeout(() => addMore(query), 300);
+    }
+    const small = query.toLowerCase(), clouds = Object.values(CLOUDS);
+    const records = albums.filter(each => has(each.title) || has(each.artist)).slice(0, 3), reads = findBooks(small).slice(0, 3);
+    const tunes = songs.filter(song => has(song.name)).slice(0, 3), above = entries(file => clouds.includes(file.source) && !file.have).filter(entry => has(entry.title)).slice(0, 3);
+    const mine = ['movie', 'tv', 'other'].flatMap(onServer).filter(entry => has(entry.title)).slice(0, 4);
     const soon = coming.filter(item => has(item.title)).slice(0, 2);
     found.replaceChildren(
       ...group('In your library', mine.map(entry => line(entry, [KINDS[entry.kind].one, entry.year].filter(Boolean).join(', '), link('main', 'Open', '#open/' + encodeURIComponent(entry.id))))),
+      ...group('Music', [...records.map(each => other(art('mini', each), each.title, each.artist, link('main', 'Open', '#music/a' + each.id))),
+        ...tunes.map(song => [song, albums.find(each => each.songs.includes(song))]).filter(([, each]) => !records.includes(each)).map(([song, each]) => other(art('mini', each), song.name, `Song, ${each.title}`, link('main', 'Open', '#music/a' + each.id)))]),
+      ...group('Audiobooks', reads.map(book => other(bookArt('mini', book), book.title, book.by, link('main', 'Open', '#books/' + book.id)))),
+      ...group('Streams', streams.map(each => other(cover('mini', each.name), each.name, each.group || each.site || 'Stream', store.status.mac === false ? button('main', 'Open', () => (dialog.close(), seekStreams(each.name))) : link('main', 'Watch', liveAddress(each.id))))),
+      ...group('Up in the cloud', above.map(entry => line(entry, [KINDS[entry.kind].one, entry.source].join(', '), link('main', 'Open', '#open/' + encodeURIComponent(entry.id))))),
       ...group('Coming', soon.map(item => line(item, `${item.what}, ${day(item.date)}`, ...(item.kind === 'tv' ? [followButton(item.title)] : [])))),
       ...group('Download', [make('div', 'row', make('span', 'badge', icon('search')), make('div', 'grow', make('b', '', `Find “${query}”`), make('p', 'dim', 'Asks all your sources')), make('div', 'end', button('', 'Search', go)))]));
   };
-  field.oninput = draw;
+  field.oninput = () => {
+    draw();
+    askStreams(field.value.trim());
+  };
   field.onkeydown = event => event.key === 'Enter' && (event.preventDefault(), go());
   found.onclick = event => event.target.closest('a') && dialog.close();
   dialog.replaceChildren(Object.assign(make('h2', '', 'What are we after?'), {id: 'dialog-title'}), field, found);
@@ -101,9 +127,11 @@ export function openSearch() {
 }
 
 // ---------- half watched ----------
-let half = null;
+let half = null, halves = [];
 /** What was half watched comes with the other extras of the Overview. */
-export const setHalf = found => (half = found || null);
+export const setHalves = found => ([half = null] = halves = found);
+/** The place inside this film or show where somebody stopped, or nothing. */
+export const halfOf = ({title, kind}) => halves.find(each => each.title === title && each.kind === kind);
 export const halfWatched = () => (store.status.player ? half : null);
 
 // ---------- the Friday note ----------

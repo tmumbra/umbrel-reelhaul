@@ -3,7 +3,7 @@
 import {send} from './api.js';
 import {icon} from './art.js';
 import {button, make} from './dom.js';
-import {closePlayer, frameOf, fullable, fullNow, leaveTo, noStreams, round, toggleFullOf, watcher} from './player.js';
+import {closePlayer, frameOf, fullable, fullNow, isFull, leaveFull, leaveTo, noStreams, toggleFullOf, watcher, wayBack, round} from './player.js';
 import {store} from './store.js';
 import {followed} from './streams.js';
 
@@ -31,7 +31,7 @@ export function showWall(id = '') {
   closeWall();
   const grid = make('div', 'wall-grid');
   const full = round('full', 'Full screen', () => toggleFullOf(box));
-  const top = make('div', 'player-top', round('back', 'Back', leaveTo), make('b', '', 'Four eyes'), make('span', 'grow'), button('wall-sets', 'Saved sets', showSets), full);
+  const top = make('div', 'player-top', wayBack(leaveTo, full), make('b', '', 'Four eyes'), make('span', 'grow'), button('wall-sets', 'Saved sets', showSets), full);
   const box = make('div', '', grid, top);
   box.id = 'wall';
   full.hidden = !fullable();
@@ -140,11 +140,11 @@ async function play(tile) {
     if (!same()) return void (live.id && send('live/stop', {id: live.id}).catch(() => {}));
     if (!live.id && !live.webs.length) {  // a followed channel: its place is kept, and it begins there by itself
       setTimeout(() => same() && fill(tile), 90000);
-      return tell(tile, live.follow?.starts ? followed(live.follow) : 'Not live yet. It starts here by itself');
+      return tell(tile, live.follow?.starts ? followed(live.follow) : 'Not on yet. It starts by itself, so stay seated');
     }
     if (!live.id) return site(tile, live.webs[0]);
     tile.live = Object.assign(live, {turn: 0});
-    if (noStreams(tile.video)) return tell(tile, 'This browser cannot play streams. Safari and Chrome can');
+    if (noStreams(tile.video)) return tell(tile, 'This browser never learned streams. Safari and Chrome did');
     follow(tile, same);
   } catch (error) {
     if (same()) tell(tile, error.message, button('', 'Try again', () => fill(tile)));
@@ -163,7 +163,7 @@ async function follow(tile, same) {
     if (!same()) return;
     if (state?.gone) {
       if (state.webs.length) return site(tile, state.webs[0]);
-      return tell(tile, 'This one does not answer', button('', 'Try again', () => fill(tile)));
+      return tell(tile, 'This one hung up on us', button('', 'Try again', () => fill(tile)));
     }
     if (state?.ready && (state.turn !== live.turn || broken)) {
       broken = false;
@@ -259,7 +259,7 @@ async function fillAll(say) {
   if (!wall) return;
   const taken = new Set(wall.tiles.map(({stream}) => stream?.id));
   const good = channels.filter(({id, follow: channel, favourite}) => !taken.has(id) && (channel?.on || favourite && !channel)).sort((a, b) => Boolean(b.follow?.on) - Boolean(a.follow?.on));
-  if (!good.length) return say('Nothing is live, and no favourites are left. Press the star on a stream first');
+  if (!good.length) return say('Nothing is on and nobody is famous. Press the star on a stream first');
   closePicker();
   wall.tiles.filter(({stream}) => !stream).slice(0, good.length).forEach((tile, i) => put(tile, {id: good[i].id, name: good[i].name, group: good[i].group}));
 }
@@ -267,7 +267,7 @@ async function fillAll(say) {
 /** The user's own streams, with a search. What is on the wall already is left out. A pasted link is added at once, but only on the Mac. */
 function choose(tile) {
   closePicker();
-  const field = Object.assign(make('input', 'field'), {type: 'search', placeholder: store.status.tv ? 'Search your streams' : 'Search, or paste a YouTube link', autocomplete: 'off', spellcheck: false});
+  const field = Object.assign(make('input', 'field'), {type: 'search', placeholder: (store.status.tv || store.status.guest) ? 'Search your streams' : 'Search, or paste a YouTube link', autocomplete: 'off', spellcheck: false});
   field.setAttribute('aria-label', field.placeholder);
   const list = make('div', 'scroll');
   const say = text => list.replaceChildren(make('p', 'detail', text));
@@ -293,7 +293,7 @@ function choose(tile) {
   let asked = 0, waiting = 0;
   const load = async () => {
     const number = ++asked;
-    if (isLink(field.value) && !store.status.tv) return list.replaceChildren(button('item', make('span', 'grow', 'Add this link and watch it here'), add));
+    if (isLink(field.value) && !(store.status.tv || store.status.guest)) return list.replaceChildren(button('item', make('span', 'grow', 'Add this link and watch it here'), add));
     const found = await send('live', {query: field.value, group: '', skip: 0}).catch(error => ({channels: [], problem: error.message}));
     if (number !== asked || !wall) return;
     const taken = new Set(wall.tiles.map(({stream}) => stream?.id));
@@ -304,13 +304,13 @@ function choose(tile) {
       });
       line.append(make('span', 'detail', channel && !channel.on && !reserve ? 'Not live yet' : channel?.on ? 'Live now' : group || from || ''));
       return line;
-    }) : [make('p', 'detail', found.problem || (field.value ? 'Not here. Perhaps under another name' : 'Nothing else here. Add it on the Streams page first'))]));
+    }) : [make('p', 'detail', found.problem || (field.value ? 'Not here. Perhaps it married and changed its name' : 'That is all of them. Add more on the Streams page first'))]));
   };
   field.oninput = () => {
     clearTimeout(waiting);
     waiting = setTimeout(load, 200);
   };
-  field.onkeydown = event => event.key === 'Enter' && isLink(field.value) && !store.status.tv && add();
+  field.onkeydown = event => event.key === 'Enter' && isLink(field.value) && !(store.status.tv || store.status.guest) && add();
   if (!matchMedia('(pointer: coarse)').matches) field.focus();  // on a phone the keyboard would cover the list
   load();
 }
@@ -384,9 +384,9 @@ async function showSets() {
     list.replaceChildren(...(sets.length ? sets.map(set => {
       const on = sameFour(set);
       const open = button('item two' + (on ? ' on' : ''), make('span', 'grow', make('b', '', set.name), make('span', 'detail', set.streams.filter(Boolean).map(({name}) => name).join(', '))), () => openSet(set));
-      return make('div', 'wall-set', open, ...(store.status.tv ? [] : [round('close', `Remove ${set.name}`, () => remove(set))]));
-    }) : [make('p', 'detail', store.status.tv ? 'No sets yet. Save one on the Mac, and it shows here' : 'No sets yet. Save these four, and they come back with one press')]));
-    if (store.status.tv || !now4().some(Boolean)) return below.replaceChildren();
+      return make('div', 'wall-set', open, ...((store.status.tv || store.status.guest) ? [] : [round('close', `Remove ${set.name}`, () => remove(set))]));
+    }) : [make('p', 'detail', (store.status.tv || store.status.guest) ? 'No sets yet. Save one on the Mac, and it turns up here' : 'No sets yet. Save these four, and they come back with one press')]));
+    if ((store.status.tv || store.status.guest) || !now4().some(Boolean)) return below.replaceChildren();
     const open = sets.find(({id}) => id === wall.set?.id);
     if (open && sameFour(open)) return below.replaceChildren();
     const field = Object.assign(make('input', 'field'), {value: idea(sets), maxLength: 40, autocomplete: 'off', spellcheck: false});
@@ -415,8 +415,9 @@ addEventListener('keydown', event => {
   if (!wall || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key === 'Escape') {
     if (wall.picker) closePicker();
-    else if (fullNow()) return;  // the browser leaves the full screen by itself
+    else if (event.repeat || fullNow()) return;  // the browser leaves the full screen by itself
     else if (wall.big >= 0) enlarge(wall.big);
+    else if (isFull()) leaveFull();
     else leaveTo();
     return;
   }

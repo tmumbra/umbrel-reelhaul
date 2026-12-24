@@ -10,5 +10,5 @@ export function setTheme(name) {
 export function showTheme() {
   const night = theme() === 'night';
   document.documentElement.classList.toggle('night', night);
-  document.querySelector('meta[name=theme-color]').content = night ? '#28231d' : '#f6ead6';
+  document.querySelector('meta[name=theme-color]').content = night ? '#28231d' : '#f9e9c9';
 }

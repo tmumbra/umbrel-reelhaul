@@ -1,14 +1,14 @@
 """Reads show, episode, title and year out of file names."""
 import os
 import re
-import sys
 
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".webm", ".mpg", ".mpeg"}
-if sys.platform != "darwin":  # old ones that only the converter of an Umbrel knows
-    VIDEO |= {".flv", ".f4v", ".3gp", ".3g2", ".asf", ".divx", ".mts", ".ogv", ".ogm", ".rm", ".rmvb"}
-AUDIO = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".ape"}
+VIDEO |= {".flv", ".f4v", ".3gp", ".3g2", ".asf", ".divx", ".mts", ".ogv", ".ogm", ".rm", ".rmvb"}  # old ones, for the converter
+AUDIO = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".aif", ".ape"}
 SUBTITLES = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"}
 KNOWN_JUNK = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".url", ".html", ".sfv", ".md5"}
+READ = {".m4b"}  # an audiobook by its own name. Other sound is one when its folder says so
+PLAIN = ("music", "books", "other")  # everything that is not a movie or a show
 BOOKS = {".epub", ".pdf", ".mobi", ".azw3", ".cbz", ".cbr", ".m4b"}
 # Never saved: programs have no place in a media library.
 PROGRAMS = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".vbs", ".js", ".ps1", ".lnk", ".jar", ".apk", ".dmg", ".pkg",
@@ -27,6 +27,7 @@ _TWO_EPISODES = re.compile(r"(?i)s\d{1,2}[ ._]?e(\d{1,3})(?:[ ._]?-[ ._]?e?|e)(\
 _SEASON = re.compile(r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,2}))?(?![\da-z])")
 _YEAR_IN_BRACKETS = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
 _SAMPLE_NAME = re.compile(r"(?i)^(sample|sample-.+|.+[-.]sample)$")
+_READ_NAME = re.compile(r"(?i)\baudio[ ._-]?(?:books?|boek(?:en)?)\b|\bh(?:ö|oe)rb(?:ü|ue)cher\b|\blivres? audio\b|\baudiolibros?\b|\b(?:un)?abridged\b")
 _LARGEST_SAMPLE = 100 * 1000 ** 2
 
 
@@ -48,9 +49,17 @@ def stem(name):
 
 
 def plain_kind(names):
-    """"music" or "other" for a download without a film: what most of its files are. An empty text if there is nothing to keep."""
-    music, books = (sum(ext_of(name) in kinds for name in names) for kinds in (AUDIO, BOOKS))
+    """"music", "books" or "other" for a download without a film: what most of its files are. An empty text if there is nothing to keep."""
+    names = list(names)
+    music, books, read = (sum(ext_of(name) in kinds for name in names) for kinds in (AUDIO, BOOKS, READ))
+    if read or music and any(is_read(name.split("/")) for name in names):
+        return "books"
     return "" if not music and not books else "music" if music >= books else "other"
+
+
+def is_read(parts):
+    """Somebody reads a book here: one of these folders is called so."""
+    return any(_READ_NAME.search(part) for part in parts)
 
 
 def is_sample(path, size):

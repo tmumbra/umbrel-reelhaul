@@ -7,7 +7,7 @@ import time
 
 from . import paths, subtitles
 from .identify import identify_all
-from .names import AUDIO, KNOWN_JUNK, VIDEO, clean, folder_name, episode, ext_of, is_sample, movie_key, norm, show_name, stem
+from .names import AUDIO, KNOWN_JUNK, READ, VIDEO, clean, folder_name, episode, ext_of, is_read, is_sample, movie_key, norm, show_name, stem
 from .net import Problem
 from .state import STATE_DIR, config, lock, mine, save_config, save_mine
 
@@ -21,7 +21,7 @@ found = {"folders": [], "shows": {}, "movies": {}, "episodes": set(), "files": s
 
 
 def shelf(kind):
-    """The folder the user chose for "movie", "tv", "music" or "other". "" is the media folder itself."""
+    """The folder the user chose for "movie", "tv", "music", "books" or "other". "" is the media folder itself."""
     return config["folders"][kind]
 
 
@@ -57,7 +57,7 @@ def _only_mine(parts):
 def groups():
     """[[kinds], folder] for the page: kinds that share a folder share a line."""
     found_groups = {}
-    for kind in ("movie", "tv", "music", "other"):
+    for kind in ("movie", "tv", "music", "books", "other"):
         found_groups.setdefault(shelf(kind), []).append(kind)
     return [[kinds, folder] for folder, kinds in found_groups.items()]
 
@@ -98,7 +98,7 @@ def read():
                                              and not (_only_mine(parts) and _NOT_MEDIA.search(s))]
             _note_folder(new, parts)
             for name in files:
-                if _only_mine(parts) and "/".join(parts + [name]) not in mine and (name.startswith(".") or ext_of(name) not in VIDEO | AUDIO):
+                if _only_mine(parts) and "/".join(parts + [name]) not in mine and (name.startswith(".") or ext_of(name) not in VIDEO | AUDIO | READ):
                     continue
                 kind = _kind_by_place(parts, name)
                 if kind:
@@ -124,10 +124,12 @@ def _note_folder(new, parts):
 
 
 def _kind_by_place(parts, name):
-    """"music" or "other" for what is not a movie or a show, or an empty text."""
+    """"music", "books" or "other" for what is not a movie or a show, or an empty text."""
     if name.startswith("."):
         return ""
     ext = ext_of(name)
+    if ext in READ or ext in AUDIO and is_read(parts + [name]):
+        return "books"
     if _by_content(parts):
         if ext in VIDEO or ext in KNOWN_JUNK or subtitles.is_subtitle(name):
             return ""
@@ -136,6 +138,8 @@ def _kind_by_place(parts, name):
     owner = next(iter(owners), None)
     if owner == "other":
         return "other"
+    if owner == "books":
+        return "books" if ext in AUDIO else "" if ext in KNOWN_JUNK else "other"
     if ext in AUDIO:  # a soundtrack beside a film belongs to the film
         return "" if owner in ("movie", "tv") else "music"
     return "music" if ext in VIDEO and owner == "music" else ""
@@ -239,7 +243,7 @@ def plain_destinations(names, kind, download):
         parts = [clean(part) for part in name.split("/")]
         if len(parts) == 1 and len(names) > 1:
             parts.insert(0, clean(download))
-        elif len(parts) == 1 and kind == "music":
+        elif len(parts) == 1 and kind in ("music", "books"):
             parts.insert(0, clean(stem(download)))
         result.append((os.path.join(shelf(kind), *parts[:-1]), parts[-1]))
     return result
@@ -504,7 +508,7 @@ def suggest_plain(row, kind):
     at_home = {(each["name"], each["size"]) for each in found["others"]} | found["files"]
     have = all((clean(each["name"]), each["size"]) in at_home for each in inside)
     row.pop("what", None)
-    row.update(to=shelf(kind), why="Already on your disk" if have else "Suggested: looks like %s" % ("music" if kind == "music" else "something else"), have=have, kind=kind, title=title,
+    row.update(to=shelf(kind), why="Already on your disk" if have else "Suggested: looks like %s" % {"music": "music", "books": "an audiobook"}.get(kind, "something else"), have=have, kind=kind, title=title,
                year="", season=0, episode=0, extra=row["name"] if len(inside) == 1 else "", ask="", group=kind)
 
 

@@ -9,8 +9,8 @@ import urllib.parse
 import uuid
 
 from . import arrivals, catalog, downloads, emby, engine, library, news, paths
-from .names import (AUDIO, BOOKS, KNOWN_JUNK, PROGRAMS, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
-                    title_of)
+from .names import (AUDIO, BOOKS, KNOWN_JUNK, PLAIN, PROGRAMS, READ, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
+                    title_of, plain_kind)
 from .net import Problem
 from .state import config, home, lock, save_home
 
@@ -18,7 +18,8 @@ ACTIVE = ("waiting", "downloading")
 CHECK_EVERY = float(os.environ.get("HOME_SECONDS", "2"))
 DAY_LIMIT = 3000  # kilobytes a second, so films keep playing smoothly
 ENGINE_LIBRARY = os.environ.get("ENGINE_LIBRARY", library.ROOT)  # the same folder, as the engine sees it
-_BOOK_NAME = re.compile(r"(?i)\b(?:epub|mobi|azw3|pdf|cbz|cbr|m4b|e-?books?|audio ?books?|comics?|magazine)\b")
+_READ_NAME = re.compile(r"(?i)\b(?:m4b|audio ?books?|unabridged)\b")
+_BOOK_NAME = re.compile(r"(?i)\b(?:epub|mobi|azw3|pdf|cbz|cbr|e-?books?|comics?|magazine)\b")
 _MUSIC_NAME = re.compile(r"(?i)\b(?:flac|mp3|320 ?kbps|discography|album|soundtrack|ost)\b")
 QUALITY_LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
 _IDENTITY = re.compile(r"(?i)^magnet:\?(?:.*&)?xt=urn:btih:([0-9a-f]{40}|[a-z2-7]{32})(?:&|$)")
@@ -51,7 +52,7 @@ def guess(name):
 
 
 def kind_of(name, what):
-    return _MUSIC_NAME.search(name) and "music" or _BOOK_NAME.search(name) and "other" or what["kind"]
+    return _READ_NAME.search(name) and "books" or _MUSIC_NAME.search(name) and "music" or _BOOK_NAME.search(name) and "other" or what["kind"]
 
 
 def preview(link):
@@ -61,14 +62,14 @@ def preview(link):
     details = ["Season %d" % what["season"] if what["season"] else "", "Episode %d" % what["episode"] if what["episode"] else "",
                what["year"], (QUALITY_LINES.search(name) or [""])[0].lower()]
     kind = kind_of(name, what)
-    return {"title": title_of(name) if kind in ("music", "other") else what["title"],
+    return {"title": title_of(name) if kind in PLAIN else what["title"],
             "details": ", ".join(filter(None, details if kind in ("movie", "tv") else [])), "kind": kind}
 
 
 def add(link, kind="", tried=()):
     """`kind` is the user's choice, or empty to let Reelhaul find out what it is. `tried` holds faulty versions of it."""
     link = str(link or "").strip()
-    if kind not in ("", "movie", "tv", "music", "other"):
+    if kind not in ("", "movie", "tv", *PLAIN):
         raise Problem("Unknown media type")
     if not config["home_on"]:
         raise Problem("Turn on Local downloads in Settings first")
@@ -177,7 +178,7 @@ def _shown_folder(item):
     if item["files"]:
         return os.path.dirname(item["files"][0]["path"])
     kind = item.get("chosen") or item["kind"]
-    if kind in ("music", "other"):
+    if kind in PLAIN:
         return library.shelf(kind)
     what = guess(item["name"])
     return library.folder_of(dict(what, kind=kind or what["kind"]))
@@ -281,7 +282,7 @@ def _follow(item, torrent):
 # ---------- sorting ----------
 def _finish(item, torrent):
     kind, places = _kind(item, torrent["files"]), None
-    if kind in ("music", "other"):
+    if kind in PLAIN:
         videos, others = [], _plain(torrent["files"])
         places = library.plain_destinations([name for name, _ in others], kind, torrent["name"])
     else:
@@ -330,11 +331,11 @@ def _identify(videos, download_name, answers=None):
 
 
 def _kind(item, files):
-    """The user's choice. Without one, "music" or "other" for a download without a film, or else an empty text."""
+    """The user's choice. Without one, one of PLAIN for a download without a film, or else an empty text."""
     chosen, kinds = item.get("chosen", ""), {ext_of(f["name"]) for f in files}
     if kinds & VIDEO:
         return chosen
-    return chosen if chosen in ("music", "other") else "music" if kinds & AUDIO and not kinds & BOOKS else "other"
+    return chosen if chosen in PLAIN else plain_kind([f["name"] for f in files]) or "other"
 
 
 def _plain(files):

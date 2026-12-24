@@ -34,7 +34,7 @@ export async function lookFor(action, body, said) {
   }
 }
 
-const schedule = (title, pairs) => lookFor('schedule/episodes', {title, episodes: pairs}, 'Added. Reelhaul looks until it has them all.');
+const schedule = (title, pairs) => lookFor('schedule/episodes', {title, episodes: pairs}, 'On the list. It keeps looking until the sticker album is full');
 
 /** One card for one show. It fills itself as soon as it is on the page. */
 export function missingCard({title, files}, inside = false) {
@@ -95,7 +95,7 @@ function draw(title, found) {
       if (wait.disabled) added(wait);
     });
     if (coming) added(wait);
-    return line(seasonName(found), make('p', 'dim', 'Not available yet'), wait);
+    return line(seasonName(found), make('p', 'dim', 'Not out yet'), wait);
   }
   const press = get(version);
   if (coming) added(press);

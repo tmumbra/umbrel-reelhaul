@@ -30,7 +30,7 @@ export function tellShare(share) {
 }
 
 /** "2 of 3 streams are ready", said before a match. */
-export const streamsReady = (good, of) => (of < 1 ? 'Find a seat' : good < 1 ? 'No stream answers yet. Reelhaul keeps trying when you press Watch' : of === 1 ? 'The stream is ready' : `${good} of ${of} streams are ready`);
+export const streamsReady = (good, of) => (of < 1 ? 'Find a seat' : good < 1 ? 'Nobody picks up yet. Press Watch, and it keeps ringing' : of === 1 ? 'The picture is clear. Nobody touch the antenna' : `${good} of ${of} streams are ready`);
 
 const told = new Set(JSON.parse(localStorage.getItem('told') || '[]'));
 
@@ -39,7 +39,7 @@ export async function tellMac({jobs, home, arrived, notify, update, live}) {
   if (!app) return;
   if (update && !told.has('update ' + update.version)) {
     told.add('update ' + update.version);
-    app.postMessage({title: `Reelhaul ${update.version} is out`, text: 'Open Reelhaul and press Update. Your settings and downloads stay.', picture: ''});
+    app.postMessage({title: `Reelhaul ${update.version} is out`, text: 'Open Reelhaul and press Update. The furniture stays where it is', picture: ''});
   }
   for (const {id, title: name, when, channel, good, of, live: on, what} of live?.soon || []) {
     if (told.has(id)) continue;

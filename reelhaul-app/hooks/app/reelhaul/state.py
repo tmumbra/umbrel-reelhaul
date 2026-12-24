@@ -12,7 +12,7 @@ lock = threading.RLock()
 config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://localhost:8096" if paths.ON_MAC else "http://emby_server_1:8096", "emby_key": "",
           "home_on": False, "home_speed": "fast" if paths.ON_MAC else "night", "home_vpn": "", "vpn_settings": {},
           # inside the media folder. "" is the media folder itself, and kinds may share a folder. A Mac starts with everything in Downloads.
-          "folders": dict.fromkeys(("movie", "tv", "music", "other"), "") if paths.ON_MAC else {"movie": "Movies", "tv": "TV", "music": "Music", "other": "Other"},
+          "folders": dict.fromkeys(("movie", "tv", "music", "books", "other"), "") if paths.ON_MAC else {"movie": "Movies", "tv": "TV", "music": "Music", "books": "Audiobooks", "other": "Other"},
           "clean_cloud": False, "notify": True, "updates": True, "share": False, "feed": "",
           "missing": True,  # look for episodes that are missing
           "opensubtitles": {},  # the key, user name and password of the user's own Open Subtitles account
@@ -88,13 +88,25 @@ def save_copies():
     save("copies.json", copies)
 
 
+def _room_for_books(folders):
+    """A folder beside the others, and never one that already belongs to them. Where everything lies together, books do too."""
+    if paths.ON_MAC and "" in folders.values():
+        return ""
+    taken = [folder.lower() for folder in folders.values()]
+    free = [name for name in ("Audiobooks", "Read to me", "Reelhaul audiobooks") if not any((folder + "/").startswith(name.lower() + "/") for folder in taken)]
+    return free[0]
+
+
 def restore():
     os.makedirs(STATE_DIR, exist_ok=True)
     saved = load("config.json")
-    config.update(saved, folders=dict(config["folders"], **saved.get("folders", {})))
+    folders = saved.get("folders", {})
+    config.update(saved, folders=dict(config["folders"], **folders))
+    if folders and "books" not in folders:  # audiobooks have a folder of their own since 3.1.2
+        config["folders"]["books"] = _room_for_books(folders)
     old = {"movie": "Movies", "tv": "TV", "music": "Music", "other": "Other"}  # what a Mac used before 2.5
-    if paths.ON_MAC and saved and "layout" not in saved and config["folders"] == old and not any(os.path.isdir(os.path.join(paths.LIBRARY, f)) for f in old.values()):
-        config["folders"] = dict.fromkeys(old, "")  # nothing was saved in those folders, so it is Downloads itself
+    if paths.ON_MAC and saved and "layout" not in saved and folders == old and not any(os.path.isdir(os.path.join(paths.LIBRARY, f)) for f in old.values()):
+        config["folders"] = dict.fromkeys([*old, "books"], "")  # nothing was saved in those folders, so it is Downloads itself
     copies.update(load("copies.json"))
     known = load("mine.json")
     mine.update(known if isinstance(known, list) else ())

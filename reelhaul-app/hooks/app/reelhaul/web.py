@@ -7,8 +7,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, arrivals, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures,
-               posters, remote, report, schedule, search, sending, share, shelf, subtitles, titles, updates, vpn, watch)
+from . import (__version__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures,
+               posters, remote, report, schedule, search, sending, share, shelf, sounds, subtitles, titles, updates, vpn, watch)
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
@@ -22,7 +22,7 @@ PAGE["/"] = PAGE["/index.html"]
 PAGE["/favicon.ico"], PAGE["/apple-touch-icon.png"] = PAGE["/tab.png"], PAGE["/touch.png"]  # browsers that ask without looking at the page
 # The page may load and contact only this app, and no other site may show it in a frame.
 # Only the players of YouTube and Twitch may be shown inside it, for a live video that the user added.
-POLICY = "default-src 'self'; media-src 'self' http:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+POLICY = "default-src 'self'; media-src 'self' http: blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 MAX_BODY = 1 << 20
 
 
@@ -35,7 +35,7 @@ def status():
             "folders": config["folders"], "folder_groups": library.groups(), "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
-            "updates": config["updates"], "player": paths.ON_MAC and watch.ready(), "live": live.ready() and {"soon": live.soon()}, "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
+            "updates": config["updates"], "player": paths.ON_MAC and watch.ready(), "live": live.ready() and {"soon": live.soon()}, "sounds": sounds.version(), **({} if paths.ON_MAC else {"calm": calm.for_page()}), "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
             "opensubtitles": opensubs.for_page(), "space_guard": config["space_guard"],
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES),
                           "fetch": opensubs.ready()},
@@ -177,6 +177,8 @@ ACTIONS = {
     "/api/sort": lambda body: catalog.answer(body.get("key"), body.get("kind")),
     "/api/move": lambda body: catalog.move(body.get("keys"), body.get("kind")),
     "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")),
+    "/api/send": share.send_link,
+    "/api/sounds/files": lambda body: sounds.keys(body.get("ids")),
     "/api/delete": lambda body: catalog.delete(body.get("keys")),
     "/api/folder": choose_folder,
     "/api/options": set_options,
@@ -210,7 +212,8 @@ ACTIONS = {
     "/api/home/resume": lambda body: home.resume(body.get("id")),
     "/api/home/remove": lambda body: home.remove(body.get("id")),
     "/api/home/retry": lambda body: home.retry(body.get("id")),
-    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc")),
+    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen")),
+    "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True),
     "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
     "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
     "/api/watch/stop": lambda body: watch.stop(body.get("id")),
@@ -250,7 +253,8 @@ ACTIONS = {
     "/api/opensubtitles": lambda body: opensubs.connect(body.get("key"), body.get("username"), body.get("password")),
     "/api/opensubtitles/disconnect": lambda body: opensubs.disconnect(),
     "/api/watchlist": lambda body: schedule.add_list(body.get("items")),
-    "/api/shelf": lambda body: {"continuing": shelf.continuing(), "space": shelf.space(), "copies": shelf.copies(), "sets": shelf.sets()},
+    "/api/shelf": lambda body: dict(shelf.for_screens(), **{"space": shelf.space(), "copies": shelf.copies(), "sets": shelf.sets()}),
+    **share.TOGETHER,
     "/api/calendar": lambda body: sorted(shelf.calendar() + live.coming(), key=lambda day: day["date"]),
     "/api/sets/complete": lambda body: shelf.complete(body.get("series")),
     "/api/reveal": lambda body: library.reveal(body.get("folder")),
@@ -283,6 +287,9 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return fine
 
+    def do_HEAD(self):
+        sending.answer(self, self.path.partition("?")[0])
+
     def do_GET(self):
         path, _, query = self.path.partition("?")
         asked = dict(urllib.parse.parse_qsl(query))
@@ -290,6 +297,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, status())
         elif path == "/api/files":
             self.reply(200, files())
+        elif share.together(self, path, asked):
+            pass
         elif path in ("/api/picture", "/api/poster"):
             picture = pictures.get(asked.get("key")) if path == "/api/picture" else posters.get(asked.get("kind"), asked.get("title"), asked.get("year"))
             if picture:

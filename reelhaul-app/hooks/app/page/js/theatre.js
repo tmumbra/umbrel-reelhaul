@@ -43,16 +43,15 @@ export function pic(title, addresses, wide = false, known = addresses.length) {
 /** A tall poster. Without one, a scene with the name on it. */
 export const poster = file => pic(file.title, [art(file.key, 'poster'), art(file.key, 'wide')], false, 1);
 
-/** One thing to choose: its picture, and under a wide one its name and a line about it. Under a poster only the line, when it is wanted `below`. Without an address it cannot be pressed. */
-export function card(href, picture, name, note = '', part = 0, below = false) {
+/** One thing to choose: its picture, and under it its name and a line about it. Without an address it cannot be pressed. */
+export function card(href, picture, name, note = '', part = 0) {
   if (part) {
     const bar = make('span', 'progress');
     bar.style.setProperty('--done', `${Math.round(part * 100)}%`);
     picture.append(bar);
   }
-  const inside = [picture, ...(picture.classList.contains('wide') ? [make('b', 'name', name), make('span', 'note', note)] : below ? [make('span', 'note', note)] : [])];
+  const inside = [picture, make('b', 'name', name), make('span', 'note', note)];
   const element = href ? link('card-of', href, ...inside) : make('div', 'card-of', ...inside);
-  if (!element.querySelector('.name')) element.setAttribute('aria-label', [name, note].filter(Boolean).join(', '));
   return element;
 }
 
@@ -141,7 +140,7 @@ export function stage(first, tall = false) {
     about(key).then(({story: text, from, genres = []}) => {
       if (!all.isConnected) return;
       if (!tale.textContent) tale.classList.add('told');
-      tale.textContent = text || 'Nobody knows what happens next. Not even the writer.';
+      tale.textContent = text || '';
       if (text && from) tale.append(make('span', 'from', from));
       line.textContent = [facts, genres.join(', ')].filter(Boolean).join('  ·  ');
     });

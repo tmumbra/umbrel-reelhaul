@@ -53,6 +53,26 @@ def _card(key, row, seconds, duration):
             "season": row["season"], "episode": row["episode"], "at": seconds, "duration": duration}
 
 
+# ---------- for later ----------
+def rainy():
+    """What somebody keeps for later, the newest first: "movie:Some Film". Every screen shows it."""
+    known = load("later.json")
+    return known.get("list", [])
+
+
+def keep(name, on):
+    if not isinstance(name, str) or not name.startswith(("movie:", "tv:")) or len(name) > 300 or on not in (True, False):
+        raise Problem("Bad request")
+    with lock:
+        save("later.json", {"list": ([name] if on else []) + [each for each in rainy() if each != name][:299]})
+
+
+def for_screens():
+    """What a page needs to show where everybody is."""
+    places, seen = watch.places()
+    return {"continuing": continuing(), "places": places, "seen": seen, "list": rainy()}
+
+
 # ---------- the calendar ----------
 def calendar():
     """Everything that has a date: new episodes of shows on the disk or followed, and scheduled films."""

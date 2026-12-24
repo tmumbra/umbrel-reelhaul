@@ -1,5 +1,5 @@
 // The titles of one place: a shelf of the library, a cloud, or what a search found. And one title from the inside.
-import {followButton} from './journey.js';
+import {followButton, halfOf, setHalves} from './journey.js';
 import {send} from './api.js';
 import {icon} from './art.js';
 import {all, button, byId, checkbox, count, enter, make, onEnd, readable, segmented} from './dom.js';
@@ -60,7 +60,7 @@ function filteredBy(name, list) {
 // ---------- the places ----------
 export function showShelf(kind) {
   show({title: KINDS[kind].name, kind, find: () => onServer(kind), empty: `No ${KINDS[kind].name.toLowerCase()} on ${here()}`,
-    filters: Object.keys(FILTERS).filter(name => kind === 'tv' || (kind === 'movie' && name !== 'missing'))});
+    filters: Object.keys(FILTERS).filter(name => kind === 'tv')});
 }
 
 // How the clouds are shown: one group, in one order, with or without what is here already. Remembered on this device.
@@ -148,7 +148,7 @@ function drawPlace() {
   filters.forEach(bar => bar.classList.add('filters'));
   const cloud = place.service && store.status.services[place.service].set && entries(file => file.source === place.title).length > 0 && cloudTools(place.title);
   byId('content').replaceChildren(make('div', 'head beside', make('div', '', make('h1', '', place.title), number), actions, layout),
-    make('div', 'tools', make('label', 'find', icon('search'), field), ...filters, ...(cloud ? cloud.groups : [])), ...(cloud ? [cloud.line] : []), items, ...(place.kind === 'movie' || place.kind === 'tv' ? [extras] : []));
+    ...(filters.length || cloud && cloud.groups.length ? [make('div', 'tools', ...filters, ...(cloud ? cloud.groups : []))] : []), ...(cloud ? [cloud.line] : []), items, ...(place.kind === 'movie' || place.kind === 'tv' ? [extras] : []));
   if (extras.parentNode) drawShelf(extras, place.kind, true);
   drawItems();
 }
@@ -162,7 +162,7 @@ function drawItems() {
     const nothing = make('p', 'dim nothing', text ? `“${text}” is not in ${place.title}` : FILTERS[only][2] || place.empty);
     const service = place.service && !store.status.services[place.service].set;
     if (place.service && !service && (cloudView.group !== 'all' || cloudView.fresh)) {
-      const said = text ? `“${text}” is not in this group` : cloudView.fresh ? 'All of it is on your disk already. Tidy' : 'Nothing in this group';
+      const said = text ? `“${text}” is not in this group` : cloudView.fresh ? 'All of it is on your disk already. Tidy' : 'Empty. Like the biscuit tin after school';
       return void (byId('actions').replaceChildren(), items.replaceChildren(make('div', 'empty', make('p', 'dim nothing', said), button('main', 'Look in all', () => setCloudView({group: 'all', fresh: false})))));
     }
     items.replaceChildren(make('div', 'empty', nothing, ...(service ? [link('Connect', '#settings')] : text && only === 'all' ? [button('main', 'Search online', () => searchOnline(text))] : [])));
@@ -304,7 +304,7 @@ function drawActions(box, files, number, unit, everything = '') {
   }
   if (files.length && files.every(file => file.source === HERE && file.low)) {
     buttons.push(button('main', 'Find a better copy', async () => {
-      if (!await lookFor('schedule/better', {keys: files.map(file => file.key)}, 'Reelhaul is looking for a better copy. The current one stays until you delete it.')) return;
+      if (!await lookFor('schedule/better', {keys: files.map(file => file.key)}, 'Looking for a better copy. The old one stays until you say goodbye')) return;
       store.picked.clear();
       refreshLibrary();
     }));
@@ -340,7 +340,7 @@ function shortNight() {
 /** Reelhaul guessed the wrong group: one press puts it right, and Reelhaul remembers. */
 function moveTo(files) {
   const now = new Set(files.map(file => file.kind));
-  const kinds = files.some(file => file.plain) ? ['music', 'other'] : Object.keys(KINDS);
+  const kinds = files.some(file => file.plain) ? ['music', 'books', 'other'] : Object.keys(KINDS);
   const choices = kinds.filter(kind => now.size > 1 || !now.has(kind)).map(kind => button('', KINDS[kind].name, async () => {
     if (!await attempt(() => send('move', {keys: withCopies(files), kind}))) return;
     byId('dialog').close();
@@ -350,7 +350,7 @@ function moveTo(files) {
     if (inside) history.back();
     else drawPlace();
   }));
-  ask('Where does it belong?', make('p', 'dim', 'Only the group here changes. The file in the cloud stays where it is'), make('div', 'choices', ...choices));
+  ask('Where does it belong?', make('p', 'dim', 'It only changes drawer here. In the cloud nothing moves'), make('div', 'choices', ...choices));
 }
 
 async function download(wanted) {
@@ -385,12 +385,18 @@ export function showTitle(id) {
   inside = id;
   const entry = entries(() => true).find(each => each.id === id);
   if (!entry) return false;
-  const hero = make('section', 'card hero', cover('poster', entry.title, entry.files),
+  const hero = make('section', 'card hero', cover('poster', entry.title, entry.files, entry),
     make('div', 'grow', make('h1', '', entry.title), make('p', 'dim'), make('div', 'actions')));
   const back = button('back', icon('back'), () => history.back());
   back.append(`Back to ${KINDS[entry.kind].name}`);
   byId('content').replaceChildren(back, hero, make('div', 'sections'));
   drawInside(entry);
+  if (store.status.player && entry.source === HERE) {
+    send('shelf').then(({continuing}) => {  // where somebody stopped, so Play goes on there
+      setHalves(continuing);
+      if (hero.isConnected && inside === id) drawInside(entry);
+    }).catch(() => {});
+  }
   return entry;
 }
 
@@ -412,6 +418,10 @@ function nameOf(file, twice) {
     : two ? `Episodes ${Number(two[1])} and ${Number(two[2])}` : file.episode ? 'Episode ' + file.episode : count(file.videos, 'episode'));
   return twice && lines(file) ? `${name}, ${lines(file)}p` : name;
 }
+
+/** The file that Play takes: this one, or for a title in the cloud the copy that is on the disk already. */
+const playedAs = file => (canPlay(file) ? file : file.source === HERE || !file.have ? null : store.files.find(each => each.source === HERE && canPlay(each) && !each.worse && each.kind === file.kind
+  && each.title === file.title && each.season === file.season && each.episode === file.episode && each.extra === file.extra) || null);
 
 function drawInside(entry) {
   const unit = KINDS[entry.kind].unit;
@@ -439,7 +449,7 @@ function drawInside(entry) {
       box.dataset.key = file.key;
       const row = make('label', 'episode', box, make('span', 'name', nameOf(file, twice)),
         make('span', 'dim', [file.source !== HERE && file.have && `on ${here()}`, file.worse && 'Duplicate', file.watched?.length && `Watched by ${file.watched.join(', ')}`, file.low && file.quality, readable(file.size)].filter(Boolean).join(', ')));
-      if (canPlay(file)) row.append(playButton(file));
+      if (playedAs(file)) row.append(playButton(playedAs(file)));
       row.title = file.name;
       return row;
     });
@@ -450,12 +460,14 @@ function drawInside(entry) {
   const picked = pickedIn(entry.files);
   drawActions(byId('content').querySelector('.hero .actions'), picked.length ? picked : entry.source === HERE ? [] : entry.files,
     videosIn(picked), unit, picked.length ? '' : 'all');
-  const playable = picked.length ? [] : sections(entry).filter(([name]) => name !== 'Extras').flatMap(([, files]) => files).filter(canPlay);
-  const first = playable.find(file => !file.watched?.length) || playable[0];
+  const playable = picked.length ? [] : sections(entry).filter(([name]) => name !== 'Bonus round').flatMap(([, files]) => files).map(playedAs).filter(Boolean);
+  const going = playable.find(file => file.key === halfOf(entry)?.key);
+  const first = going || playable.find(file => !file.watched?.length && !file.seen) || playable[0];
   if (first) {
-    const play = button('main', icon('play'), () => (location.hash = playAddress(first)));
-    play.append(entry.kind === 'movie' || !first.episode ? 'Play' : `Play Season ${first.season}, Episode ${first.episode}`);
+    const play = button('main', icon('play'), () => (location.hash = playAddress(first, true)));
+    play.append(entry.kind !== 'tv' || !first.episode ? (going ? 'Go on' : 'Play') : `${going ? 'Go on with' : 'Play'} Season ${first.season}, Episode ${first.episode}`);
     play.classList.add('with-icon');
+    byId('content').querySelector('.hero .actions .main')?.classList.remove('main');  // one button stands out, and that is Play
     byId('content').querySelector('.hero .actions').prepend(play);
   }
   if (entry.kind === 'tv' && entry.source === HERE && !picked.length) byId('content').querySelector('.hero .actions').append(followButton(entry.title));

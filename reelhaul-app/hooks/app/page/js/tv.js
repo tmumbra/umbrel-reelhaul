@@ -4,14 +4,17 @@ import {icon} from './art.js';
 import {begin, focusOn, startArrows} from './arrows.js';
 import {button, count, make, onEnd} from './dom.js';
 import {mark} from './loom.js';
-import {closePlayer, playAddress, showLive, showPlayer} from './player.js';
+import {closePlayer, playAddress, showLive, showPlayer, soon} from './player.js';
 import {remoteCard} from './remote.js';
 import {byName, store} from './store.js';
 import {findStreams, showStreams, streamRow} from './streams.js';
+import {deal} from './scenes.js';
+import {corner} from './seventies.js';
 import {about, art, badge, behind, card, link, pic, poster, row, stage} from './theatre.js';
+import {setTheme, showTheme, theme} from './theme.js';
 import {closeWall, showWall} from './wall.js';
 
-document.documentElement.classList.add('night');  // a TV room is dark
+showTheme();
 
 const byId = id => document.getElementById(id);
 const byTitle = (a, b) => byName(a.title, b.title);
@@ -50,7 +53,7 @@ function goOnCard(half) {
   const file = store.files.find(each => each.key === half.key);
   const what = half.episode ? `Season ${half.season}, Episode ${half.episode}` : '';
   const rest = half.duration && Math.max(1, Math.round((half.duration - half.at) / 60));
-  return marked(card(playAddress(file, true), poster(file), half.title, half.next ? `Next: ${what}` : what || (rest ? pick(half.title, [`${rest} min to the truth`, `${rest} min, stay awake`, `${rest} min, then bed`]) : ''),
+  return marked(card(playAddress(file, true), poster(file), half.title, half.next ? `Next: ${what}` : what || (rest ? `${rest} min left` : ''),
     half.duration ? half.at / half.duration : 0, true), file);
 }
 
@@ -63,7 +66,8 @@ const press = (words, href, main = false) => {
 const isAway = file => file.source === 'Put.io';
 const whereIs = file => (store.status.mac === false ? (isAway(file) ? 'On Put.io' : 'On your Umbrel') : 'Straight from your Mac');
 const pick = (title, list) => list[[...title].reduce((sum, letter) => sum + letter.codePointAt(0), 0) % list.length];
-const aboutFilm = file => ({kicker: whereIs(file), title: file.title, facts: facts(file), pictures: behind(file.key), key: file.key});
+const kickOf = file => (isHalf(file) ? `${count(Math.max(1, Math.round(file.minutes * (1 - file.part))), 'minute')} to the truth` : file.kind === 'tv' ? 'Just one episode. Sure' : 'Movie night');
+const aboutFilm = file => ({kicker: kickOf(file), title: file.title, facts: facts(file), pictures: behind(file.key), key: file.key});
 
 /** The large scene follows the card under the pointer or the remote, a breath later. */
 function follow(rows, big) {
@@ -83,23 +87,23 @@ const newestCard = film => shown(filmCard(film), onHome(film));
 
 /** On the first page the big picture plays at once, or tells more. */
 const onHome = file => ({...aboutFilm(file), actions: [press(isHalf(file) ? `Go on, ${left(file)}` : 'Play', playAddress(file, isHalf(file)), true),
-  ...(file.kind === 'movie' ? [press('No spoilers', filmAddress(file))] : file.kind === 'tv' ? [press('All episodes', showAddress(file.title))] : [])]});
+  ...(file.kind === 'movie' ? [press('Tell me more', filmAddress(file))] : file.kind === 'tv' ? [press('All episodes', showAddress(file.title))] : [])]});
 const showOnHome = ({title, files}) => ({...aboutFilm(files[0]), facts: count(files.length, 'episode'), actions: [press('Pick an episode', showAddress(title), true)]});
 
 function drawHome(found) {
   const halves = (store.status.continuing || []).filter(each => store.files.some(file => file.key === each.key)).slice(0, 8);
   const fresh = [...movies].sort(byAge), first = halves[0] ? store.files.find(each => each.key === halves[0].key) : fresh.find(({seen}) => !seen) || fresh[0] || shows[0]?.files[0];
   if (!first && !found) {
-    return byId('content').replaceChildren(stage({kicker: 'All quiet here', title: 'Nothing to watch yet', story: 'The popcorn can wait. The lighthouse keeps looking.'}, true));
+    return byId('content').replaceChildren(stage({kicker: 'All quiet here', title: 'Nothing here yet', story: 'The popcorn can wait'}, true));
   }
-  const big = stage(first ? onHome(first) : {kicker: 'Live right now', title: found.live?.name || 'Jazz at Night'});
+  const big = stage(first ? onHome(first) : {kicker: 'On air', title: found.live?.name || 'Streams'});
   const rows = make('div', 'rows',
     row('Where were we?', halves.map(half => shown(goOnCard(half), onHome(store.files.find(each => each.key === half.key)))), '', 0, 1),
-    row('Still warm', fresh.slice(0, 16).map(newestCard), '#movies', movies.length, 2),
+    row('Fresh off the reel', fresh.slice(0, 16).map(newestCard), '#movies', movies.length, 2),
     row('One more episode', [...shows].sort(byAge).slice(0, 8).map(show => shown(showCard(show), showOnHome(show))), '#shows', shows.length, 1),
     found?.row || '',
-    store.status.mac === false ? row('Cloudy, chance of films', fresh.filter(isAway).slice(0, 8).map(newestCard), '', 0, 1) : '',
-    row('The odd ones out', others.slice(0, 8).map(otherCard), '#others', others.length),
+    store.status.mac === false ? row('On Put.io', fresh.filter(isAway).slice(0, 8).map(newestCard), '', 0, 1) : '',
+    row('Other media', others.slice(0, 8).map(otherCard), '#others', others.length),
     ...(navigator.maxTouchPoints ? [sendCard()] : []));  // a TV is for watching: nobody types a link with a remote
   follow(rows, big);
   byId('content').replaceChildren(make('div', 'home', big, rows));
@@ -164,10 +168,11 @@ function drawGrid(title, list, draw, wide = false) {
 function drawFilm(key) {
   const film = store.files.find(file => file.key === key);
   if (!film) return location.replace('#');
+  soon(film.key, true);
   const big = stage({...aboutFilm(film),
-    actions: isHalf(film) ? [press(`Go on, ${left(film)}`, playAddress(film, true), true), press('Start over', playAddress(film) + '/new')] : [press(film.seen ? 'Play again' : 'Play', playAddress(film), true)]}, true);
+    actions: isHalf(film) ? [press(`Go on, ${left(film)}`, playAddress(film, true), true), press('From the start', playAddress(film) + '/new')] : [press(film.seen ? 'Play again' : 'Play', playAddress(film), true)]}, true);
   const more = [...movies].filter(each => each.title !== film.title).sort((a, b) => a.seen - b.seen || byAge(a, b)).slice(0, 8);
-  byId('content').replaceChildren(big, make('div', 'rows', row('You liked that? Careful.', film.kind === 'movie' ? more.map(filmCard) : [], '', 0, 1)));
+  byId('content').replaceChildren(big, make('div', 'rows', row('More movies', film.kind === 'movie' ? more.map(filmCard) : [], '', 0, 1)));
 }
 
 function drawShow(title) {
@@ -176,8 +181,9 @@ function drawShow(title) {
   const {files} = show;
   const next = files.find(file => isHalf(file)) || files.find(file => !file.seen) || files[0];
   const seasons = [...new Set(files.map(({season}) => season))], all = files.every(({seen}) => seen);
+  soon(next.key, true);
   const named = season => (season ? `Season ${season}` : 'Specials');
-  const big = stage({kicker: whereIs(files[0]), title, key: files[0].key, facts: [files[0].year, count(seasons.filter(Boolean).length || 1, 'season'), count(files.length, 'episode')].filter(Boolean).join('  ·  '), pictures: behind(files[0].key),
+  const big = stage({kicker: kickOf(next), title, key: files[0].key, facts: [files[0].year, count(seasons.filter(Boolean).length || 1, 'season'), count(files.length, 'episode')].filter(Boolean).join('  ·  '), pictures: behind(files[0].key),
     actions: [press(`${isHalf(next) ? 'Go on with' : all ? 'Play again:' : 'Play'} ${named(next.season)}, Episode ${next.episode}`, playAddress(next, true), true)]}, true);
   const grid = make('div', 'grid wide'), tabs = make('div', 'seasons');
   let told = {};
@@ -185,7 +191,7 @@ function drawShow(title) {
     [...tabs.children].forEach((tab, place) => tab.setAttribute('aria-pressed', seasons[place] === season));
     grid.replaceChildren(...files.filter(file => file.season === season).map(file => {
       const {name = '', story = ''} = told.episodes?.[`${file.season}.${file.episode}`] || {};
-      const element = card(playAddress(file), pic(`Episode ${file.episode}`, [art(file.key, 'still')], true), `${file.episode}. ${name || `Episode ${file.episode}`}`, story || (file.seen ? 'Seen it' : facts(file) || 'My lips are sealed'), file.seen ? 0 : file.part);
+      const element = card(playAddress(file), pic(`Episode ${file.episode}`, [art(file.key, 'still')], true), `${file.episode}. ${name || `Episode ${file.episode}`}`, story || (file.seen ? 'Seen it' : facts(file)), file.seen ? 0 : file.part);
       element.classList.add('tells');
       if (file.seen) element.firstChild.append(make('span', 'done', icon('check')));
       return element;
@@ -197,7 +203,7 @@ function drawShow(title) {
     if (!calm()) grid.animate({opacity: [0, 1], transform: ['translateY(10px)', 'none']}, {duration: 420, easing: 'cubic-bezier(.22, 1, .36, 1)'});
   })));
   tabs.hidden = seasons.length < 2;
-  byId('content').replaceChildren(big, make('div', 'rows', make('section', 'row-of', make('div', 'row-head', make('h2', '', 'One more. We both know')), tabs, grid)));
+  byId('content').replaceChildren(big, make('div', 'rows', make('section', 'row-of', make('div', 'row-head', make('h2', '', 'Episodes')), tabs, grid)));
   draw(next.season);
   about(files[0].key).then(found => {
     if (!grid.isConnected) return;
@@ -211,7 +217,7 @@ function drawShow(title) {
 let words = '';
 
 function drawSearch() {
-  const field = Object.assign(make('input', 'field first'), {type: 'search', placeholder: 'He was also in that other one', value: words, autocomplete: 'off', spellcheck: false});
+  const field = Object.assign(make('input', 'field first'), {type: 'search', placeholder: 'Search', value: words, autocomplete: 'off', spellcheck: false});
   field.setAttribute('aria-label', 'Search');
   const found = make('div', 'rows');
   const plain = text => text.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N} ]/gu, '');
@@ -221,26 +227,26 @@ function drawSearch() {
   const look = async () => {
     words = field.value;
     const number = ++asked, wanted = plain(words).split(' ').filter(Boolean);
-    if (!wanted.length) return found.replaceChildren(row('Everybody’s first guess', [...movies].sort(byAge).slice(0, 16).map(kept(filmCard)), '', 0, 2));
+    if (!wanted.length) return found.replaceChildren(row('Fresh off the reel', [...movies].sort(byAge).slice(0, 16).map(kept(filmCard)), '', 0, 2));
     const fits = ({title}) => wanted.every(word => plain(title).includes(word) || plain(title).replaceAll(' ', '').includes(word));
-    const rows = [row('Films', movies.filter(fits).slice(0, 40).map(kept(filmCard))), row('TV series', shows.filter(fits).slice(0, 40).map(kept(showCard))), row('Other videos', others.filter(fits).slice(0, 40).map(kept(otherCard)))];
+    const rows = [row('Movies', movies.filter(fits).slice(0, 40).map(kept(filmCard))), row('TV shows', shows.filter(fits).slice(0, 40).map(kept(showCard))), row('Other media', others.filter(fits).slice(0, 40).map(kept(otherCard)))];
     found.replaceChildren(...rows);
     const streams = store.status.live ? await findStreams(words).catch(() => []) : [];
     if (number !== asked) return;
     found.append(row('Streams', streams.slice(0, 40)));
-    if (!found.children.length) found.replaceChildren(make('p', 'dim', 'Not here. Perhaps under another name'));
+    if (!found.children.length) found.replaceChildren(make('p', 'dim', 'Not here. Perhaps it changed its name'));
   };
   field.oninput = () => {
     clearTimeout(waiting);
     waiting = setTimeout(look, 200);
   };
-  byId('content').replaceChildren(head('That film with that guy', make('label', 'find', icon('search'), field)), found);
+  byId('content').replaceChildren(head('Found it?', make('label', 'find', icon('search'), field)), found);
   look();
   field.focus();
 }
 
 // ---------- the menu ----------
-const PAGES = {'': ['Home'], movies: ['Movies'], shows: ['TV series'], streams: ['Streams', () => store.status.live], others: ['Odd ones', () => others.length]};
+const PAGES = {'': ['Home'], movies: ['Movies'], shows: ['TV shows'], streams: ['Streams', () => store.status.live], others: ['Other', () => others.length]};
 
 /** The light under the menu slides to where you are. */
 function shine() {
@@ -260,10 +266,18 @@ function drawMenu(now) {
   }
   for (const each of bar.querySelectorAll('a')) each.getAttribute('href') === '#' + now ? each.setAttribute('aria-current', 'page') : each.removeAttribute('aria-current');
   shine();
-  const hour = new Date().getHours(), all = store.files;
-  byId('hello').textContent = hour < 5 ? 'Still awake?' : hour < 12 ? 'Breakfast and a film?' : hour < 18 ? 'Work can wait' : 'Your seat is warm';
-  byId('day').textContent = new Date().toLocaleDateString('en', {weekday: 'long', month: 'short', day: 'numeric'});
-  byId('from').textContent = store.status.mac === false ? (all.some(isAway) ? 'Umbrel and Put.io, both awake' : 'Straight from your Umbrel') : 'Straight from your Mac';
+  if (byId('when').children.length) return;
+  const light = button('round', '', () => {
+    setTheme(theme() === 'night' ? 'day' : 'night');
+    drawLight();
+  });
+  const drawLight = () => {
+    const night = theme() === 'night';
+    light.replaceChildren(icon(night ? 'sun' : 'moon'));
+    light.setAttribute('aria-label', light.title = night ? 'Light' : 'Dark');
+  };
+  drawLight();
+  byId('when').append(light);
 }
 addEventListener('resize', () => byId('menu-of').querySelector('.light') && shine());
 
@@ -318,6 +332,7 @@ async function open() {
   const news = Promise.all([getFiles(), look()]).then(([{files}]) => {
     if (!here()) return;
     store.files = files;
+    deal(files);
     sort();
     fresh = true;
   });
@@ -328,11 +343,12 @@ async function open() {
   const draw = () => {
     drawMenu({title: 'movies', show: 'shows'}[name] ?? name);
     document.body.dataset.page = name || 'home';
+    corner({'': 'overview', movies: 'movie', title: 'movie', shows: 'tv', show: 'tv', streams: 'live', others: 'other', search: 'overview'}[name]);
     if (name === 'title' && id) drawFilm(decodeURIComponent(id));
     else if (name === 'show' && id) drawShow(decodeURIComponent(id));
-    else if (name === 'movies') drawGrid('Sit. Stay. Good human.', movies, filmCard);
-    else if (name === 'shows') drawGrid('Sleep is for Mondays', shows, showCard);
-    else if (name === 'others') drawGrid('Nobody knows what these are', others, otherCard, true);
+    else if (name === 'movies') drawGrid('Movies', movies, filmCard);
+    else if (name === 'shows') drawGrid('TV shows', shows, showCard);
+    else if (name === 'others') drawGrid('Other media', others, otherCard, true);
     else if (name === 'search') drawSearch();
     else if (!isStreams) drawHome(live);
   };
@@ -345,7 +361,7 @@ async function open() {
   const isStreams = name === 'streams' && store.status.live;
   if (isStreams) {
     draw();
-    await showStreams(byId('content'), head('Now. Right now. Look!'));
+    await showStreams(byId('content'), head('Streams'));
     if (!here()) return;
     settle();
     if (!calm()) byId('content').animate({opacity: [0, 1]}, {duration: 350, easing: 'ease-out'});

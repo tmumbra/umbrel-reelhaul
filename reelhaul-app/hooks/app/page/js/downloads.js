@@ -64,7 +64,7 @@ function fillRow(line) {
   const row = rows.get(line.id) || makeRow(line);
   const part = line.total ? Math.min(100, 100 * line.done / line.total) : 0;
   row.querySelector('b').textContent = line.name;
-  row.querySelector('.to').textContent = line.check ? 'Making sure it can be watched'
+  row.querySelector('.to').textContent = line.check ? 'Checking it for scratches'
     : [line.jobs.length > 1 && count(line.jobs.length, 'episode'), 'Saving to ' + shelfOf(line.folder)].filter(Boolean).join(', ');
   row.querySelector('.to').title = line.folder;
   row.querySelector('.part').textContent = line.total ? Math.round(part) + '%' : '';

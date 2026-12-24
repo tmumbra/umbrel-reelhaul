@@ -1,11 +1,8 @@
 """Watching a film on the Mac, or on a TV, tablet or phone in the same home.
 
-On a Mac a video is repackaged for Apple's player as it plays: the picture stays as it is, only the box around it changes.
-A picture that Apple's player cannot show is converted by the Mac's own video chip. Nothing is copied to the library,
-and the repackaged copy is removed when nobody watches it any more.
-
-Whatever a screen plays by itself is sent as it is, which costs almost nothing.
-A film on an Umbrel or on Put.io is prepared piece by piece, see pieces.py. Without ffmpeg every film is sent as it is.
+Whatever a screen plays by itself is sent as it is, which costs almost nothing. Everything else is prepared piece by piece,
+just ahead of the viewer, see pieces.py. Nothing is copied to the library, and the pieces go when nobody watches any more.
+Only a Chromecast needs the whole film in one go. Without ffmpeg every film is sent as it is.
 """
 import hashlib
 import json
@@ -18,27 +15,33 @@ import subprocess
 import threading
 import time
 import urllib.request
+import zlib
 
 from . import catalog, library, paths, pieces, subtitles, tools
 from .clouds import putio
-from .names import VIDEO, ext_of, spaced, stem
+from .names import VIDEO, ext_of, norm, spaced, stem
 from .net import Problem, need_https
 from .state import STATE_DIR, config, load, lock, save, videos
 
 FFMPEG = os.path.join(tools.DIR, "ffmpeg") if tools.DIR else shutil.which("ffmpeg") or ""
 CACHE = os.path.join(STATE_DIR, "watching")
 KINDS = {".m3u8": "application/vnd.apple.mpegurl", ".m4s": "video/mp4", ".mp4": "video/mp4", ".vtt": "text/vtt"}
-_SAFE = re.compile(r"^(index\.m3u8|init\.mp4|part\d{5}\.m4s|text\d{1,2}\.vtt)$")
+_SAFE = re.compile(r"^(index\.m3u8|init\.mp4|part\d{5}\.m4s|text\d{1,10}\.vtt)$")
 _PLAYS = {"h264", "hevc"}  # what Apple's player shows on every Apple silicon Mac, iPad and Apple TV
 _DONE = 0.92  # past this part of a film, it counts as watched
 
-_MOST = 3       # screens in one home that watch different films at the same time
+_MOST = 5       # screens in one home that watch different films at the same time
+_PATIENT = 90   # seconds that a film waits, ready, for somebody to press Play
 _IDLE = 600     # seconds after which a film that nobody asks for counts as left
-_QUIET = 60     # the same, when somebody else waits for a place
+_QUIET = 20     # the same, when somebody else waits for a place. Whoever comes back gets the film again by itself
 
 _lock = threading.Lock()
 _open = {}      # id -> {"path", "folder", "process", "texts", "used", "viewers"}: the films that are being watched
 _known = {}     # key of a film on Put.io -> (when, its files)
+_seen_inside = {}  # key of a film on Put.io -> what is in it, so a jump does not ask again
+_asking = {}    # key of a film on Put.io -> a lock, so one film is never looked into twice at the same time
+_first = {}     # the one film that is ready before Play: {"for": what was asked, "film": the answer}
+_soon = {}      # key -> (moment, who looks for the picture there), for a film that is about to be played
 _wanted = []    # what happens in the background steps back while something opens
 
 
@@ -53,26 +56,44 @@ def busy():
         return bool(_wanted) or any(time.time() - each["used"] < 120 for each in _open.values())
 
 
-def start(key, sound=None, convert=False, at=None, instead=None, hevc=True):
+def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_one=False, screen=None):
     """Prepare a video from the library and say where it can be played. `sound` is the number of a sound track.
     `convert` makes a picture that every screen can show, and so does a screen that says it has no `hevc`.
-    `at` is where the viewer wants to begin, and `instead` is the number of the film this one replaces."""
+    `at` is where the viewer wants to begin, `instead` is the number of the film this one replaces,
+    and `in_one` prepares it from beginning to end, for a screen that cannot take it in pieces.
+    A `screen` watches one film at a time, so the one it had before ends here, also when it left without a word."""
     at = _position(key) if not isinstance(at, (int, float)) or at < 0 else at
     if instead:
         stop(instead)
+    sound = choice(key).get("sound") if sound is None and isinstance(key, str) else sound
+    screen = str(screen)[:40] if screen else None
+    for number, now in list(_open.items()) if screen else []:
+        if now.get("screen") == screen:
+            stop(number)
+    ahead = _first_seconds(key, sound, at, hevc) if screen and not convert and not in_one else None
+    if ahead:
+        _open[ahead["id"]].update(screen=screen, used=time.time())
+        return ahead
     path = _video(key)
     if not ready():
         return _as_it_is(key, path, {"audio": [], "text": [], "duration": 0}, None)
     _wanted.append(key)
     try:
-        found = _inspect(path)
+        before = None
+        if is_away(path):  # two questions over the internet, asked at the same time
+            moment, before = _soon.pop(key, (None, None))
+            if at >= 1 and moment != at:
+                before = pieces.Ahead(path, at)
+            found = _inside(key, path)
+        else:
+            found = _inspect(path)
         chosen = _audio(found, sound)
         convert = convert or found["video"][0]["codec"] == "hevc" and hevc is False
-        small = not paths.ON_MAC or is_away(path)
+        small = not in_one
         if not convert and _plays_already(_name_of(key), found, chosen) and not (small and found["text"]):
             return _as_it_is(key, path, found, chosen)
         if small:
-            return _in_pieces(key, path, found, chosen, convert, at)
+            return _in_pieces(key, path, found, chosen, convert, at, before, screen)
         number = _number(path, chosen and chosen["index"], convert)
         folder = os.path.join(CACHE, number)
         with _lock:
@@ -92,6 +113,68 @@ def start(key, sound=None, convert=False, at=None, instead=None, hevc=True):
     return dict(_about(key, found, chosen, texts, at), id=number, src="watch/%s/index.m3u8" % number)
 
 
+def _first_seconds(key, sound, at, hevc):
+    """The film that is ready before Play, if it is exactly this one. It is given away once."""
+    with _lock:
+        if _first.get("for") == (key, sound, at, hevc) and _first["film"]["id"] in _open:
+            film = _first["film"]
+            _first.clear()
+            return film
+    return None
+
+
+def _put_away(film):
+    """Nobody pressed Play."""
+    with _lock:
+        if _first.get("film") is film:
+            _first.clear()
+            if film["id"] in _open:
+                _end(film["id"])
+
+
+def soon(key, sound=None, hevc=True, page=False):
+    """The viewer looks at this film. What takes long over the internet is asked now, so that Play has little left to wait for.
+    On its own `page` the first seconds get ready too: one film at a time, only when the picture stays as it is, and not for long."""
+    if not ready() or not str(key or "").startswith("putio:") or _wanted or len(_asking) > 1:
+        return
+    sound = choice(key).get("sound") if sound is None else sound
+    path, at = _video(key), _position(key)
+    if at >= 1 and _soon.get(key, (None,))[0] != at:
+        _soon.clear()
+        _soon[key] = (at, pieces.Ahead(path, at))
+    found = _inside(key, path)
+    if not page or _wanted or not _is_usual(found["video"][0]) or found["video"][0]["codec"] == "hevc" and hevc is False:
+        return
+    if _first.get("for") == (key, sound, at, hevc):
+        return
+    if _first:
+        _put_away(_first.get("film"))
+    film = start(key, sound, at=at, hevc=hevc)
+    if film.get("pieces"):
+        with _lock:
+            _first.update({"for": (key, sound, at, hevc), "film": film})
+        waiting = threading.Timer(_PATIENT, _put_away, (film,))
+        waiting.daemon = True
+        waiting.start()
+    else:
+        stop(film["id"])
+
+
+def _inside(key, path):
+    """What is in a film on Put.io. It is asked once, and remembered."""
+    with _lock:
+        turn = _asking.setdefault(key, threading.Lock())
+    try:
+        with turn:
+            found = _seen_inside.get(key) or _inspect(path)
+            while len(_seen_inside) > 50:
+                del _seen_inside[next(iter(_seen_inside))]
+            _seen_inside[key] = found
+            return found
+    finally:
+        _asking.pop(key, None)
+
+
 def _as_it_is(key, path, found, chosen):
     """The file itself, for a screen that can play it."""
     number = _number(path, "film", False) if not is_away(path) else hashlib.sha256(key.encode()).hexdigest()[:16]
@@ -105,7 +188,7 @@ def _as_it_is(key, path, found, chosen):
     return dict(_about(key, found, chosen, load_texts(folder), _position(key)), id=number, src="watch/%s/film" % number, direct=True)
 
 
-def _in_pieces(key, path, found, chosen, convert, at):
+def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None):
     """The film from this moment on, made just ahead of the viewer."""
     os.makedirs(CACHE, exist_ok=True)
     video = found["video"][0]
@@ -128,12 +211,12 @@ def _in_pieces(key, path, found, chosen, convert, at):
         folder = os.path.join(CACHE, number)
         os.makedirs(folder)
         now = _open[number] = {"path": path, "folder": folder, "process": None, "texts": None, "used": time.time(), "viewers": 1, "heavy": change,
-                               "asked": 0, "key": key}
+                               "asked": 0, "key": key, "screen": screen}
     try:
         texts = _texts(path, found, folder, now, key)
         inside = [(text.pop("stream"), text["file"]) for text in texts if "stream" in text]
         save_texts(folder, texts)
-        begin = pieces.begin(now, found, chosen, change, inside, at)
+        begin = pieces.begin(now, found, chosen, change, inside, at, before)
     except BaseException:
         with _lock:
             if number in _open:
@@ -162,10 +245,11 @@ def _is_usual(video):
 
 
 def _about(key, found, chosen, texts, at):
-    from . import preview
+    from . import homework, preview
+    homework.soon(key)
     return {"title": _title(key), "duration": found["duration"], "at": at, "texts": texts, "key": key, "shots": preview.shots(key),
-            "audio": [dict(zip(("name", "detail"), _sound_name(each, i + 1)), index=each["index"]) for i, each in enumerate(found["audio"])],
-            "sound": chosen and chosen["index"]}
+            "audio": _numbered([dict(zip(("name", "detail"), _sound_name(each, i + 1)), index=each["index"]) for i, each in enumerate(found["audio"])]),
+            "sound": chosen and chosen["index"], "skip": homework.skip(key, found.get("chapters", ())), "choice": choice(key)}
 
 
 def _number(path, sound, convert):
@@ -227,12 +311,16 @@ def more_texts(key, language):
             raise Problem("Start the video again")
         found = _inspect(path)
         for now in same:
-            save_texts(now["folder"], _texts(path, found, now["folder"], now))
+            texts = _texts(path, found, now["folder"], now, now.get("asked") is not None and key or None)
+            for text in texts:
+                text.pop("stream", None)
+            save_texts(now["folder"], texts)
         return load_texts(same[-1]["folder"])
 
 
-def file(number, name):
-    """One part of a prepared video: (bytes, kind), or None."""
+def file(number, name, complete=False):
+    """One part of a prepared video: (bytes, kind), or None. Words that are still being read come as far as they are,
+    unless the screen asks only once and needs them `complete`."""
     if not re.fullmatch(r"[0-9a-f]{16}", str(number)) or not _SAFE.match(str(name)):
         return None
     where = os.path.join(CACHE, number, name)
@@ -244,7 +332,12 @@ def file(number, name):
     if name.endswith(".vtt"):
         making = _open.get(number, {}).get("texts")
         if making and making.is_alive() and not os.path.exists(where):
-            making.join(180)  # subtitles inside the film are read in the background, while it already plays
+            if complete:
+                making.join(180)  # subtitles inside the film are read in the background, while it already plays
+            elif not os.path.exists(where + ".part"):
+                return b"WEBVTT\n\n", KINDS[".vtt"]
+            else:
+                where += ".part"
     try:
         with open(where, "rb") as f:
             data = f.read()
@@ -264,6 +357,8 @@ def note(key, seconds, duration):
             now["used"] = time.time()  # a screen that plays says so now and then, also when it has plenty in store
     with lock:
         _note(key, seconds, duration)
+    from . import homework
+    return {"skip": homework.skip(key)}  # it may have been found since the film began
 
 
 def _note(key, seconds, duration):
@@ -277,6 +372,7 @@ def _note(key, seconds, duration):
             shelf.tell_emby(key)
     elif seconds > 30:
         places[key] = [round(seconds), round(duration), round(time.time())]
+        places.get("_seen", {}).pop(key, None)  # whoever watches it again is in the middle of it, on every screen
     save("watching.json", places)
 
 
@@ -287,6 +383,36 @@ def seen(key):
 def _position(key):
     place = load("watching.json").get(key, 0)
     return place[0] if isinstance(place, list) else place
+
+
+def places():
+    """({key: [second, length]}, [what was seen to the end]) for the pages."""
+    known = load("watching.json")
+    return {key: place[:2] for key, place in known.items() if not key.startswith("_") and isinstance(place, list)}, list(known.get("_seen", {}))
+
+
+def _of_one(key):
+    """The episodes of a show share what was chosen. A film has its own."""
+    row = videos.get(key) or next((row for row in catalog.at_home() if row["file"] == key[6:]), {})
+    return "tv:" + norm(row["title"]) if row.get("kind") == "tv" and row.get("title") else key
+
+
+def choose(key, words=None, sound=None):
+    """What somebody chose for this show or film: the words ("off", or "en/role") and the sound ("English|5.1"). Every screen begins like that."""
+    if not isinstance(key, str) or any(value is not None and (not isinstance(value, str) or len(value) > 120) for value in (words, sound)):
+        raise Problem("Bad request")
+    with lock:
+        known, name = load("choices.json"), _of_one(key)
+        mine = known.pop(name, {})
+        mine.update({what: value for what, value in (("words", words), ("sound", sound)) if value is not None})
+        known[name] = mine
+        for old in list(known)[:-500]:
+            del known[old]
+        save("choices.json", known)
+
+
+def choice(key):
+    return load("choices.json").get(_of_one(key), {})
 
 
 def stop(number=None):
@@ -301,7 +427,7 @@ def stop(number=None):
 
 # ---------- the video ----------
 def _video(key):
-    if isinstance(key, str) and key.startswith("putio:") and not paths.ON_MAC:
+    if isinstance(key, str) and key.startswith("putio:"):
         return _away(key)[0]["url"]
     if not isinstance(key, str) or not key.startswith("local:"):
         raise Problem("Only a video on %s can be played" % paths.DISK)
@@ -339,41 +465,77 @@ def _title(key):
 
 def _inspect(path):
     """The streams in a video, read from what ffmpeg says about it."""
+    from . import homework
     said = subprocess.run([FFMPEG, "-hide_banner", "-nostdin"] + pieces.patient(path) + ["-i", path], capture_output=True, text=True,
                           errors="replace", timeout=60).stderr
     duration = re.search(r"Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)", said)
     streams = {"video": [], "audio": [], "text": []}
-    for number, language, kind, codec, rest in re.findall(
-            r"Stream #0:(\d+)(?:\[\w+\])?(?:\((\w+)\))?: (Video|Audio|Subtitle): (\w+)([^\n]*)", said):
-        if kind == "Video" and "attached pic" in rest:
-            continue  # a cover picture, not the film
-        streams[{"Video": "video", "Audio": "audio", "Subtitle": "text"}[kind]].append(
-            {"index": int(number), "language": subtitles.code_of(language), "codec": codec, "rest": rest})
+    last = {}
+    for line in said.split("\nOutput #")[0].splitlines():
+        stream = re.search(r"Stream #0:(\d+)(?:\[\w+\])?(?:\((\w+)\))?: (?:(Video|Audio|Subtitle): (\w+)(.*))?", line)
+        if stream:
+            number, language, kind, codec, rest = stream.groups()
+            last = {"index": int(number), "language": subtitles.code_of(language or ""), "codec": codec, "rest": rest or "", "title": ""}
+            if kind and not (kind == "Video" and "attached pic" in rest):  # a cover picture is not the film
+                streams[{"Video": "video", "Audio": "audio", "Subtitle": "text"}[kind]].append(last)
+        elif last and not last["title"]:
+            title = re.match(r"\s+title\s+: (.+)", line)
+            last["title"] = title[1].strip() if title else ""
     if not streams["video"]:
         raise Problem("This file has no picture to play")
     begins = re.search(r"start: (-?\d+\.\d+)", said)
-    return dict(streams, begins=float(begins[1]) if begins else 0, duration=(int(duration[1]) * 3600 + int(duration[2]) * 60 + float(duration[3])) if duration else 0)
+    return dict(streams, chapters=homework.chapters(said), begins=float(begins[1]) if begins else 0, duration=(int(duration[1]) * 3600 + int(duration[2]) * 60 + float(duration[3])) if duration else 0)
 
 
 def _audio(found, sound=None):
     """The sound track the viewer chose, or the one in the language of the film: the first one, unless the user's own language is there too."""
     sounds = found["audio"]
     picked = [each for each in sounds if each["index"] == sound]
+    if not picked and isinstance(sound, str):  # what was chosen for this show, by its name
+        names = _numbered([dict(zip(("name", "detail"), _sound_name(each, i + 1))) for i, each in enumerate(sounds)])
+        picked = [each for each, name in zip(sounds, names) if "%s|%s" % (name["name"], name["detail"]) == sound] \
+            or [each for each, name in zip(sounds, names) if name["name"] == sound.split("|")[0] and not _role(each)]
     if picked:
         return picked[0]
-    mine = [sound for sound in sounds if sound["language"] and sound["language"] in config["subtitles"]]
-    return (mine or sounds or [None])[0]
+    film = [each for each in sounds if not _role(each)] or sounds  # never people who talk about the film, unless there is nothing else
+    mine = [each for each in film if each["language"] and each["language"] in config["subtitles"]]
+    return max(mine or film, key=lambda each: "(default)" in each.get("rest", ""), default=None)  # the first one, when none or all are
+
+
+_ROLES = (("commentary", r"comment|filmmaker|\(comment\)"), ("described", r"descri(?:bed|ptive|ption)|visual(?:ly)? impaired"),
+          ("signs", r"forced|\bsigns\b|foreign parts"), ("sounds", r"\bsdh\b|\bcc\b|hearing|\bhoh\b"))
+_SAYS = {"commentary": "Commentary", "described": "Describes the picture", "signs": "Only signs", "sounds": "With sound effects", "": ""}
+
+
+def _role(stream):
+    """What a track is for, by its own name and marks. Empty for the film as it is."""
+    marks = " ".join(re.findall(r"\([^()]*\)", stream.get("rest", "")))
+    said = (stream.get("title", "") + " " + marks).lower()
+    return next((role for role, words in _ROLES if re.search(words, said)), "")
+
+
+def _numbered(rows):
+    """Two that look the same get a number, so there is always something to choose by."""
+    count = {}
+    for row in rows:
+        same = row["name"], row["detail"]
+        count[same] = count.get(same, 0) + 1
+        if count[same] > 1:
+            row["name"] = "%s %d" % (same[0], count[same])
+    return rows
 
 
 def _sound_name(sound, number):
     """("English", "5.1"), or ("Sound 2", "stereo") for a track that does not say its language."""
     channels = re.search(r"\b(5\.1|7\.1|stereo|mono)\b", sound["rest"])
-    return subtitles.full_name(sound["language"]) or "Sound %d" % number, channels[1] if channels else ""
+    role, title = _role(sound), sound.get("title", "")
+    detail = title if role == "commentary" and len(title) <= 40 else _SAYS[role] or (channels[1].capitalize() if channels else "")
+    return subtitles.full_name(sound["language"]) or "Sound %d" % number, detail
 
 
 def _package(path, found, folder, sound, convert=False):
     video = found["video"][0]
-    command = [FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", path, "-map", "0:%d" % video["index"]]
+    command = [shutil.which("nice") or "nice", "-n", "10", FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-i", path, "-map", "0:%d" % video["index"]]
     if video["codec"] in _PLAYS and not (convert and video["codec"] != "h264"):
         command += ["-c:v", "copy"] + (["-tag:v", "hvc1"] if video["codec"] == "hevc" else [])
     else:  # an older or unusual picture: the Mac's video chip makes it H.264
@@ -447,7 +609,8 @@ def _forget_strays(*keep):
 
 # ---------- subtitles ----------
 def _texts(path, found, folder, now, key=None):
-    """Every subtitle for this video: the files beside it, then those inside it. The user's language comes first.
+    """Every subtitle for this video. The user's language comes first, then the whole text before one with only the signs.
+    Of two that are equal the one inside the film wins, because it always fits the picture.
 
     Files beside it are small and ready at once. Those inside are read in one pass in the background: reading them
     means reading the whole film, and the film should not wait for that. With a `key` they stay for the one who asks:
@@ -456,45 +619,48 @@ def _texts(path, found, folder, now, key=None):
     if is_away(path):
         for file in _away(key)[1:] if key else []:
             if ext_of(file["name"]) in (".srt", ".vtt"):
-                texts.append({"language": subtitles.code_of(re.split(r"[._ -]", stem(file["name"]))[-1]), "from": file["url"], "where": "beside"})
+                texts.append({"language": subtitles.code_of(re.split(r"[._ -]", stem(file["name"]))[-1]), "from": file["url"], "where": "beside", "id": file["name"], "role": _role({"title": spaced(file["name"])})})
     folder_of_video = os.path.dirname(path)
     for name in [] if is_away(path) else sorted(os.listdir(folder_of_video)):
         if subtitles.is_subtitle(name) and name.lower().startswith(own) and ext_of(name) in (".srt", ".vtt"):
-            language = subtitles.code_of(stem(name)[len(own) - 1:].strip(".").split(".")[0])
-            texts.append({"language": language, "from": os.path.join(folder_of_video, name), "where": "beside"})
+            more = stem(name)[len(own) - 1:].strip(".")
+            texts.append({"language": subtitles.code_of(more.split(".")[0]), "from": os.path.join(folder_of_video, name), "where": "beside", "id": name,
+                          "role": _role({"title": spaced(more)})})
     for stream in found["text"]:
         if stream["codec"] in ("subrip", "ass", "ssa", "webvtt", "mov_text", "text"):
-            texts.append({"language": stream["language"], "stream": stream["index"], "where": "inside"})
-    texts.sort(key=lambda text: text["language"] not in config["subtitles"])
+            texts.append({"language": stream["language"], "stream": stream["index"], "where": "inside", "id": str(stream["index"]), "role": _role(stream)})
+    order = ["", "sounds", "described", "commentary", "signs"]
+    texts.sort(key=lambda text: (text["language"] not in config["subtitles"], order.index(text["role"]), text["where"] != "inside"))
     shown, inside = [], []
-    for number, text in enumerate(texts[:20]):
-        name = "text%d.vtt" % number
+    for text in texts[:20]:
+        name = "text%d.vtt" % zlib.crc32((text["where"] + text["id"]).encode())  # the same words keep their name when others join
         out = os.path.join(folder, name)
+        about = {"file": name, "language": text["language"], "name": _language_name(text["language"], len(shown) + 1), "detail": _SAYS[text["role"]],
+                 "role": text["role"], "where": text["where"]}
         if not os.path.exists(out):
             if "stream" in text:
                 if key:
-                    shown.append({"file": name, "language": text["language"], "name": _language_name(text["language"], len(shown) + 1), "where": "inside",
-                                  "grows": True, "stream": text["stream"]})
+                    shown.append(dict(about, grows=True, stream=text["stream"]))
                     continue
+                about["grows"] = True
                 inside.append((text["stream"], out))
             else:
                 try:
                     _make_vtt(path, text, out)
                 except (OSError, ValueError, Problem):
                     continue
-        shown.append({"file": name, "language": text["language"], "name": _language_name(text["language"], len(shown) + 1),
-                      "where": text["where"]})
+        shown.append(about)
     if inside:
         now["texts"] = threading.Thread(target=_read_inside, args=(path, inside), daemon=True)
         now["texts"].start()
-    return shown
+    return _numbered(shown)
 
 
 def _read_inside(path, streams):
     """All subtitles inside a film, in one reading of it."""
-    command = [FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", path]
+    command = [shutil.which("nice") or "nice", "-n", "10", FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", path]
     for stream, out in streams:
-        command += ["-map", "0:%d" % stream, "-c:s", "webvtt", "-f", "webvtt", out + ".part"]
+        command += ["-map", "0:%d" % stream, "-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", out + ".part"]
     try:
         subprocess.run(command, timeout=900, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
@@ -508,11 +674,15 @@ def _make_vtt(path, text, out):
     if "from" in text:
         with urllib.request.urlopen(text["from"], timeout=20) if is_away(text["from"]) else open(text["from"], "rb") as f:
             raw = f.read(4_000_000)
-        words = raw.decode("utf-8-sig", errors="replace") if _is_utf8(raw) else raw.decode("cp1252", errors="replace")
+        words = raw.decode("utf-8-sig", errors="replace") if _is_utf8(raw) else raw.decode(_OLD_LETTERS.get(text.get("language"), "cp1252"), errors="replace")
         if not words.lstrip().startswith("WEBVTT"):
             words = "WEBVTT\n\n" + re.sub(r"(\d\d:\d\d:\d\d),(\d\d\d)", r"\1.\2", words.replace("\r\n", "\n"))
         with open(out, "w", encoding="utf-8") as f:
-            f.write(words)
+            f.write(re.sub(r"\{\\[^}\n]*\}|</?font[^>\n]*>", "", words))  # colours and places from another player
+
+
+_OLD_LETTERS = dict({code: "cp1251" for code in ("bg", "mk", "ru", "sr", "uk")}, **{code: "cp1250" for code in ("bs", "cs", "hr", "hu", "pl", "ro", "sk", "sl")},
+                    el="cp1253", tr="cp1254", he="cp1255", ar="cp1256")
 
 
 def _is_utf8(raw):
