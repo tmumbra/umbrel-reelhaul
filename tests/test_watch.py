@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from fakes import APP, PICTURE
 
 sys.path.insert(0, APP)
-from reelhaul import catalog, feeds, home, library, live, net, paths, pieces, schedule, share, stage, state, watch  # noqa: E402
+from reelhaul import catalog, feeds, home, library, live, net, paths, pieces, schedule, share, stage, state, taste, watch  # noqa: E402
 from reelhaul.net import Problem  # noqa: E402
 
 
@@ -347,6 +347,30 @@ class Sharing(Private):
             self.assertEqual(self.ask("/api/art?" + wrong)[0], 404, wrong)
         self.assertEqual(json.loads(self.ask("/api/about?key=local:Movies/A.mkv")[1])["story"], "Somebody does something.")
         self.assertEqual(json.loads(self.ask("/api/about?key=local:Movies/B.mkv")[1])["story"], "")
+
+    def test_every_film_is_looked_up_once_and_a_screen_may_say_where_the_face_is(self):
+        row = {"kind": "movie", "season": 0, "episode": 0, "extra": "", "size": 5}
+        catalog._local[:] = [dict(row, file="Movies/A.mkv", title="A", year="2011", name="A.mkv"), dict(row, file="Movies/B.mkv", title="B", year="", name="B.mkv"),
+                             dict(row, file="TV/C.mkv", title="C", year="", name="C.mkv", kind="tv")]
+        told = {"local:Movies/A.mkv": {"story": "A is a 2011 American science fiction comedy film. It has no drama film in it.", "genres": []},
+                "local:Movies/B.mkv": {"story": "", "genres": []}, "local:TV/C.mkv": {"story": "A horror film is on their TV.", "genres": ["Drama", "Science-Fiction"]}}
+        asked, before, saved = [], stage.about, taste.save
+        stage.about, taste.save = lambda key: asked.append(key) or told[key], lambda name, value: None
+        def back():
+            stage.about, taste.save = before, saved
+            catalog._local.clear()
+            taste._known.clear()
+        self.addCleanup(back)
+        while taste._next():
+            pass
+        self.assertEqual(sorted(asked), sorted(told))
+        found = json.loads(self.ask("/api/taste", {})[1])["result"]
+        self.assertEqual(found["kinds"], {"movie:A:2011": ["Comedy", "Science fiction"], "tv:C": ["Drama", "Science fiction"]})
+        self.assertEqual(self.ask("/api/taste/face", {"kind": "movie", "title": "A", "year": "2011", "face": [.5, .25, .3]})[0], 200)
+        for wrong in ({"title": "Z"}, {"face": [.5, 2, .3]}, {"face": "here"}, {"face": [.5, .5, True]}, {"kind": "other"}):
+            self.assertEqual(self.ask("/api/taste/face", dict({"kind": "movie", "title": "A", "year": "2011", "face": [.5, .25, .3]}, **wrong))[0], 400, wrong)
+        found = json.loads(self.ask("/api/taste", {})[1])["result"]
+        self.assertEqual((found["faces"], len(found["kinds"])), ({"movie:A:2011": [.5, .25, .3]}, 2))
 
     def test_old_pictures_make_room(self):
         before = stage.FOLDER, stage.ROOM

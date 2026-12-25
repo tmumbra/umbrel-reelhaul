@@ -24,7 +24,7 @@ export function cover(className, title, files = [], wanted = null) {
   return element;
 }
 
-const posterOf = ({kind, title, year}) => 'api/poster?' + new URLSearchParams({kind, title, year: year || ''});
+export const posterOf = ({kind, title, year}) => 'api/poster?' + new URLSearchParams({kind, title, year: year || ''});
 
 /** Shows the first good picture. If there is none, the sunset behind it stays. */
 function picture(addresses, again = 0) {
@@ -58,6 +58,20 @@ function isBlack(image) {
     if (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2] > LIT) lit += 1;
   }
   return lit < SIDE * SIDE * ENOUGH;
+}
+
+/** The poster itself, large and without anything around it. */
+export function bare(title, addresses) {
+  const image = Object.assign(make('img', 'bare'), {alt: ''}), rest = [...addresses];
+  image.onerror = () => {
+    if (rest.length) return void (image.src = rest.shift());
+    const painted = scene(title);  // nobody has a poster of it
+    painted.setAttribute('class', 'bare');
+    painted.style.cssText = image.style.cssText;
+    image.replaceWith(painted);
+  };
+  image.onerror();
+  return image;
 }
 
 /** The same title as wide as the screen, or a scene of one episode. `poster` is the last try, and fills the place too. A painting when there is none. */

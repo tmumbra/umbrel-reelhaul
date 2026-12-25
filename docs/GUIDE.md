@@ -46,7 +46,7 @@ You may also want, but do not need:
 1. Open the **App Store** on your Umbrel.
 2. Open the menu in the top corner and choose **Community App Stores**.
 3. Paste `https://github.com/tmumbra/umbrel-reelhaul` and press **Add**.
-4. Install **Umbrel Reelhaul**. Admire the icon briefly. It is a film reel, with stripes from the seventies. Your sofa may remember them.
+4. Install **Reelhaul**. Admire the icon briefly. It is a film reel, with stripes from the seventies. Your sofa may remember them.
 5. In the app's settings on Umbrel, choose your Media folder. This is the only hard part. It was not very hard.
 
 ### On a Mac

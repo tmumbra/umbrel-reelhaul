@@ -4,6 +4,7 @@ import AppKit
 import dnssd
 import ServiceManagement
 import UserNotifications
+import Vision
 import WebKit
 
 private let folderKey = "folder"
@@ -366,6 +367,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         }
         if let small = news["small"] as? Bool { return makeWindow(small: small) }
         if let file = news["save"] as? [String: String], let name = file["name"], let text = file["text"] { return save(text, as: name) }
+        if let name = news["face"] as? String, let picture = (news["picture"] as? String).flatMap(URL.init), belongs(picture) { return findFace(name, on: picture) }
         if let port = news["share"] as? Int { return homeName.announce(port: port) }
         if let dock = news["dock"] as? [String: Any] { return showOnDock(news: dock["news"] as? Int ?? 0, progress: dock["progress"] as? Double ?? -1) }
         guard let title = news["title"] as? String else { return }
@@ -379,6 +381,20 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         }
         if let poster = picture(from: news["picture"] as? String ?? "") { content.attachments = [poster] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    /// Where the face is on a poster, for the hologram behind a film. A film without one says where the eye goes first.
+    private func findFace(_ name: String, on picture: URL) {
+        URLSession.shared.dataTask(with: picture) { [weak self] data, _, _ in
+            guard let data, let image = NSBitmapImageRep(data: data)?.cgImage else { return }
+            let faces = VNDetectFaceRectanglesRequest(), eye = VNGenerateAttentionBasedSaliencyImageRequest()
+            try? VNImageRequestHandler(cgImage: image).perform([faces, eye])
+            let face = faces.results?.map(\.boundingBox).filter { $0.width > 0.08 }.max { $0.width < $1.width }
+            guard let box = face ?? eye.results?.first?.salientObjects?.map(\.boundingBox).max(by: { $0.width * $0.height < $1.width * $1.height }) else { return }
+            let wide = face == nil ? 0.45 : box.width, news: [String: Any] = ["id": name, "at": [box.midX, 1 - box.midY, wide].map { max(0, min(1, ($0 * 1000).rounded() / 1000)) }]
+            guard let json = try? JSONSerialization.data(withJSONObject: news), let text = String(data: json, encoding: .utf8) else { return }
+            DispatchQueue.main.async { self?.web.evaluateJavaScript("dispatchEvent(new CustomEvent('face', {detail: \(text)})); 0") }
+        }.resume()
     }
 
     /// The poster that comes with the news. macOS moves the file into its own store.

@@ -1,46 +1,46 @@
 // What the screen says while a film loads. Forty lines, at most five words and 28 letters each, and no names of brands or real people.
 // EVERY RELEASE GETS FORTY NEW ONES: replace the lines below, nothing else has to change.
 const LINES = `
-Threading the film
-Warming up the sofa
-Hiding the good snacks
-Asking the neighbours to hush
-Almost. Do not blink
-Hold my popcorn
-The film needs a breath
-Do not touch the remote
-Ironing the bell bottoms
-Polishing the disco ball
-Feeding the lava lamp
-Rewinding with a pencil
-Wiggling the antenna
-Slapping the TV, gently
-Waking the projectionist
-Combing the shag carpet
-Looking for side B
-Dad is holding the antenna
-Blowing dust off the needle
-Parking the station wagon
-Stirring the cheese fondue
-Untangling the phone cord
-Growing sideburns. Wait
-Winding the cuckoo clock
-The hamster is running
-Buttering the popcorn
-Fluffing the beanbag
-Platform shoes take time
-Dimming the orange lamp
-Groovy things take time
-Somebody sat on the remote
-Dusting the wooden TV
-Moving the fern
-Shaking the instant photo
-Counting the stripes again
-Mum says five minutes
-Finding the other slipper
-Waxing the roller skates
-Keep on trucking
-Borrowing sugar next door
+Changing the reel, slowly
+Tuning the kitchen radio
+Dad knows a shortcut
+Brushing the velvet curtains
+Looking for the ticket stub
+Oiling the squeaky seat
+The usher lost his torch
+Folding the road map
+Winding the tape back in
+Turning the record over
+Warming up the tubes
+Saving you the good seat
+The cat sits on it
+Grandma is still talking
+Setting the egg timer
+Pressing the corduroy
+Licking the stamp
+Dialing. All seven digits
+Hanging the bead curtain
+Untwisting the macrame
+Filling the ice cube tray
+Popping corn the slow way
+Refilling the lemonade
+Fixing it with a hairpin
+Checking behind the sofa
+Pulling up the knee socks
+Adjusting the big collar
+Trimming the moustache
+Cranking the car window down
+Flipping the mattress
+Passing notes in class
+Trading baseball cards
+Blowing up the paddling pool
+Catching the last bus
+Airing the sleeping bag
+Mending the kite
+Rolling out the lino
+Knocking three times
+One more chapter, then bed
+Rinsing the thermos flask
 `.trim().split('\n');
 
 let said = [];

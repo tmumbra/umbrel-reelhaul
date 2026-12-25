@@ -1,6 +1,6 @@
 <img src="logo.png" width="120" alt="Four stripes from the seventies around a film reel">
 
-# Umbrel Reelhaul
+# Reelhaul
 
 **Plato had shadows on a cave wall. You have Emby.**
 
@@ -69,7 +69,7 @@ Both are complete, and neither needs the other. New here? Read [the guide for id
 You need an external disk with a media folder. Emby on the same Umbrel, Put.io and Offcloud are optional.
 
 1. In Umbrel, open the App Store, open its menu, and choose **Community App Stores**.
-2. Add `https://github.com/tmumbra/umbrel-reelhaul`, then install **Umbrel Reelhaul**.
+2. Add `https://github.com/tmumbra/umbrel-reelhaul`, then install **Reelhaul**.
 3. In the app's settings on Umbrel, select your media folder.
 4. Open Reelhaul and connect your accounts in **Settings**:
 
@@ -122,7 +122,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 - **Watch on other screens:** it is off until you turn it on. It has no password, so everyone in your home can watch while it is on. Never open its port to the internet.
 - **Your live lists:** only you add them. Their links stay on your Mac or Umbrel.
 - **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters and the short stories on your other screens, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). The logos of your streams come from the addresses in your own list, and the picture of a live video from YouTube or Twitch. With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters, the short stories and the kind of film on your other screens, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). The logos of your streams come from the addresses in your own list, and the picture of a live video from YouTube or Twitch. With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
 
 ## Troubleshooting
 

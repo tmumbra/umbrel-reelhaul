@@ -51,6 +51,7 @@ def get(kind, title, year="", honest=False):
         try:
             if not _addresses.get((title, year), True):
                 del _addresses[title, year]  # it had none the last time, hours ago
+                _searches.pop((title, year), None)
             address = _of_show(title) if kind == "tv" else _of_movie(title, year)
             picture = _fetch(address) if address else None
         except _FAILURES:
@@ -88,6 +89,9 @@ def _fetch(address):
 def large(kind, title, year=""):
     """The address of a poster for a TV, or None."""
     with _one[kind]:
+        if kind == "movie" and not _addresses.get((title, year), True):
+            del _addresses[title, year]
+            _searches.pop((title, year), None)
         if kind == "tv":
             return ((show_of(title) or {}).get("image") or {}).get("original") or _large_of(_of_show(title))
         return _large_of(_of_movie(title, year))
@@ -110,7 +114,14 @@ def _of_show(title):
 def show_of(title):
     """The show with exactly this name, as TVmaze knows it. The one of the right year comes first, then one with a picture."""
     name, year = show_name(title)
-    same = [found["show"] for found in _ask(TVMAZE + "/search/shows", q=name) if norm(found["show"]["name"]) in (norm(name), norm(title))]
+    known = [found["show"] for found in _ask(TVMAZE + "/search/shows", q=name)]
+    same = [show for show in known if norm(show["name"]) in (norm(name), norm(title))]
+    if not same and len(norm(name)) > 8:  # "Somebody's Long Way Home" is a file called "Long Way Home"
+        same = [show for show in known if norm(show["name"]).endswith(norm(name))][:1]
+        for show in known[:2] if not same else []:  # or it has another name in another country
+            if norm(name) in [norm(each.get("name") or "") for each in _ask(TVMAZE + "/shows/%d/akas" % show["id"])]:
+                same = [show]
+                break
     same.sort(key=lambda show: (bool(year) and str(show.get("premiered"))[:4] != year, not show.get("image")))
     return same[0] if same else None
 
@@ -135,15 +146,19 @@ def _of_movie(title, year):
 
 
 def _searched(kind, title, year):
+    """The picture on a page that the search finds."""
+    return next(filter(None, (_picture_of(page) for page in _same(kind, title, year, prop="pageimages|description", piprop="thumbnail|original", pithumbsize="250", pilicense="any"))), None)
+
+
+def _same(kind, title, year, **wanted):
     """File names lose the signs of a title: "Carry On" is "Carry-On" there. So the search is asked, and only a page with the same letters counts."""
-    answer = _question(action="query", format="json", generator="search", gsrsearch="%s %s %s" % (title, year, "television series" if kind == "tv" else "film"), gsrlimit="5",
-                       prop="pageimages|description", piprop="thumbnail|original", pithumbsize="250", pilicense="any")
+    answer = _question(action="query", format="json", generator="search", gsrsearch="%s %s %s" % (title, year, "television series" if kind == "tv" else "film"), gsrlimit="5", **wanted)
     pages = sorted((answer.get("query") or {}).get("pages", {}).values(), key=lambda page: page.get("index", 0))
     same = [page for page in pages if norm(re.sub(r"\s*\([^)]*\)$", "", page["title"])) == norm(title) and _is_about(page, _SHOW if kind == "tv" else _FILM, year)]
     if not same and kind == "movie" and year:  # a file often adds the second half of a name: then the film must be of exactly that year
         same = [page for page in pages if len(norm(page["title"])) > 11 and norm(title).startswith(norm(re.sub(r"\s*\([^)]*\)$", "", page["title"])))
                 and _is_about(page, _FILM, year) and year in page["title"] + (page.get("description") or "")]
-    return next(filter(None, (_picture_of(page) for page in same)), None)
+    return same
 
 
 def _look_up(movies):
@@ -185,6 +200,9 @@ def story(title, year=""):
     leads = {step["from"]: step["to"] for step in answer.get("normalized", []) + answer.get("redirects", [])}
     pages = {page["title"]: page for page in answer["pages"].values()}
     page = next(filter(None, (_page_of(pages, leads, name, year) for name in names)), None)
+    if not page:
+        with _one["movie"]:
+            page = next((each for each in _same("movie", title, year, prop="extracts|description", exintro="1", explaintext="1", exsentences="2", exlimit="5") if each.get("extract")), None)
     return _told(page)
 
 

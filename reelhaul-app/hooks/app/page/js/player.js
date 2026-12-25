@@ -146,6 +146,7 @@ function build(key) {
   playing = {hop, chapters, key, video, box, menu, bar, title, words, said, passed, left, line, volume, play, mute, texts, where, small, full, peek, timers: [], air: false, menuName: '', screens: null, cards: []};
   video.onclick = () => (playing.menuName ? toggleMenu('') : matchMedia('(pointer: coarse)').matches ? box.classList.toggle('quiet') : toggle());
   video.ondblclick = toggleFull;
+  video.addEventListener('pause', () => playing?.video === video && !video.ended && !video.seeking && length() - place() > 2 && say('We’re on a break'));
   if (!store.status.tv) box.addEventListener('click', event => event.detail && event.target.closest('button')?.blur());  // after a click the space bar belongs to the film again
   line.onmousemove = event => {
     const {left: start, width} = line.getBoundingClientRect();
@@ -573,7 +574,7 @@ function offerNext(left) {
     now.stay = true;
     now.offer.remove();
   });
-  now.offer = make('div', 'player-next', cover('mini', now.next.title, [now.next], now.next), make('div', 'grow', make('b', '', `Season ${now.next.season}, Episode ${now.next.episode}`), count),
+  now.offer = make('div', 'player-next', cover('mini', now.next.title, [now.next], now.next), make('div', 'grow', make('b', '', 'Just when you thought you were out'), count),
     no, button('main', 'Play now', () => {
       send('watch/where', {key: now.film.key, seconds: now.film.duration, duration: now.film.duration}).catch(() => {});
       location.replace(playAddress(now.next));
@@ -581,7 +582,7 @@ function offerNext(left) {
   now.box.append(now.offer);
   now.timers.push(setInterval(() => {
     const rest = Math.max(0, Math.ceil(length() - place()));
-    count.textContent = `Next, in ${rest} s`;
+    count.textContent = `Season ${now.next.season}, Episode ${now.next.episode}, in ${rest} s`;
     now.offer.hidden = rest > 32;  // the viewer went back
   }, 250));
 }

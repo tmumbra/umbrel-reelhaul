@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.0
+
+A new look for the screens you watch on, and the app is now called just Reelhaul.
+
+- **Movies and TV shows** are sorted by kind: action, comedy, drama, scary, fantasy, science fiction. Seven posters across, and only up and down
+- **The face on the poster** comes alive behind the film, in the colours of a hologram. Your screen draws it, not your server
+- **Search** opens in its own place, and the page stays where it is
+- **What do you want?** Press the logo, spin the wheel, and one of five films is yours. It opens the page of the film and never starts it by itself
+- Tablets have their own layout
+- Forty new lines while a film loads
+
 ## 3.1.5
 
 - **Posters** load at once, and far more films have one. A film without a wide picture fills the top of the page with its poster

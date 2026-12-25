@@ -3,7 +3,7 @@ import os
 import threading
 import traceback
 
-from reelhaul import captions, catalog, downloads, emby, feeds, finder, home, homework, library, live, missing, paths, preview, ready, schedule, share, shelf, sounds, stage, state, tools, updates, web
+from reelhaul import captions, catalog, downloads, emby, feeds, finder, home, homework, library, live, missing, paths, preview, ready, schedule, share, shelf, sounds, stage, state, taste, tools, updates, web
 
 
 def repair_subtitles():
@@ -58,6 +58,7 @@ def main():
     threading.Thread(target=feeds.worker, daemon=True).start()
     threading.Thread(target=shelf.worker, daemon=True).start()
     threading.Thread(target=stage.worker, daemon=True).start()
+    threading.Thread(target=taste.worker, daemon=True).start()
     threading.Thread(target=sounds.worker, daemon=True).start()
     if live.ready():
         threading.Thread(target=homework.worker, daemon=True).start()

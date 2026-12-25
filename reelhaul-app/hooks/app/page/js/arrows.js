@@ -1,6 +1,7 @@
 // The remote of a TV: the arrows go to the nearest thing on the screen, OK presses it, and Back goes back.
 const SIDES = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
 const BACK_NAMES = new Set(['GoBack', 'BrowserBack', 'XF86Back', 'Back']), BACK_CODES = new Set([461, 10009]);  // LG and Samsung have their own numbers
+const TOP = '.top, .player-top, #top';
 const CAN = 'a[href], button:not(:disabled), input, select';
 
 const inside = () => document.querySelector('.wall-shade') || document.querySelector('#wall') || document.body;
@@ -22,17 +23,17 @@ export function focusOn(element, calm = true) {
   if (!element.closest('.top')) element.scrollIntoView({block: 'center', inline: 'center', behavior: calm ? 'smooth' : 'instant'});
 }
 
-function go(side) {
+function go(side, focusOn) {
   const root = inside(), now = document.activeElement;
   const all = [...root.querySelectorAll(CAN)].filter(seen);
-  if (!now || now === document.body || !root.contains(now)) return focusOn(all.find(each => each.matches('.first')) || all.find(each => each.matches('.card-of')) || all.find(each => !each.closest('.top, .player-top')) || all[0]);
-  const from = now.getBoundingClientRect(), top = now.closest('.top, .player-top');
+  if (!now || now === document.body || !root.contains(now)) return focusOn(all.find(each => each.matches('.first')) || all.find(each => each.matches('.card-of, .go')) || all.find(each => !each.closest(TOP)) || all[0]);
+  const from = now.getBoundingClientRect(), top = now.closest(TOP);
   let best = null, least = Infinity;
   const look = list => list.forEach(each => {
     const far = each === now ? Infinity : distance(from, each.getBoundingClientRect(), side);
     if (far < least) (best = each), (least = far);
   });
-  look(all.filter(each => Boolean(each.closest('.top, .player-top')) === Boolean(top && side[0])));
+  look(all.filter(each => Boolean(each.closest(TOP)) === Boolean(top && side[0])));
   if (!best && !side[0]) look(all);  // the menu on top is always there, so it comes last
   focusOn(best);
 }
@@ -45,7 +46,7 @@ export function begin() {
   if (keys) focusOn(document.querySelector('#content .first') || document.querySelector('#content .grid a'), false);
 }
 
-export function startArrows(back) {
+export function startArrows(back, land = focusOn) {
   addEventListener('keydown', event => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (BACK_NAMES.has(event.key) || BACK_CODES.has(event.keyCode)) {
@@ -58,8 +59,8 @@ export function startArrows(back) {
     if (event.key === 'Enter' && document.activeElement === document.body && !document.querySelector('#player, #wall')) return document.querySelector('#content .first')?.click();
     const side = SIDES[event.key], {activeElement: now} = document;
     if (!side || document.querySelector('#player')) return;
-    if (now.matches('input') && side[0]) return;  // moves in the text
+    if (now.matches('input, textarea, [role=slider]') && side[0]) return;  // moves in the text
     event.preventDefault();
-    go(side);
+    go(side, land);
   });
 }

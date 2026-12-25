@@ -60,7 +60,7 @@ function space(disk, again) {
     picked[on ? 'add' : 'delete'](item.key);
     draw();
   }), make('span', 'name', named(item)), make('span', 'dim size', `${readable(item.size)}, watched by ${item.who.join(' and ')}`)));
-  return make('section', '', label('The disk is getting cosy', make('span', 'dim', `${readable(disk.free)} left`)),
+  return make('section', '', label('You’re going to need a bigger disk', make('span', 'dim', `${readable(disk.free)} left`)),
     make('div', 'card', make('p', 'dim say', disk.watched.length
       ? 'These were watched already, biggest first. Tick what can go, and the disk can breathe again.'
       : 'You have not watched a thing, so there is nothing to throw out. The disk is still nearly full. We are not judging'),

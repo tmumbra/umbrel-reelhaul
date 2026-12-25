@@ -13,13 +13,14 @@
 </head>
 <body data-web="yes">
 <div id="scene" aria-hidden="true"></div>
+<canvas id="holo" aria-hidden="true"></canvas>
 <header id="top">
-  <a class="logo" href="#home"><span id="sun"></span><span><b>Reelhaul</b></span></a>
+  <button class="logo" type="button" aria-label="What do you want? Spin the reel"><span id="sun"></span><span class="name"><b>Reelhaul</b><b class="asks">What do you want?</b></span></button>
   <nav id="nav" aria-label="Main"></nav>
   <div class="right" id="right"></div>
 </header>
-<main>
-  <p class="warn" id="lost" role="status" hidden>No connection to Reelhaul. Trying again. Probably the cat on the router</p>
+<main id="main">
+  <p class="warn" id="lost" role="status" hidden>Houston, the server fell asleep. Trying to wake it up</p>
   <p id="notice" role="status" hidden></p>
   <div id="content"></div>
   <div id="undo" role="status" hidden></div>
