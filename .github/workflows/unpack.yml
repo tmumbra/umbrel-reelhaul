@@ -1,0 +1,19 @@
+# Used once, to bring in the code of 3.1.5 as one change. Removed afterwards.
+name: Unpack
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "142ea17cbe708e9b35f82d55881686079a516ef8c48a53f7d4011ace7cdc2505  new-code.tgz" | sha256sum -c -
+          tar xzf new-code.tgz --no-same-owner
+          rm new-code.tgz
+          git config user.name tmumbra
+          git config user.email tmumbra@users.noreply.github.com
+          git add -A
+          git commit -m "Reelhaul 3.1.5"
+          git push
