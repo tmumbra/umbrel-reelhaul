@@ -13,7 +13,7 @@ import subprocess
 import threading
 import time
 
-from . import paths, watch
+from . import paths, quality, watch
 from .net import Problem
 
 AHEAD = 180   # seconds of film that are ready before it rests
@@ -61,7 +61,7 @@ def begin(now, found, sound, change, texts, at, before=None):
     ways = [_picture_by_chip, _picture_by_processor] if change and chip() else [_picture_by_processor if not paths.ON_MAC else _picture_by_mac] if change else [_picture_as_it_is]
     now["long"] = 2 if change else 4
     for way in ways:
-        now["process"] = _run(path, folder, found, sound, texts, start, way, now["long"], change)
+        now["process"] = _run(now, path, folder, found, sound, texts, start, way, now["long"], change)
         if _has_begun(now):
             return start if change or not start else _picture_before(found, at, before)
         for name in os.listdir(folder):  # the next way begins with a clean table
@@ -100,7 +100,7 @@ def _look_before(path, stream, at):
     return float(first[1]) if first else None
 
 
-def _run(path, folder, found, sound, texts, start, way, long, change):
+def _run(now, path, folder, found, sound, texts, start, way, long, change):
     video = found["video"][0]
     before, picture = way(video)
     command = [shutil.which("nice") or "nice", "-n", "10", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y"] + before + patient(path)
@@ -110,7 +110,7 @@ def _run(path, folder, found, sound, texts, start, way, long, change):
     if change:
         command += ["-force_key_frames", "expr:gte(t,n_forced*%d)" % long]
     if sound:
-        command += ["-map", "0:%d" % sound["index"], "-c:a", "aac_at" if paths.ON_MAC else "aac", "-b:a", "192k", "-ac", "2"]
+        command += ["-map", "0:%d" % sound["index"]] + quality.way(sound, now.get("ears", ()), "aac_at" if paths.ON_MAC else "aac")
     command += ["-max_muxing_queue_size", "4096", "-f", "hls", "-hls_time", str(long), "-hls_playlist_type", "event", "-hls_segment_type", "fmp4", "-hls_flags", "temp_file",
                 "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", os.path.join(folder, "part%05d.m4s"), os.path.join(folder, "index.m3u8")]
     for stream, name in texts:

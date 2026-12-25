@@ -12,7 +12,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import cast, catalog, home, live, opensubs, paths, pictures, posters, preview, remote, sending, shelf, sounds, stage, subtitles, taste, watch
+from . import cast, catalog, home, live, opensubs, paths, pictures, posters, preview, quality, recap, remote, sending, shelf, sounds, speak, stage, subtitles, taste, watch
 from .names import VIDEO, ext_of, spaced, stem
 from .net import Problem
 from .state import config, load, lock, save_config, view
@@ -29,9 +29,11 @@ _POLICY = "default-src 'self'; media-src 'self' blob:; frame-src https://www.you
 
 # What the page of the back office and the page for watching have in common.
 TOGETHER = {
+    "/api/watch/holds": lambda body: watch.holds(body.get("key")),
     "/api/watch/choice": lambda body: watch.choose(body.get("key"), body.get("words"), body.get("sound")),
     "/api/list": lambda body: shelf.keep(body.get("id"), body.get("on")),
-    "/api/taste": lambda body: taste.for_screens(),
+    "/api/taste": lambda body: dict(taste.for_screens(), speaks=speak.for_screens()),
+    "/api/recap": lambda body: recap.of(body.get("key")),
     "/api/taste/face": taste.face,
     "/api/music": lambda body: sounds.music(),
     "/api/music/list": sounds.change,
@@ -46,6 +48,10 @@ def together(handler, path, asked):
     if path == "/api/song":
         found = sounds.song(asked.get("id"), asked.get("as") != "m4a")
         sending.sound(handler, *found) if found else handler.reply(404, {"error": "This song is gone"})
+        return True
+    if path == "/api/speak":
+        found = speak.line(asked.get("id"))
+        sending.sound(handler, *found) if found else handler.reply(404, {"error": "It has nothing to say"})
         return True
     if path == "/api/about":
         handler.reply(200, stage.about(asked.get("key")))
@@ -217,8 +223,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("X-Reelhaul") != "1":
             return self.reply(403, {"error": "Forbidden"})
-        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen"), whole=body.get("whole") is True),
-                   "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True),
+        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen"), whole=body.get("whole") is True, ears=quality.ears(body)),
+                   "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True, quality.ears(body)),
                    "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
                    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
                    "/api/watch/stop": lambda body: watch.stop(body.get("id")),

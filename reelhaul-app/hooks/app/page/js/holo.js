@@ -6,7 +6,7 @@ const W = 720, H = 1080, KEEP = 12, NOBODY = [.5, .35, .4];
 const FOIL = {day: [[62, 134, 124], [134, 132, 92], [186, 132, 68], [190, 104, 62], [164, 84, 76], [122, 92, 112]], night: [[86, 178, 164], [170, 196, 160], [240, 200, 134], [240, 158, 98], [214, 112, 92], [150, 122, 142]]};
 const FRONT = 'attribute vec2 a;varying vec2 q;void main(){q=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}';
 // all places are those of a screen of 1920 wide. The picture is always 1200-1860 by 182-732
-const PAINT = `precision highp float;varying vec2 q;uniform sampler2D m,photo;uniform vec4 at;uniform vec3 face;uniform vec2 look;uniform float t,wake,alpha,born,night,gap;uniform vec3 foil[6];
+const PAINT = `precision highp float;varying vec2 q;uniform sampler2D m,photo;uniform vec4 at;uniform vec3 face;uniform vec2 look;uniform float t,wake,alpha,born,night,gap,voice;uniform vec3 foil[6];
 vec3 col(float x){x=fract(x)*6.;float f=fract(x);f=f*f*(3.-2.*f);int i=int(floor(x));vec3 a,b;for(int k=0;k<6;k++){if(k==i)a=foil[k];if(k==i+1||(i==5&&k==0))b=foil[k];}return mix(a,b,f);}
 void main(){vec2 s=vec2(840.,90.)+q*vec2(1080.,660.);vec2 uv=(s-at.xy)/at.zw;
 float young=1.-born;uv=face.xy+(uv-face.xy)*(1.-.006*sin(t*.55)*wake-.035*young*young);uv.x+=sin(s.y*.045+t*1.1)*.012*young*young;
@@ -19,11 +19,11 @@ float p=(s.y+v*6.)/gap,d=(p-floor(p+.5))*gap*2.,line=exp(-d*d/7.);
 vec3 c=col(s.x/950.+s.y/1050.+v*.12+t*.006*wake+(look.x*.20+look.y*.10)*wake);
 float band=(s.x-1530.+(s.y-457.)*.4-look.x*330.)/120.,shine=exp(-band*band)*wake;
 float much;if(night>.5)much=.02+.19*(v+1.)*(v+1.);else{float l=texture2D(photo,uv).r;float d=pow(max(0.,.80-v)/1.80,1.5);much=.70*d+.20*min(1.,1.25*(1.-l));c=mix(c,vec3(.30,.15,.09),.34*smoothstep(-.2,-1.,v));}
-{float pass=(s.y-732.+600.*born)/70.;much*=1.+.9*exp(-pass*pass)*smoothstep(0.,.15,young);}much=min(.75,much*(1.+.30*shine))*mix(.82+.18*line,1.5*line,young*young)*fade*alpha*smoothstep(0.,.42,born*1.5-.62*min(1.,length(far)*.55)-.35*(night>.5?.5-.5*v:.5+.5*v)*young);
+{float pass=(s.y-732.+600.*born)/70.;much*=1.+.9*exp(-pass*pass)*smoothstep(0.,.15,young);}much=min(.75+.2*voice,much*(1.+.30*shine+voice*(.25+.85*round)))*mix(.82+.18*line,1.5*line,young*young)*fade*alpha*smoothstep(0.,.42,born*1.5-.62*min(1.,length(far)*.55)-.35*(night>.5?.5-.5*v:.5+.5*v)*young);
 float g=fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.5)-.5;much=max(0.,much+g*.004);gl_FragColor=vec4(c*much,much);}`;
 const known = new Map();  // the name of a film -> its two pictures on the graphics chip
 const still = matchMedia('(prefers-reduced-motion:reduce)'), soft = x => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), between = (x, a, b) => Math.max(a, Math.min(b, x));
-let canvas, gl, at = {}, worker, now = null, before = null, part = 0, old = 0, oldAt = 0, look = [0, 0], aim = null, wake = 0, clock = 0, last = 0, since = 0, wait = 0, drawn = false, quiet = () => false;
+let canvas, gl, at = {}, worker, now = null, before = null, part = 0, old = 0, oldAt = 0, look = [0, 0], aim = null, wake = 0, clock = 0, last = 0, since = 0, wait = 0, voice = 0, says = null, drawn = false, quiet = () => false;
 
 function program() {
   const made = gl.createProgram();
@@ -41,7 +41,7 @@ function program() {
   const corner = gl.getAttribLocation(made, 'a');
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  for (const name of ['at', 'face', 'look', 't', 'wake', 'alpha', 'born', 'night', 'gap', 'foil', 'photo']) at[name] = gl.getUniformLocation(made, name);
+  for (const name of ['at', 'face', 'look', 't', 'wake', 'alpha', 'born', 'night', 'gap', 'voice', 'foil', 'photo']) at[name] = gl.getUniformLocation(made, name);
   gl.uniform1i(at.photo, 1);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -106,6 +106,7 @@ function paint(time) {
   look = [look[0] + (x - look[0]) * k, look[1] + (y - look[1]) * k];
   wake += ((time - since > 250 && !still.matches ? 1 : 0) - wake) * Math.min(1, step * .35);
   clock += step;
+  voice += ((says && says.id === now?.id ? Number(says.light[Math.floor(says.at() * 10)] || 0) / 9 : 0) - voice) * (1 - Math.exp(-step / .09));
   const sharp = Math.min(2, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * sharp), h = Math.round(canvas.clientHeight * sharp), night = document.documentElement.classList.contains('night');
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, {width: w, height: h});
   gl.viewport(0, 0, w, h);
@@ -113,7 +114,7 @@ function paint(time) {
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(at.look, ...look);
   gl.uniform3fv(at.foil, FOIL[night ? 'night' : 'day'].flat().map(each => each / 255));
-  for (const [name, value] of [['night', night ? 1 : 0], ['t', clock], ['wake', wake], ['gap', Math.max(4, 3.4 * 1080 / w)]]) gl.uniform1f(at[name], value);
+  for (const [name, value] of [['night', night ? 1 : 0], ['t', clock], ['wake', wake], ['voice', voice], ['gap', Math.max(4, 3.4 * 1080 / w)]]) gl.uniform1f(at[name], value);
   for (const [film, much, born] of [[before, soft(old), oldAt * (2 - oldAt)], [now, 1, 1 - (1 - part) * (1 - part)]]) {
     const {shape, photo} = known.get(film?.id) || {}, face = film?.face || NOBODY;
     if (!shape || !much || !born) continue;
@@ -146,6 +147,8 @@ export function glow(film, at_once = false) {
     [now, part, look, since] = [film, 0, [-.95, -.35], performance.now()];
   }, at_once ? 0 : 160);
 }
+/** The film speaks: its face lights up with the voice. Only the light moves, never the face. {id, light: ten numbers a second, at: () => second}, or nothing */
+export const speaks = line => (says = line);
 /** The face was found a moment later. */
 export const faceOf = (id, face) => now?.id === id && !part && Object.assign(now, {face, hold: 0});
 

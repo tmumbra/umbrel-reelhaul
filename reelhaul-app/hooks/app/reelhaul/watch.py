@@ -17,7 +17,7 @@ import time
 import urllib.request
 import zlib
 
-from . import catalog, library, paths, pieces, subtitles, tools
+from . import catalog, library, paths, pieces, quality, subtitles, tools
 from .clouds import putio
 from .names import VIDEO, ext_of, norm, spaced, stem
 from .net import Problem, need_https
@@ -56,12 +56,13 @@ def busy():
         return bool(_wanted) or any(time.time() - each["used"] < 120 for each in _open.values())
 
 
-def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_one=False, screen=None, whole=False):
+def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_one=False, screen=None, whole=False, ears=()):
     """Prepare a video from the library and say where it can be played. `sound` is the number of a sound track.
     `convert` makes a picture that every screen can show, and so does a screen that says it has no `hevc`.
     `at` is where the viewer wants to begin, `instead` is the number of the film this one replaces,
     and `in_one` prepares it from beginning to end, for a screen that cannot take it in pieces.
     A `whole` film goes out as it is, for an app that plays every kind of file by itself. Nothing is made here then.
+    `ears` are the kinds of sound this screen plays by itself, from quality.ears. What it plays is left as it is.
     A `screen` watches one film at a time, so the one it had before ends here, also when it left without a word."""
     at = _position(key) if not isinstance(at, (int, float)) or at < 0 else at
     if instead:
@@ -71,7 +72,7 @@ def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_o
     for number, now in list(_open.items()) if screen else []:
         if now.get("screen") == screen:
             stop(number)
-    ahead = _first_seconds(key, sound, at, hevc) if screen and not convert and not in_one and not whole else None
+    ahead = _first_seconds(key, sound, at, hevc, ears) if screen and not convert and not in_one and not whole else None
     if ahead:
         _open[ahead["id"]].update(screen=screen, used=time.time())
         return ahead
@@ -93,10 +94,10 @@ def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_o
             return _as_it_is(key, path, dict(found, text=[]), chosen)
         convert = convert or found["video"][0]["codec"] == "hevc" and hevc is False
         small = not in_one
-        if not convert and _plays_already(_name_of(key), found, chosen) and not (small and found["text"]):
+        if not convert and _plays_already(_name_of(key), found, chosen, ears) and not (small and found["text"]):
             return _as_it_is(key, path, found, chosen)
         if small:
-            return _in_pieces(key, path, found, chosen, convert, at, before, screen)
+            return _in_pieces(key, path, found, chosen, convert, at, before, screen, ears)
         number = _number(path, chosen and chosen["index"], convert)
         folder = os.path.join(CACHE, number)
         with _lock:
@@ -116,10 +117,10 @@ def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_o
     return dict(_about(key, found, chosen, texts, at), id=number, src="watch/%s/index.m3u8" % number)
 
 
-def _first_seconds(key, sound, at, hevc):
+def _first_seconds(key, sound, at, hevc, ears=()):
     """The film that is ready before Play, if it is exactly this one. It is given away once."""
     with _lock:
-        if _first.get("for") == (key, sound, at, hevc) and _first["film"]["id"] in _open:
+        if _first.get("for") == (key, sound, at, hevc, ears) and _first["film"]["id"] in _open:
             film = _first["film"]
             _first.clear()
             return film
@@ -135,7 +136,7 @@ def _put_away(film):
                 _end(film["id"])
 
 
-def soon(key, sound=None, hevc=True, page=False):
+def soon(key, sound=None, hevc=True, page=False, ears=()):
     """The viewer looks at this film. What takes long over the internet is asked now, so that Play has little left to wait for.
     On its own `page` the first seconds get ready too: one film at a time, only when the picture stays as it is, and not for long."""
     if not ready() or not str(key or "").startswith("putio:") or _wanted or len(_asking) > 1:
@@ -148,19 +149,27 @@ def soon(key, sound=None, hevc=True, page=False):
     found = _inside(key, path)
     if not page or _wanted or not _is_usual(found["video"][0]) or found["video"][0]["codec"] == "hevc" and hevc is False:
         return
-    if _first.get("for") == (key, sound, at, hevc):
+    if _first.get("for") == (key, sound, at, hevc, ears):
         return
     if _first:
         _put_away(_first.get("film"))
-    film = start(key, sound, at=at, hevc=hevc)
+    film = start(key, sound, at=at, hevc=hevc, ears=ears)
     if film.get("pieces"):
         with _lock:
-            _first.update({"for": (key, sound, at, hevc), "film": film})
+            _first.update({"for": (key, sound, at, hevc, ears), "film": film})
         waiting = threading.Timer(_PATIENT, _put_away, (film,))
         waiting.daemon = True
         waiting.start()
     else:
         stop(film["id"])
+
+
+def holds(key):
+    """What is really in a film: {"picture", "atmos", "lossless", "channels"}. Nothing while somebody waits for a film to begin."""
+    if not ready() or _wanted:
+        return {}
+    found = _inside(key, _video(key))
+    return quality.of(found, _audio(found, choice(key).get("sound")))
 
 
 def _inside(key, path):
@@ -191,7 +200,7 @@ def _as_it_is(key, path, found, chosen):
     return dict(_about(key, found, chosen, load_texts(folder), _position(key)), id=number, src="watch/%s/film" % number, direct=True)
 
 
-def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None):
+def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None, ears=()):
     """The film from this moment on, made just ahead of the viewer."""
     os.makedirs(CACHE, exist_ok=True)
     video = found["video"][0]
@@ -214,7 +223,7 @@ def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None):
         folder = os.path.join(CACHE, number)
         os.makedirs(folder)
         now = _open[number] = {"path": path, "folder": folder, "process": None, "texts": None, "used": time.time(), "viewers": 1, "heavy": change,
-                               "asked": 0, "key": key, "screen": screen}
+                               "asked": 0, "key": key, "screen": screen, "ears": ears}
     try:
         texts = _texts(path, found, folder, now, key)
         inside = [(text.pop("stream"), text["file"]) for text in texts if "stream" in text]
@@ -268,11 +277,11 @@ def _name_of(key):
     return videos[key]["name"] if key in videos else str(key)
 
 
-def _plays_already(path, found, sound):
+def _plays_already(path, found, sound, ears=()):
     """Every screen plays an MP4 with the usual picture and sound, so nothing needs to be prepared."""
     video, sounds = found["video"][0], found["audio"]
     return (ext_of(path) in (".mp4", ".m4v", ".mov") and (video["codec"] == "h264" and "yuv420p10" not in video["rest"] or video["codec"] == "hevc" and "hvc1" in video["rest"])
-            and (not sounds or sound is sounds[0] and sound["codec"] == "aac"))
+            and (not sounds or sound is sounds[0] and (sound["codec"] == "aac" or quality.untouched(sound, ears))))
 
 
 def whole(number):
@@ -385,13 +394,15 @@ def seen(key):
 
 def _position(key):
     place = load("watching.json").get(key, 0)
-    return place[0] if isinstance(place, list) else place
+    from . import recap
+    return recap.earlier(place)
 
 
 def places():
     """({key: [second, length]}, [what was seen to the end]) for the pages."""
     known = load("watching.json")
-    return {key: place[:2] for key, place in known.items() if not key.startswith("_") and isinstance(place, list)}, list(known.get("_seen", {}))
+    from . import recap
+    return {key: [recap.earlier(place), place[1]] for key, place in known.items() if not key.startswith("_") and isinstance(place, list)}, list(known.get("_seen", {}))
 
 
 def _of_one(key):
@@ -481,6 +492,8 @@ def _inspect(path):
             last = {"index": int(number), "language": subtitles.code_of(language or ""), "codec": codec, "rest": rest or "", "title": ""}
             if kind and not (kind == "Video" and "attached pic" in rest):  # a cover picture is not the film
                 streams[{"Video": "video", "Audio": "audio", "Subtitle": "text"}[kind]].append(last)
+        elif last and quality.dolby(line) is not None:
+            last["dolby"] = quality.dolby(line)
         elif last and not last["title"]:
             title = re.match(r"\s+title\s+: (.+)", line)
             last["title"] = title[1].strip() if title else ""

@@ -15,6 +15,8 @@ config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://localhost:809
           "folders": dict.fromkeys(("movie", "tv", "music", "books", "other"), "") if paths.ON_MAC else {"movie": "Movies", "tv": "TV", "music": "Music", "books": "Audiobooks", "other": "Other"},
           "clean_cloud": False, "notify": True, "updates": True, "share": False, "feed": "",
           "missing": True,  # look for episodes that are missing
+          "recap": True,  # where were we, for whoever was away
+          "speaks": True,  # the poster says one line of its film, when somebody presses the button
           "opensubtitles": {},  # the key, user name and password of the user's own Open Subtitles account
           "space_guard": True,  # warns before the disk is full
           "subtitles": [],  # languages that every video should have

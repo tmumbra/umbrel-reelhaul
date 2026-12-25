@@ -1,8 +1,10 @@
 """Music and audiobooks: what is on the disk, as albums and books, and what people made of it: playlists, and the place in a book.
 
 The files stay where they are. Every file is read once, slowly in the background, for its name, its length and its chapters.
-A screen gets the file itself, which costs almost nothing. Only a kind that the screen does not know is made into one it knows, once."""
+A screen gets the file itself, which costs almost nothing. Only a kind that the screen does not know is made into one it knows, once.
+What loses nothing stays that way. How loud a song is gets measured too, so that one album does not shout after another."""
 import hashlib
+import math
 import os
 import re
 import shutil
@@ -12,17 +14,19 @@ import threading
 import time
 import traceback
 
-from . import calm, library, watch
+from . import calm, library, paths, quality, watch
 from .names import AUDIO, READ, YEAR, ext_of, folder_name, norm, spaced
 from .net import Problem
 from .state import STATE_DIR, load, lock, save
 
-KINDS = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".m4b": "audio/mp4", ".aac": "audio/aac", ".flac": "audio/flac", ".wav": "audio/wav", ".ogg": "audio/ogg", ".opus": "audio/ogg",
+KINDS = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".m4b": "audio/mp4", ".aac": "audio/aac", ".flac": "audio/flac", ".wav": "audio/wav", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".oga": "audio/ogg",
          ".aiff": "audio/aiff", ".aif": "audio/aiff"}
 _PICTURES = ("cover", "folder", "front", "album", "artwork")
 _MADE = os.path.join(STATE_DIR, "songs")
 _SLEEVES = os.path.join(STATE_DIR, "sleeves")
 _KEPT = 60  # songs that were made for a screen
+_WHOLE = re.compile(r"^(?:flac|alac|ape|wavpack|wmalossless|tta|tak|dst|truehd|mlp|pcm_\w+|dsd_\w+)$")  # sound that has lost nothing
+_EVEN = -16  # how loud an album may be, in LUFS. What is louder is turned down, what is softer was meant that way
 _DRAWER = {"music", "songs", "audio", "mp3", "audiobooks", "books", "downloads"}  # a folder with such a name is no album and no book
 _DISC = re.compile(r"(?i)^(?:cd|dis[ck]|part)[ ._-]?\d+$")
 _tags = {}  # file -> [when it was changed, what it says about itself]
@@ -54,8 +58,54 @@ def _ask(path):
     number = lambda name: int((re.match(r"\d+", words.get(name, "")) or ["0"])[0])
     return {"title": words.get("title", ""), "artist": words.get("artist", ""), "by": words.get("album_artist") or words.get("album artist", ""), "album": words.get("album", ""),
             "track": number("track"), "disc": number("disc"), "year": (re.search(r"\b(?:1[5-9]|20)\d\d\b", words.get("date") or words.get("year", "")) or [""])[0], "genre": words.get("genre", ""),
-            "story": (words.get("description") or words.get("synopsis") or "")[:600], "codec": codec[1] if codec else "", "picture": "attached pic" in said,
+            "story": (words.get("description") or words.get("synopsis") or "")[:600], "codec": codec[1] if codec else "", "loud": _said_loud(words), "picture": "attached pic" in said,
             "length": int(length[1]) * 3600 + int(length[2]) * 60 + float(length[3]) if length else 0, "parts": parts}
+
+
+def _said_loud(words):
+    """How loud a song is, when it says so itself. ReplayGain counts from -18."""
+    found = re.match(r"([-+]?\d+(?:\.\d+)?) dB", words.get("replaygain_track_gain", ""))
+    return round(-18 - float(found[1]), 1) if found else None
+
+
+def _listen(path):
+    """How loud a song is, in LUFS. None when it cannot be told."""
+    said = subprocess.run([shutil.which("nice") or "nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin", "-nostats", "-threads", "1", "-i", path, "-map", "0:a:0", "-vn", "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=300).stderr
+    found = re.findall(r"\bI:\s+(-?\d+(?:\.\d+)?) LUFS", said)
+    return round(float(found[-1]), 1) if found and float(found[-1]) > -69 else None
+
+
+def _measure(most=25):
+    """Listens to a few songs that nobody measured yet. It rests as long as it works, and stops for a film or a warm machine."""
+    done = 0
+    for row in _rows():
+        changed, says = _tags.get(row["file"], (0, {}))
+        if done >= most or watch._wanted or watch.busy() or calm.work() > 50 or (calm.warm() or 0) > calm.WARM:
+            break
+        if row["kind"] != "music" or not says.get("codec") or says.get("loud") is not None or says.get("heard"):
+            continue
+        begun = time.time()
+        try:
+            says["loud"] = _listen(os.path.join(library.ROOT, row["file"]))
+        except (OSError, subprocess.SubprocessError):
+            pass
+        says["heard"] = True  # once is enough, also when it could not be told
+        done += 1
+        time.sleep(min(20, time.time() - begun))
+    if done:
+        save("sounds.json", _tags)
+        sort()
+    return done
+
+
+def _softer(says):
+    """How much of its loudness an album keeps, from 0 to 1. The whole album gets the same, so it stays as it was made."""
+    known = [(each["loud"], each.get("length") or 1) for each in says if each.get("loud") is not None]
+    if not known or len(known) < len(says):
+        return 1
+    loud = 10 * math.log10(sum(10 ** (one / 10) * length for one, length in known) / sum(length for _, length in known))
+    return round(max(.2, min(1, 10 ** ((_EVEN - loud) / 20))), 3)
 
 
 def _rows():
@@ -81,6 +131,8 @@ def worker():
             if now is not None and (now != before or any(row["file"] not in _tags for row in _rows())):
                 _read_all()
                 before = now
+            elif now and watch.ready() and _measure():
+                _wake.set()
         except Exception:  # an extra may never stop the app
             traceback.print_exc()
         _wake.wait(10)
@@ -194,8 +246,9 @@ def _words(name, rows, says):
 def _album(name, rows):
     says = [_tags.get(row["file"], [0, {}])[1] for row in rows]
     title, by, year = _words(name, rows, says)
+    softer = _softer(says)
     songs = [{"id": _id(row["file"]), "name": _TRACK.sub("", each.get("title") or "") or _nice(row["extra"]), "artist": each.get("artist") or by, "length": round(each.get("length") or 0, 1),
-              "type": KINDS.get(ext_of(row["file"]), ""), "codec": each.get("codec", "")} for row, each in zip(rows, says)]
+              "type": KINDS.get(ext_of(row["file"]), ""), "codec": each.get("codec", ""), "loud": softer} for row, each in zip(rows, says)]
     return {"id": _id("album:" + name), "title": title or "Loose songs", "artist": by, "year": year, "cover": _has_cover(rows, says), "songs": songs, "added": max(row["created"] for row in rows)}
 
 
@@ -288,13 +341,15 @@ def _make(file, path):
     if not watch.ready():
         return None
     os.makedirs(_MADE, exist_ok=True)
-    out = os.path.join(_MADE, _id("%s|%d" % (file, _changed(file))) + ".m4a")
+    codec = _tags.get(file, [0, {}])[1].get("codec", "")
+    whole = bool(_WHOLE.match(codec))
+    out = os.path.join(_MADE, _id("%s|%d" % (file, _changed(file))) + (".flac" if whole else ".m4a"))
+    way = ["-af", quality.BLOCKS, "-c:a", "flac", *(["-ar", "88200"] if codec.startswith(("dsd", "dst")) else []), "-f", "flac"] if whole else ["-ac", "2", "-c:a", "aac_at" if paths.ON_MAC else "aac", "-b:a", "256k", "-movflags", "+faststart", "-f", "mp4"]
     with _making:
         if not os.path.isfile(out):
             if shutil.disk_usage(_MADE).free < 2e9:
                 return None
-            done = subprocess.run([shutil.which("nice") or "nice", "-n", "15", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-threads", "1", "-i", path, "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "224k",
-                                   "-ac", "2", "-movflags", "+faststart", "-f", "mp4", out + ".new"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
+            done = subprocess.run([shutil.which("nice") or "nice", "-n", "15", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-threads", "1", "-i", path, "-map", "0:a:0", "-vn", *way, out + ".new"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
             if done.returncode:
                 if os.path.exists(out + ".new"):
                     os.remove(out + ".new")
@@ -304,7 +359,7 @@ def _make(file, path):
         old = sorted((os.path.join(_MADE, name) for name in os.listdir(_MADE)), key=os.path.getmtime)
         for each in old[:-_KEPT]:
             os.remove(each)
-    return out, "audio/mp4"
+    return out, "audio/flac" if whole else "audio/mp4"
 
 
 # ---------- playlists ----------

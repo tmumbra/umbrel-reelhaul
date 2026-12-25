@@ -9,7 +9,7 @@ from .net import Problem
 from .state import config, home, jobs, lock, problems, save_config, wishes
 
 # Everything here is a choice, never a key, an account or an address.
-_CHOICES = {"folders": dict, "clean_cloud": bool, "notify": bool, "updates": bool, "missing": bool, "space_guard": bool, "subtitles": list, "quality": str, "home_speed": str, "answers": dict}
+_CHOICES = {"folders": dict, "clean_cloud": bool, "notify": bool, "updates": bool, "missing": bool, "recap": bool, "speaks": bool, "space_guard": bool, "subtitles": list, "quality": str, "home_speed": str, "answers": dict}
 
 
 def setup():

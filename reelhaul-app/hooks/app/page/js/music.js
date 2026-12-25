@@ -292,7 +292,10 @@ function confirmList(list) {
 }
 
 // ---------- the bar that plays ----------
-const sound = new Audio();
+// Two players take turns. The next song waits in the other one, so nothing falls silent between two songs.
+let sound = dress(new Audio()), other = dress(new Audio()), ready = null, turn = 0;
+/** An album that shouts is turned down as a whole. The server measured it. */
+const even = song => loud * (song?.loud || 1);
 addEventListener('hashchange', () => /^#(play|live\/|four)/.test(location.hash) && sound.pause());  // a film, a stream: the song waits
 let now = null, queue = [], plain = [], from = '#music', bar = null, parts = {}, loud = Number(localStorage.getItem('loud') || .7), asked = 0, large = null, mixed = false, spinning = '';
 
@@ -332,7 +335,10 @@ function play(song) {
     spins = [record.id, ...spins.filter(id => id !== record.id)];
     send('music/spun', {id: record.id}).catch(() => {});  // every screen knows the last one
   }
-  sound.pause();
+  clearTimeout(turn);
+  turn = 0;
+  const waits = ready === song && !other.error;
+  if (!waits) sound.pause();
   for (const set of sets()) {
     set.line.show(0);
     set.gone.textContent = clock(0);
@@ -340,11 +346,39 @@ function play(song) {
   }
   tell();
   mark();
-  sound.src = addressOfSound(song);
-  sound.volume = loud;
+  if (waits) {
+    const last = sound;
+    [sound, other] = [other, sound];
+    sound.muted = last.muted;
+    if (!last.ended) setTimeout(() => last !== sound && last.pause(), 80);  // the last breath of the song before
+  } else sound.src = addressOfSound(song);
+  ready = null;
+  sound.volume = even(song);
   sound.play().catch(() => {});
 }
+/** Close to the end the next song is fetched, and it begins exactly when this one is over. */
+function lookAhead() {
+  const next = queue[queue.indexOf(now) + 1], left = sound.duration - sound.currentTime;
+  if (!next || !Number.isFinite(left) || sound.paused || left > 20) return;
+  if (ready !== next) {
+    ready = next;
+    other.src = addressOfSound(next);
+    other.preload = 'auto';
+    other.load();
+  }
+  if (left < 1 && !turn && other.readyState > 2) turn = setTimeout(() => {
+    turn = 0;
+    if (ready === queue[queue.indexOf(now) + 1] && !sound.paused && sound.duration - sound.currentTime < .3) step(1);
+  }, Math.max(0, left * 1000 - 15));
+}
 const long = () => now?.length || (Number.isFinite(sound.duration) ? sound.duration : 0) || 1;
+/** Something else has the word for a moment. Gives back what lets the song go on. */
+export function hush() {
+  const mine = sound, song = now;
+  if (mine.paused) return () => {};
+  mine.pause();
+  return () => song && now === song && sound === mine && mine.paused && mine.play().catch(() => {});
+}
 const flip = () => (sound.paused ? sound.play() : sound.pause());
 function step(by) {
   if (by < 0 && sound.currentTime > 3) return void (sound.currentTime = 0);  // first back to the start, like every player
@@ -355,6 +389,9 @@ function step(by) {
 }
 function stop() {
   asked += 1;
+  clearTimeout(turn);
+  turn = 0;
+  ready = null;
   sound.pause();
   closeLarge();
   now = null;
@@ -367,7 +404,8 @@ function stop() {
 addEventListener('hush', event => event.detail !== 'music' && now && stop());
 
 let refused = -1;
-sound.onerror = () => {  // it does not know this file after all: once more, as one it knows. After that the next song
+function broken(event) {  // it does not know this file after all: once more, as one it knows. After that the next song
+  if (event.target !== sound) return void (ready = null);
   if (!now) return;
   if (refused !== asked) {
     refused = asked;
@@ -376,7 +414,7 @@ sound.onerror = () => {  // it does not know this file after all: once more, as 
   }
   notice(`${now.name} refuses to play. Must be the needle`);
   step(1);
-};
+}
 const sets = () => [parts, large?.set].filter(Boolean);
 /** The buttons and the line, once for the bar and once for the large page. */
 function controls() {
@@ -439,7 +477,8 @@ function tell() {
   set.behind.replaceChildren(drawRecordScene(sceneFor(record)));
 }
 function setLoud(part) {
-  loud = sound.volume = part;
+  loud = part;
+  sound.volume = even(now);
   sound.muted = false;
   localStorage.setItem('loud', loud);
 }
@@ -466,17 +505,23 @@ function mark() {
     if (each.textContent !== name) each.replaceChildren(icon(name.toLowerCase()), name);
   });
 }
-sound.onplay = sound.onpause = () => {
-  if (!bar) return;
+function flipped(event) {
+  if (!bar || event.target !== sound) return;
   for (const set of sets()) {
     set.flip.replaceChildren(icon(sound.paused ? 'play' : 'pause'));
     set.flip.title = sound.paused ? 'Play' : 'Pause';
     set.flip.setAttribute('aria-label', set.flip.title);
   }
   mark();
-};
-sound.onvolumechange = () => bar && [parts.hush, large?.set.hush].forEach(each => each?.replaceChildren(icon(sound.muted || !sound.volume ? 'mute' : 'sound')));
-sound.onended = () => step(1);
+}
+const hushed = event => event.target === sound && bar && [parts.hush, large?.set.hush].forEach(each => each?.replaceChildren(icon(sound.muted || !sound.volume ? 'mute' : 'sound')));
+function dress(player) {
+  player.onplay = player.onpause = flipped;
+  player.onerror = broken;
+  player.onvolumechange = event => hushed(event);
+  player.onended = event => event.target === sound && step(1);
+  return player;
+}
 function beat() {
   for (const set of sets()) {
     if (set.line.held) continue;
@@ -485,7 +530,11 @@ function beat() {
     set.left.textContent = '-' + clock(long() - sound.currentTime);
   }
 }
-setInterval(() => bar && !sound.paused && beat(), 200);
+setInterval(() => {
+  if (!bar || sound.paused) return;
+  beat();
+  lookAhead();
+}, 200);
 addEventListener('keydown', event => {
   if (large && event.key === 'Escape') return document.querySelector('.pop') ? closePop() : closeLarge();
   if (large && event.key === 'ArrowLeft' && !event.target.closest('input')) step(-1);

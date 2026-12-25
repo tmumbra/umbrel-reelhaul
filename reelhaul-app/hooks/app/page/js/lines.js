@@ -1,46 +1,46 @@
 // What the screen says while a film loads. Forty lines, at most five words and 28 letters each, and no names of brands or real people.
 // EVERY RELEASE GETS FORTY NEW ONES: replace the lines below, nothing else has to change.
 const LINES = `
-Changing the reel, slowly
-Tuning the kitchen radio
-Dad knows a shortcut
-Brushing the velvet curtains
-Looking for the ticket stub
-Oiling the squeaky seat
-The usher lost his torch
-Folding the road map
-Winding the tape back in
-Turning the record over
-Warming up the tubes
-Saving you the good seat
-The cat sits on it
-Grandma is still talking
-Setting the egg timer
-Pressing the corduroy
-Licking the stamp
-Dialing. All seven digits
-Hanging the bead curtain
-Untwisting the macrame
-Filling the ice cube tray
-Popping corn the slow way
-Refilling the lemonade
-Fixing it with a hairpin
-Checking behind the sofa
-Pulling up the knee socks
-Adjusting the big collar
-Trimming the moustache
-Cranking the car window down
-Flipping the mattress
-Passing notes in class
-Trading baseball cards
-Blowing up the paddling pool
-Catching the last bus
-Airing the sleeping bag
-Mending the kite
-Rolling out the lino
-Knocking three times
-One more chapter, then bed
-Rinsing the thermos flask
+Stretching the phone cord
+Sharpening the pencil first
+Shaking the snow globe
+Asking the magic ball
+Smacking the television
+Antenna. Left a bit
+Hold still. Now it works
+Feeding the parking meter
+Hemming the flared trousers
+Raking the long carpet
+Stirring the fondue
+Turning the lava lamp around
+Lacing up the roller skates
+Dusting the glitter ball
+Finding the sticky tape end
+Returning a borrowed ladder
+Counting the green stamps
+Opening the good biscuits
+Waiting for the kettle
+Letting the dog out
+Letting the dog back in
+Turning the cushions over
+Training the pet rock
+Hiding the last cookie
+Mom said ask Dad
+Unfolding the deck chairs
+Waxing the station wagon
+Blaming little brother
+Finishing the crossword
+Pumping up the space hopper
+Vacation slides. All 400
+Watering the plastic plants
+Straightening the wallpaper
+Say cheese. Again
+Peeling off the platforms
+Tightening the headband
+Looking under the rug
+Wiping the fondue off Dad
+Drying the tie-dye
+It was fine in 1974
 `.trim().split('\n');
 
 let said = [];

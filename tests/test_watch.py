@@ -152,9 +152,10 @@ class Places(unittest.TestCase):
     def test_the_film_that_waits_is_given_away_once_and_only_when_it_is_this_one(self):
         watch._open["f"] = {"viewers": 1, "used": 0}
         film = {"id": "f"}
-        watch._first.update({"for": ("putio:1", None, 0, True), "film": film})
+        watch._first.update({"for": ("putio:1", None, 0, True, ()), "film": film})
         self.assertIsNone(watch._first_seconds("putio:1", 2, 0, True))
         self.assertIsNone(watch._first_seconds("putio:2", None, 0, True))
+        self.assertIsNone(watch._first_seconds("putio:1", None, 0, True, ("flac", "many")))  # that room has more speakers
         self.assertIs(watch._first_seconds("putio:1", None, 0, True), film)
         self.assertIsNone(watch._first_seconds("putio:1", None, 0, True))
         watch._put_away(film)

@@ -1,0 +1,78 @@
+"""What a film really holds: Dolby Vision, a bright picture, Atmos, lossless sound. Read from what ffmpeg says, so nothing is guessed from a name."""
+import re
+
+_LOSSLESS = {"truehd", "mlp", "flac", "alac", "wavpack", "tta"}  # and every pcm, and DTS with its master track
+_AROUND = {"5.1", "6.1", "7.1", "quad", "5.0"}
+
+
+def dolby(line):
+    """The Dolby Vision profile in a line about a picture, or None."""
+    found = re.search(r"DOVI configuration record:.*?profile: (\d+)", line)
+    return int(found[1]) if found else None
+
+
+def picture(video):
+    """"dolby", "bright" or nothing."""
+    if video.get("dolby") is not None:
+        return "dolby"
+    return "bright" if re.search(r"smpte2084|arib-std-b67", video["rest"]) else ""
+
+
+def channels(sound):
+    """"7.1", "5.1", "stereo", or nothing when the track does not say."""
+    found = re.search(r"\bHz, (quad|mono|stereo|\d\.\d)", sound["rest"])
+    return found[1] if found else ""
+
+
+def around(sound):
+    """More than two speakers."""
+    return channels(sound) in _AROUND
+
+
+_TAKES = {"eac3": "ec-3", "ac3": "ac-3", "aac": "aac", "alac": "alac", "flac": "flac"}  # what a page calls them
+
+BLOCKS = "asetnsamples=4096:p=0"  # some kinds come in crumbs of 40 samples. FLAC made of crumbs does not play on a Mac or an iPhone
+
+
+def ears(body):
+    """What a page says that it can play: {"around": true, "takes": ["flac", "ec-3"]}. A page from before this version says nothing, and gets what it always got."""
+    takes = body.get("takes")
+    return tuple(sorted({each for each in (takes if isinstance(takes, list) else []) if each in _TAKES.values()} | ({"many"} if body.get("around") is True else set())))
+
+
+def untouched(sound, ears):
+    """This screen plays the track as it is in the file, so nobody touches it. Dolby Atmos stays Atmos this way."""
+    name = _TAKES.get(sound["codec"])
+    if name not in ears or name == "flac" and _rate(sound) > 48000:
+        return False
+    if name == "aac":  # the simple kind, which every browser knows by the same name
+        return bool(re.match(r" \(LC\)", sound["rest"])) and (not around(sound) or "many" in ears)
+    return name in ("ec-3", "ac-3") or not around(sound) or "many" in ears
+
+
+def _rate(sound):
+    found = re.search(r"\b(\d+) Hz", sound["rest"])
+    return int(found[1]) if found else 48000
+
+
+def way(sound, ears, plain):
+    """How a track leaves for a page: as it is, or else made into FLAC, which loses nothing. `plain` is the sound every screen knows, for one that knows no better."""
+    if untouched(sound, ears):
+        return ["-c:a", "copy"] + (["-bsf:a", "aac_adtstoasc"] if sound["codec"] == "aac" else [])  # a recording of television wraps this kind differently
+    calm = ["-ar", "48000"] if _rate(sound) > 48000 else []
+    wide = around(sound) and "many" in ears
+    if "flac" not in ears:
+        return ["-c:a", plain, "-b:a", "384k" if wide else "192k", "-ac", "6" if wide else "2"] + calm
+    fine = "24 bit" in sound["rest"] or re.search(r"\b(?:fltp?|s32p?|dblp?)\b", sound["rest"])
+    return ["-af", BLOCKS, "-c:a", "flac", "-sample_fmt", "s32" if fine else "s16"] + ([] if wide or channels(sound) in ("mono", "stereo") else ["-ac", "2"]) + calm
+
+
+def sound_of(sound):
+    """{"atmos", "lossless", "channels"} for one track."""
+    codec, rest = sound["codec"], sound["rest"]
+    return {"atmos": "Atmos" in rest, "lossless": codec in _LOSSLESS or codec.startswith("pcm_") or codec == "dts" and "DTS-HD MA" in rest, "channels": channels(sound)}
+
+
+def of(found, sound):
+    """What is in a film, for the page of a screen that plays it as it is."""
+    return dict({"picture": picture(found["video"][0])}, **(sound_of(sound) if sound else {"atmos": False, "lossless": False, "channels": ""}))

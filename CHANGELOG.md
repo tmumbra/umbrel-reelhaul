@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.0
+
+- **Posters with a big mouth.** On the page of a film, press the button, and the poster says one line in its own voice, out of your own copy. It never starts by itself. Reelhaul finds the line while your server rests, for films with subtitles, and leaves out what gives the story away. A switch in **Settings** keeps them all quiet
+- **Where was I?** After a week away, a show tells you in three lines what happened before your episode, and nothing about what comes. This has a switch too
+- A film that waited for days begins forty seconds earlier
+- **Music** goes on without a gap. What lost nothing stays that way, also in a rare kind of file, and a loud album is turned down as a whole, so it stays as it was made
+- **The sound of a film stays whole**, on the Mac and in a browser. What your screen plays by itself is left untouched, so Dolby Atmos stays Dolby Atmos in Safari and on a Mac. Everything else, such as TrueHD, DTS and the sound of a Blu-ray, becomes FLAC, which loses nothing, with up to eight speakers
+- Rare kinds of music and film sound play too: TTA, TAK, Musepack, DSD, sound of Blu-rays and of television recordings
+- Forty new lines while a film loads
+
 ## 3.2.0
 
 A new look for the screens you watch on, and the app is now called just Reelhaul.

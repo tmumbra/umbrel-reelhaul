@@ -9,7 +9,7 @@ function kindOf(start) {
   const high = text.indexOf('hvcC') + 4, marks = high > 4 ? [2, 3, 4, 5].reduce((all, i) => all * 256 + start[high + i], 0) : 0;
   const turned = parseInt(marks.toString(2).padStart(32, '0').split('').reverse().join(''), 2).toString(16);  // this is how the name of such a picture is written
   const picture = at > 0 ? `avc1.${hex(at + 5)}${hex(at + 6)}${hex(at + 7)}` : high > 4 ? `hvc1.${start[high + 1] & 31}.${turned}.${start[high + 1] & 32 ? 'H' : 'L'}${start[high + 12]}.B0` : '';
-  return `video/mp4; codecs="${[picture, text.includes('mp4a') && 'mp4a.40.2'].filter(Boolean).join(', ')}"`;
+  return `video/mp4; codecs="${[picture, [['mp4a', 'mp4a.40.2'], ['ec-3', 'ec-3'], ['ac-3', 'ac-3'], ['fLaC', 'flac'], ['alac', 'alac']].find(([mark]) => text.includes(mark))?.[1]].filter(Boolean).join(', ')}"`;
 }
 
 /** Plays the list at `address`. `broken` is called when this browser cannot. Answers {end, stop}: how far the film is ready. */

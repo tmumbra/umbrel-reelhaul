@@ -15,7 +15,7 @@ permissions:
   - GPU
 category: media
 name: Reelhaul
-version: "3.2.0"
+version: "3.3.0"
 tagline: Plato had shadows on a cave wall. You have Emby.
 description: >-
   Reelhaul manages the media on your home server. Movies, TV shows, music and other media are in one place, next to what you keep on Put.io and Offcloud.
@@ -31,7 +31,7 @@ description: >-
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: A new look for the screens you watch on. The app is now called just Reelhaul. Movies and TV shows are sorted by kind, seven posters across. The face on the poster comes alive behind the film. Search opens in its own place, and the logo asks what you want. Press it and spin the wheel. Tablets have their own layout. Your keys and settings stay.
+releaseNotes: Posters with a big mouth. Press the button, and the poster says one line of its film, in its own voice. Away for a week? Three lines tell where you were, without spoilers. Both have a switch in Settings. Music goes on without a gap, no album shouts louder than the next, and the sound of a film stays whole, up to eight speakers. Your keys and settings stay.
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []

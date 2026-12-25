@@ -1380,3 +1380,9 @@ body:not([data-web], .tv) #content .results.show > .top > button { flex: none; w
   [data-web] #content > .back { top: calc(60 * var(--u) + var(--sign)); }
 }
 @media (prefers-reduced-motion: reduce) { #seek, #drop { transition: none; } }
+/* the recap lies where the story was, so nothing moves */
+[data-web] .stage { position: relative; }
+.stage .recap { position: absolute; left: 0; width: calc(740 * var(--u, .5px)); max-width: 100%; visibility: hidden; font-size: max(13px, calc(23 * var(--u, .5px))); line-height: 1.36; }
+.stage .recap p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage.reminds .recap { visibility: visible; }
+.stage.reminds > :is(.about, .story) { visibility: hidden; }

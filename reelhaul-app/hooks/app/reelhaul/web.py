@@ -7,7 +7,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures,
+from . import (__version__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures, quality,
                posters, remote, report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn, watch)
 from .clouds import CLOUDS
 from .net import Problem
@@ -34,7 +34,7 @@ def status():
             "emby_url": config["emby_url"],
             "folders": config["folders"], "folder_groups": library.groups(), "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
-            "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"],
+            "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"], "recap": config["recap"], "speaks": config["speaks"],
             "updates": config["updates"], "player": paths.ON_MAC and watch.ready(), "live": live.ready() and {"soon": live.soon()}, "sounds": sounds.version(), **({} if paths.ON_MAC else {"calm": calm.for_page()}), "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
             "opensubtitles": opensubs.for_page(), "space_guard": config["space_guard"],
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES),
@@ -113,7 +113,7 @@ def set_home(body):
 
 def set_options(body):
     """The settings that need nothing but their new value."""
-    allowed = {"space_guard": (True, False), "clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "updates": (True, False), "quality": search.QUALITIES[:3]}
+    allowed = {"space_guard": (True, False), "clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "recap": (True, False), "speaks": (True, False), "updates": (True, False), "quality": search.QUALITIES[:3]}
     new = {name: body[name] for name in allowed if name in body}
     if not new or not all(any(value is choice or isinstance(choice, str) and value == choice for choice in allowed[name])
                           for name, value in new.items()):
@@ -212,8 +212,8 @@ ACTIONS = {
     "/api/home/resume": lambda body: home.resume(body.get("id")),
     "/api/home/remove": lambda body: home.remove(body.get("id")),
     "/api/home/retry": lambda body: home.retry(body.get("id")),
-    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen")),
-    "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True),
+    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen"), ears=quality.ears(body)),
+    "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True, quality.ears(body)),
     "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
     "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
     "/api/watch/stop": lambda body: watch.stop(body.get("id")),

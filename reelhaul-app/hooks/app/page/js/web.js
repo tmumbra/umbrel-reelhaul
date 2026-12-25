@@ -4,10 +4,10 @@ import {getStatus, onStatus, send} from './api.js';
 import {icon} from './art.js';
 import {startArrows} from './arrows.js';
 import {all, button, byId, count, headline, make, onEnd} from './dom.js';
-import {faceOf, glow, startHolo} from './holo.js';
+import {faceOf, glow, speaks, startHolo} from './holo.js';
 import {mark} from './loom.js';
 import {books, bookStage, bookTile, findBooks, freshBooks, listening, bookTools, showBooks, wideBook} from './books.js';
-import {albumTile, findAlbums, freshMusic, showMusic} from './music.js';
+import {albumTile, findAlbums, freshMusic, hush, showMusic} from './music.js';
 import {attempt} from './notice.js';
 import {bare, cover, posterOf, wide, wideStream} from './pictures.js';
 import {canPlay, closePlayer, isPlaying, playAddress, showLive, showPlayer} from './player.js';
@@ -158,7 +158,55 @@ function stage(entry, own = false) {
   facts(entry, line, tale);
   alive(entry, own);
   settle();
-  return make('section', 'stage', make('p', 'kick', kick), headline(title), line, tale, make('div', 'actions', play, ...(own ? [...(place ? [again] : []), saver(entry)] : [more])));
+  const scene = make('section', 'stage', make('p', 'kick', kick), headline(title), line, tale, make('div', 'actions', play, ...(own ? [...(place ? [again] : []), saver(entry), ...talker(entry)] : [more])));
+  if (own && entry.kind === 'tv') remind(scene, line, next);
+  return scene;
+}
+
+/** The poster says one line of its film, only when somebody asks. Without a line there is no button. */
+function talker(entry) {
+  const id = nameOf(entry), [name, light] = taste.speaks?.[id] || [];
+  if (!name) return [];
+  const press = button('button', 'You talkin’ to me?', () => {
+    if (voice) return shutUp();
+    const goOn = hush(), line = new Audio('api/speak?id=' + name);
+    press.style.width = `${press.getBoundingClientRect().width}px`;  // always as wide, so the button beside it stays
+    press.textContent = 'Shush';
+    voice = {line, goOn, press};
+    line.onended = line.onerror = shutUp;
+    speaks({id, light, at: () => line.currentTime});
+    line.play().catch(shutUp);
+  });
+  return [press];
+}
+let voice = null;
+function shutUp() {
+  if (!voice) return;
+  const {line, goOn, press} = voice;
+  press.textContent = 'You talkin’ to me?';
+  press.style.width = '';
+  voice = null;
+  line.onended = line.onerror = null;
+  line.pause();
+  speaks(null);
+  goOn();
+}
+addEventListener('hashchange', shutUp);
+
+/** Three lines about the episodes before this one, for whoever was away. They take the place of the story, so nothing moves. */
+async function remind(scene, about, next) {
+  const {lines = []} = await send('recap', {key: next.key}).catch(() => ({}));
+  if (!lines.length || !scene.isConnected) return;
+  const recap = make('div', 'recap', ...lines.map(line => make('p', '', line)));
+  const press = button('button', 'Where was I?', () => {
+    const on = scene.classList.toggle('reminds');
+    recap.style.top = `${about.offsetTop}px`;
+    press.textContent = on ? 'Got it' : 'Where was I?';
+    press.setAttribute('aria-expanded', on);
+  });
+  press.setAttribute('aria-expanded', 'false');
+  scene.append(recap);
+  scene.querySelector('.actions').append(press);
 }
 
 /** For Sunday: it waits on the first page, on every screen. */

@@ -26,7 +26,7 @@ export function soon(key, page = false) {
   if (!store.status?.player || !key?.startsWith('putio:') || key + page === glanced || playing) return;
   glance = setTimeout(() => {
     glanced = key + page;
-    send('watch/soon', {key, page, hevc: hasHevc(document.createElement('video'))}).catch(() => (glanced = ''));
+    send('watch/soon', {key, page, ...hears(), hevc: hasHevc(document.createElement('video'))}).catch(() => (glanced = ''));
   }, 300);
 }
 for (const what of ['pointerover', 'focusin']) addEventListener(what, ({target}) => {
@@ -376,7 +376,7 @@ export async function showPlayer(key, go = false) {
   const veil = curtainIfSlow(now.box);  // the wheel, only when the film is not there at once
   now.veil = veil;
   try {
-    const film = await send('watch', {key, screen, hevc: hasHevc(video), ...(go === 'new' ? {at: 0} : {})});
+    const film = await send('watch', {key, screen, ...hears(), hevc: hasHevc(video), ...(go === 'new' ? {at: 0} : {})});
     if (playing !== now) return void send('watch/stop', {id: film.id}).catch(() => {});  // the viewer left before it opened
     use(film);
     title.textContent = document.title = film.title;
@@ -432,6 +432,26 @@ function use(film, at = film.at) {
 const fedByHand = Boolean(window.MediaSource) && !window.WebKitPlaybackTargetAvailabilityEvent;
 
 /** An empty answer means no. Then the film comes with a picture this screen knows, instead of a black one. */
+/** More than two speakers. Apple's own player also makes the sound of a whole room for headphones and small speakers. Everybody else gets the sound for two. */
+let speakers;
+function hasMany() {
+  if (speakers === undefined) {
+    try {
+      const sound = new AudioContext();
+      speakers = sound.destination.maxChannelCount;
+      sound.close();
+    } catch { speakers = 2; }
+  }
+  return speakers >= 6 || !fedByHand;
+}
+
+/** The kinds of sound this screen plays by itself. The server leaves those as they are, and makes anything else into FLAC, which loses nothing. */
+function hears(plain) {
+  if (plain) return {};  // something did not work here, so now the sound that every screen knows
+  const video = document.createElement('video');
+  const plays = kind => (fedByHand ? MediaSource.isTypeSupported(`video/mp4; codecs="avc1.640028, ${kind}"`) : Boolean(video.canPlayType(`video/mp4; codecs="${kind}"`)));
+  return {around: hasMany(), takes: ['aac', ...['ec-3', 'ac-3', 'flac', 'alac'].filter(plays)]};
+}
 const hasHevc = video => Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L120.B0"'));
 
 /** To a part of the film that is not ready: it is made from there. Several presses in a row count as one, and one is made at a time. */
@@ -449,7 +469,7 @@ async function makeFrom(seconds) {
         await new Promise(done => setTimeout(done, 350));
         if (playing !== now) return;
       } while (now.aim !== target);
-      film = await send('watch', {key: now.key, screen, at: target, sound: now.film.sound, convert: Boolean(now.converted), hevc: hasHevc(video), instead: now.film.id});
+      film = await send('watch', {key: now.key, screen, at: target, sound: now.film.sound, convert: Boolean(now.converted), ...hears(now.converted), hevc: hasHevc(video), instead: now.film.id});
       if (playing !== now) return void send('watch/stop', {id: film.id}).catch(() => {});
       if (now.aim !== target) now.film.id = film.id;  // the viewer is already on the way to another place
       else {
@@ -752,7 +772,7 @@ async function changeSound({index: sound, name, detail}) {
   toggleMenu('');
   say('Turning the record over');
   try {
-    const film = await send('watch', {key: now.key, sound, at, hevc: hasHevc(now.video), convert: Boolean(now.converted), ...(pieces ? {instead: old} : {})});
+    const film = await send('watch', {key: now.key, sound, at, ...hears(now.converted), hevc: hasHevc(now.video), convert: Boolean(now.converted), ...(pieces ? {instead: old} : {})});
     if (!pieces) send('watch/stop', {id: old}).catch(() => {});
     if (playing !== now) return;
     use(film, at);

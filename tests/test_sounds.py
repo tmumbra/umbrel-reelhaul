@@ -81,9 +81,26 @@ class Records(Private):
         self.assertAlmostEqual(song["length"], 2, delta=.2)
         self.assertEqual(sounds.song(song["id"])[1], "audio/mp4")
         made, kind = sounds.song(albums[1]["songs"][0]["id"], known=False)  # for a screen that does not know this kind
-        self.assertTrue(made.endswith(".m4a") and os.path.getsize(made) > 500 and kind == "audio/mp4")
+        self.assertTrue(made.endswith(".flac") and os.path.getsize(made) > 500 and kind == "audio/flac")  # what lost nothing loses nothing now
         for wrong in ("nothing", None, "../../etc/passwd"):
             self.assertIsNone(sounds.song(wrong))
+
+    def test_a_loud_album_is_turned_down_as_a_whole(self):
+        self.tone("Music/Loud/1.m4a", 3)
+        self.tone("Music/Loud/2.m4a", 3)
+        self.look()
+        self.assertEqual([song["loud"] for song in sounds.music()["albums"][0]["songs"]], [1, 1])  # not known yet: as it is
+        with mock.patch.object(sounds.calm, "work", return_value=0), mock.patch.object(sounds.calm, "warm", return_value=40):
+            self.assertEqual(sounds._measure(), 2)
+            self.assertEqual(sounds._measure(), 0)  # once is enough
+        heard = [says["loud"] for _, says in sounds._tags.values()]
+        self.assertTrue(all(-30 < each < -5 for each in heard), heard)
+        self.assertEqual(sounds._softer([{"loud": -10, "length": 100}, {"loud": -10, "length": 9}]), .501)  # six decibels
+        self.assertEqual([sounds._softer(each) for each in ([{"loud": -23}], [{"loud": -5}, {}], [])], [1, 1, 1])  # soft, not all known, nothing
+        with mock.patch.object(sounds.calm, "warm", return_value=80):
+            for says in sounds._tags.values():
+                says[1].pop("heard"), says[1].pop("loud")
+            self.assertEqual(sounds._measure(), 0)  # a warm machine rests
 
     def test_a_drawer_is_no_band_and_a_number_in_front_is_no_name(self):
         self.tone("Music/01 Kettle, Kettle, Little Cup/01 Kettle, Kettle, Little Cup.wav")

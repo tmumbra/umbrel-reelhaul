@@ -26,9 +26,9 @@ const VPNS = {'': 'None', proton: 'Proton', mullvad: 'Mullvad', other: 'Other'};
 let drawn = '';
 let more = false;  // the settings most people never need
 
-const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles, share, feed, opensubtitles, space_guard: space}) =>
+const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles, share, feed, opensubtitles, space_guard: space, recap, speaks}) =>
   JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, updates, home.on, home.speed, home.vpn, search, missing,
-    subtitles.languages, share, feed, opensubtitles, space]);
+    subtitles.languages, share, feed, opensubtitles, space, recap, speaks]);
 
 /** A feed is named by its site, so its private address stays off the screen. */
 const feedName = url => {
@@ -165,6 +165,8 @@ export function showSettings() {
     button(subtitles.set ? 'quiet' : '', subtitles.set ? 'Manage' : 'Connect', connectSubtitles))),
     ...group('More rooms, same films',
       ...shareRow(status.share),
+      row('ask', 'Where was I?', 'Away for a week? Three lines about the episodes before yours, no spoilers', option('recap', 'Where was I?')),
+      row('sound', 'Posters with a big mouth', 'They only talk when you ask. Unlike some people', option('speaks', 'Posters with a big mouth')),
       row('sun', 'Appearance', 'Light or dark, on every page', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), name => setTheme(name)))),
     ...group('Fresh from the projector',
       row('up', 'Updates', `This is Reelhaul ${status.running}. ${status.updates ? 'You will hear when there is a newer one' : 'It does not look by itself'}`,
