@@ -56,11 +56,12 @@ def busy():
         return bool(_wanted) or any(time.time() - each["used"] < 120 for each in _open.values())
 
 
-def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_one=False, screen=None):
+def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_one=False, screen=None, whole=False):
     """Prepare a video from the library and say where it can be played. `sound` is the number of a sound track.
     `convert` makes a picture that every screen can show, and so does a screen that says it has no `hevc`.
     `at` is where the viewer wants to begin, `instead` is the number of the film this one replaces,
     and `in_one` prepares it from beginning to end, for a screen that cannot take it in pieces.
+    A `whole` film goes out as it is, for an app that plays every kind of file by itself. Nothing is made here then.
     A `screen` watches one film at a time, so the one it had before ends here, also when it left without a word."""
     at = _position(key) if not isinstance(at, (int, float)) or at < 0 else at
     if instead:
@@ -70,7 +71,7 @@ def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_o
     for number, now in list(_open.items()) if screen else []:
         if now.get("screen") == screen:
             stop(number)
-    ahead = _first_seconds(key, sound, at, hevc) if screen and not convert and not in_one else None
+    ahead = _first_seconds(key, sound, at, hevc) if screen and not convert and not in_one and not whole else None
     if ahead:
         _open[ahead["id"]].update(screen=screen, used=time.time())
         return ahead
@@ -88,6 +89,8 @@ def start(key, sound=None, convert=False, at=None, instead=None, hevc=True, in_o
         else:
             found = _inspect(path)
         chosen = _audio(found, sound)
+        if whole:  # the app reads the words inside the film itself, so only those beside it are sent along
+            return _as_it_is(key, path, dict(found, text=[]), chosen)
         convert = convert or found["video"][0]["codec"] == "hevc" and hevc is False
         small = not in_one
         if not convert and _plays_already(_name_of(key), found, chosen) and not (small and found["text"]):

@@ -143,6 +143,14 @@ class Ready(Search):
                        {"kind": "tv", "title": "Cool"}, {"kind": "music", "title": "Some Film"}, {"kind": "movie"}, {}):
             self.assertIsNone(self.poster(**wanted), wanted)
 
+    def test_a_file_name_without_the_signs_of_the_title_finds_its_poster(self):
+        self.services.pages = [self.page("Carry-Me", "2024 film by somebody"), self.page("The Ring: Part One", "2001 film"), self.page("Lost Years (TV series)", "Television series (2024)"),
+                               self.page("Carry On and On", "2024 film"), self.page("Ring", "1999 film")]
+        for wanted in ({"kind": "movie", "title": "Carry Me", "year": "2024"}, {"kind": "movie", "title": "The Ring Part One", "year": "2001"}, {"kind": "tv", "title": "Lost Years", "year": "2024"}):
+            self.assertEqual(self.poster(**wanted), PICTURE, wanted)
+        for wanted in ({"kind": "movie", "title": "Carry Me", "year": "2010"}, {"kind": "movie", "title": "Carry", "year": "2024"}, {"kind": "tv", "title": "The Ring Part One"}):
+            self.assertIsNone(self.poster(**wanted), wanted)
+
     def test_a_page_that_does_not_exist_is_no_film(self):
         """Wikipedia answers for "Some Film (2011 film)" too, with a page that is missing. The real one comes after it."""
         self.services.pages = [{"title": "Some Film (2011 film)", "missing": ""}, dict(self.page("Some Film", "2011 film"), extract="Somebody does something.")]

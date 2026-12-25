@@ -95,6 +95,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     private var starts = 0
     private let homeName = HomeName()
     private var colors: NSKeyValueObservation?
+    private var fading: Timer?
     private var folder: URL {
         UserDefaults.standard.string(forKey: folderKey).map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     }
@@ -202,8 +203,20 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     /// The title bar has the color of the page, also when the rest of the Mac is dark.
     private func wearPageColors() {
         let color = (web.themeColor ?? NSColor(red: 0.965, green: 0.918, blue: 0.839, alpha: 1)).usingColorSpace(.sRGB)
-        window.backgroundColor = color
-        window.appearance = NSAppearance(named: (color?.brightnessComponent ?? 1) < 0.5 ? .darkAqua : .aqua)
+        let look = NSAppearance(named: (color?.brightnessComponent ?? 1) < 0.5 ? .darkAqua : .aqua)
+        fading?.invalidate()
+        guard let color, window.isVisible, let old = window.backgroundColor?.usingColorSpace(.sRGB), old != color else {
+            window.backgroundColor = color
+            window.appearance = look
+            return
+        }
+        let began = Date()  // as long as the page fades between light and dark, so they arrive together
+        fading = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] timer in
+            let part = min(1, Date().timeIntervalSince(began) / 0.28)
+            self?.window.backgroundColor = part < 1 ? old.blended(withFraction: part * part * (3 - 2 * part), of: color) : color
+            if part >= 0.5, self?.window.appearance?.name != look?.name { self?.window.appearance = look }
+            if part >= 1 { timer.invalidate() }
+        }
     }
 
     @objc private func show() {

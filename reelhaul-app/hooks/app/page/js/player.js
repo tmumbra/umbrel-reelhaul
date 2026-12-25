@@ -172,7 +172,7 @@ function build(key) {
 /** The bar and the pointer leave after a moment, and come back when the pointer moves. */
 function quietBar() {
   const {box, video} = playing;
-  let timer = 0;
+  let timer = 0, greeting = 0;
   const wake = () => {
     box.classList.remove('quiet');
     clearTimeout(timer);
@@ -184,11 +184,15 @@ function quietBar() {
       box.classList.add('quiet');
       if (store.status.tv && box.contains(document.activeElement)) document.activeElement.blur();  // OK on the remote is Play again
     };
-    timer = setTimeout(rest, playing?.menuName ? 5000 : video.paused ? 3000 : 1500);
+    timer = setTimeout(rest, Math.max(playing?.menuName ? 5000 : video.paused ? 3000 : 1500, greeting - Date.now()));
   };
   ['pointermove', 'keydown'].forEach(name => box.addEventListener(name, wake));
   playing.wake = wake;
-  box.classList.add('quiet');  // a film begins with nothing but the film
+  playing.greet = () => {  // a film begins with its controls for four seconds: subtitles and sound without a search
+    greeting = Date.now() + 4000;
+    wake();
+  };
+  box.classList.add('quiet');
   video.addEventListener('pause', wake);
 }
 
@@ -387,7 +391,11 @@ export async function showPlayer(key, go = false) {
     {
       await veil.seen;
       if (playing !== now) return;
-      video.addEventListener('playing', veil.end, {once: true});
+      video.addEventListener('playing', () => {
+        const slow = now.box.querySelector('.curtain');
+        veil.end();
+        setTimeout(() => playing === now && now.greet(), slow ? 900 : 0);  // after the wheel has opened
+      }, {once: true});
       video.addEventListener('error', veil.end, {once: true});
     }
     if (film.at > 60 && !go) {  // no question: the film goes on, and starting over is one press away

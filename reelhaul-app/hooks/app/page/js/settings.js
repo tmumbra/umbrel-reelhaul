@@ -165,7 +165,7 @@ export function showSettings() {
     button(subtitles.set ? 'quiet' : '', subtitles.set ? 'Manage' : 'Connect', connectSubtitles))),
     ...group('More rooms, same films',
       ...shareRow(status.share),
-      row('sun', 'Appearance', 'Light or dark, on every page', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), setTheme))),
+      row('sun', 'Appearance', 'Light or dark, on every page', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), name => setTheme(name)))),
     ...group('Fresh from the projector',
       row('up', 'Updates', `This is Reelhaul ${status.running}. ${status.updates ? 'You will hear when there is a newer one' : 'It does not look by itself'}`,
         ...(status.updates ? [checkNow()] : []), option('updates', 'Updates'))),

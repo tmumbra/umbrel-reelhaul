@@ -268,8 +268,7 @@ function drawMenu(now) {
   shine();
   if (byId('when').children.length) return;
   const light = button('round', '', () => {
-    setTheme(theme() === 'night' ? 'day' : 'night');
-    drawLight();
+    setTheme(theme() === 'night' ? 'day' : 'night', drawLight);
   });
   const drawLight = () => {
     const night = theme() === 'night';

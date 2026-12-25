@@ -131,7 +131,11 @@ class FakeHandler(BaseHTTPRequestHandler):
         if path.startswith("/tv/shows/"):
             return self.answer([{"season": s, "number": e, "airstamp": day + "T20:00:00+00:00"} for s, e, day in list(w.shows.values())[int(path.split("/")[3])]])
         if path == "/wikipedia":
-            names = dict(urllib.parse.parse_qsl(self.path.partition("?")[2]))["titles"].split("|")
+            asked = dict(urllib.parse.parse_qsl(self.path.partition("?")[2]))
+            if "gsrsearch" in asked:  # its search finds any page that shares a word
+                words = {word[:3].lower() for word in asked["gsrsearch"].split()}
+                return self.answer({"query": {"pages": {str(i): dict(page, index=i) for i, page in enumerate(w.pages) if words & {word[:3].lower() for word in page["title"].split()}}}})
+            names = asked["titles"].split("|")
             w.questions.append(names)
             if w.busy:
                 return self.answer({}, 429)

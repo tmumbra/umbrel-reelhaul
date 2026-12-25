@@ -8,7 +8,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (__version__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures,
-               posters, remote, report, schedule, search, sending, share, shelf, sounds, subtitles, titles, updates, vpn, watch)
+               posters, remote, report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn, watch)
 from .clouds import CLOUDS
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
@@ -300,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
         elif share.together(self, path, asked):
             pass
         elif path in ("/api/picture", "/api/poster"):
-            picture = pictures.get(asked.get("key")) if path == "/api/picture" else posters.get(asked.get("kind"), asked.get("title"), asked.get("year"))
+            picture = pictures.get(asked.get("key")) if path == "/api/picture" else stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
             if picture:
                 self.reply(200, *picture, cache="private, max-age=604800")
             else:

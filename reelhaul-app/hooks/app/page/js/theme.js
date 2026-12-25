@@ -2,9 +2,22 @@
 
 export const theme = () => (localStorage.getItem('theme') === 'night' ? 'night' : 'day');
 
-export function setTheme(name) {
-  localStorage.setItem('theme', name);
-  showTheme();
+let turns = 0;
+
+/** The whole page fades over at once. Without this some parts come later than others, and that looks like a jump. */
+export function setTheme(name, also = () => {}) {
+  const root = document.documentElement, change = () => {
+    localStorage.setItem('theme', name);
+    showTheme();
+    also();
+  };
+  root.classList.add('dimming');
+  const mine = ++turns, done = () => mine === turns && root.classList.remove('dimming');  // a fast second press takes over
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    change();
+    return void requestAnimationFrame(() => requestAnimationFrame(done));
+  }
+  document.startViewTransition(change).finished.then(done, done);
 }
 
 export function showTheme() {

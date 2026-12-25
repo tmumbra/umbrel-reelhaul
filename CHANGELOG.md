@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.5
+
+- **Posters** load at once, and far more films have one. A film without a wide picture fills the top of the page with its poster
+- The pages have the same spaces everywhere, so more films fit on the screen
+- "Fresh off the reel" shows the newest films first, also those on Put.io
+- **Subtitles and sound** are in one menu, and the buttons stay for four seconds when a film starts, so you can choose without a chase
+- Light and dark change in one smooth fade, and nothing jumps
+- Settings has two sliders as its sign. The old one looked like the sun
+
 ## 3.1.4
 
 - **Missing episodes** appear season by season, as soon as they are found. One slow source holds nobody up, and an episode that arrives starts no new search

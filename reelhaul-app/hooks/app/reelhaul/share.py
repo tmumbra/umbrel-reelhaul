@@ -202,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
             catalog.look_away()
             return self.reply(200, {"files": library(), "version": view["version"], "missing": {}})
         if path in ("/api/picture", "/api/poster"):
-            picture = pictures.get(asked.get("key")) if path == "/api/picture" else posters.get(asked.get("kind"), asked.get("title"), asked.get("year"))
+            picture = pictures.get(asked.get("key")) if path == "/api/picture" else stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
             return self.reply(200, *picture, cache="private, max-age=604800") if picture else self.reply(404, {"error": "No picture"})
         if path == "/api/live/state":
             return self.reply(200, live.state(asked.get("id")))
@@ -215,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("X-Reelhaul") != "1":
             return self.reply(403, {"error": "Forbidden"})
-        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen")),
+        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen"), whole=body.get("whole") is True),
                    "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True),
                    "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
                    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 
 from . import catalog, emby, library, live, paths, pictures, posters, preview, watch
@@ -19,6 +20,7 @@ from .net import Problem
 from .state import STATE_DIR, load, lock, save
 
 FOLDER = os.path.join(STATE_DIR, "art")
+EVERY = float(os.environ.get("POSTER_SECONDS", "10"))  # between two questions for posters
 ROOM = 120_000_000       # bytes of pictures that are kept
 _FRESH = 30 * 86400      # seconds until a kept picture is fetched again
 _AGAIN = 6 * 3600        # until something that was not there is asked for again
@@ -66,6 +68,40 @@ def picture(key, what):
     return next(filter(None, (_kept("%s %s" % (kind, name), make) for kind, name, make in tries if name)), None)
 
 
+def small(kind, title, year):
+    """The poster on a tile. Kept too, so a restart does not ask for all of them again."""
+    if kind not in ("movie", "tv") or not norm(str(title or "")):
+        return None
+    title, year = str(title)[:200], str(year or "")
+    return _kept("small %s" % [kind, title, year], lambda: posters.get(kind, title, year, honest=True))
+
+
+def worker():
+    """Collects the posters of everything there is, one after the other and in no hurry, so they are there before anybody looks."""
+    while True:
+        time.sleep(EVERY)
+        try:
+            while _next_poster():
+                time.sleep(EVERY)
+        except Exception:  # an extra may never stop the app
+            traceback.print_exc()
+        time.sleep(30 * EVERY)
+
+
+def _next_poster():
+    """Looks for one that is missing. False if there is nothing left to look for now."""
+    for title in {(row["kind"], row.get("title") or "", str(row.get("year") or "")): 0 for row in catalog.at_home() + catalog.away() if row["kind"] in ("movie", "tv")}:
+        name = "small %s" % list(title)
+        if time.time() - _nothing.get(name, 0) > _AGAIN and not os.path.exists(_path(name)):
+            small(*title)
+            return True
+    return False
+
+
+def _path(name):
+    return os.path.join(FOLDER, hashlib.sha256(name.encode()).hexdigest()[:24])
+
+
 def _fetch(address):
     return posters._fetch(address) if address else None
 
@@ -78,7 +114,7 @@ def _of_emby(item, which):
 
 def _kept(name, make):
     """From the folder, or made now and kept there."""
-    path = os.path.join(FOLDER, hashlib.sha256(name.encode()).hexdigest()[:24])
+    path = _path(name)
     try:
         if time.time() - os.path.getmtime(path) < _FRESH:
             with open(path, "rb") as f:

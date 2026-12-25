@@ -60,6 +60,23 @@ class Watching(Private):
             watch._video("local:../outside.mkv")
         catalog._local.clear()
 
+    def test_an_app_that_plays_everything_gets_the_file_itself(self):
+        name = "Movies/Some Film (2011)/Some.Film.2011.mkv"
+        catalog._local[:] = [{"file": name, "title": "Some Film", "kind": "movie"}]
+        open(os.path.join(library.ROOT, name), "w").close()
+        found = {"video": [{"codec": "hevc", "rest": ""}], "audio": [], "text": [{"codec": "subrip", "language": "en", "index": 2}], "duration": 60, "chapters": ()}
+        before = watch.ready, watch._inspect, watch._in_pieces
+        watch.ready, watch._inspect, watch._in_pieces = lambda: True, lambda path: found, lambda *a: self.fail("nothing may be made for it")
+        try:
+            film = watch.start("local:" + name, whole=True, screen="tv")
+        finally:
+            watch.ready, watch._inspect, watch._in_pieces = before
+        self.assertTrue(film["direct"])
+        self.assertEqual(film["texts"], [])
+        self.assertTrue(watch.film(film["id"]).endswith("Some.Film.2011.mkv"))
+        self.assertIsNone(watch._open[film["id"]]["process"])
+        watch.stop(film["id"])
+
     def test_a_film_goes_on_where_it_stopped_and_counts_as_watched_at_the_end(self):
         key = "local:Movies/Some Film (2011)/Some.Film.2011.mkv"
         watch.note(key, 10, 6000)

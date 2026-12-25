@@ -43,7 +43,7 @@ addEventListener('scroll', () => (rolled = Date.now()), {passive: true});
 function fill(title, picture) {
   if (title === shown) return;
   shown = title;
-  const place = byId('scene'), layer = picture || (title && wide('layer', title));
+  const place = byId('scene'), layer = picture || (title && wide('layer', title, null, true));
   const old = [...place.children];
   if (layer) place.append(layer);
   else old.forEach(each => each.classList.add('gone'));
@@ -81,9 +81,11 @@ function facts(entry, line, tale) {
   const file = inOrder(playable(entry))[0], known = [about(entry), entry.kind === 'movie' && file.minutes && long(file.minutes)];
   const write = genres => (line.textContent = [...known, genres.join(', ')].filter(Boolean).join('  \u00b7  '));
   write([]);
+  tale.classList.add('waiting');
   tell(file.key).then(({story = '', genres = []}) => {
     write(genres);
     tale.textContent = story;
+    tale.classList.remove('waiting');
   });
 }
 /** How far this file is: {part, left} in minutes, or nothing. The server keeps it, so every screen knows it. */
@@ -148,7 +150,8 @@ function showHome() {
   bookTools({fill, card});
   const films = titles('movie'), shows = titles('tv'), known = [...films, ...shows];
   if (!known.length && !books.length && !odd().length) return fill(''), byId('content').replaceChildren(head('Home', 'Nothing here yet. The popcorn can wait'));
-  const age = new Map(store.files.map((file, at) => [file, at])), newest = list => [...list].sort((a, b) => Math.min(...a.files.map(file => age.get(file))) - Math.min(...b.files.map(file => age.get(file))));
+  const age = new Map(store.files.map((file, at) => [file, at])), since = entry => entry.files.reduce((last, {created = ''}) => (created > last ? created : last), ''), place = entry => Math.min(...entry.files.map(file => age.get(file)));
+  const newest = list => list.map(entry => [since(entry), place(entry), entry]).sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? 1 : -1)).map(([, , entry]) => entry);
   const going = halves.map(half => [half, known.find(entry => entry.title === half.title && entry.kind === half.kind)]).filter(pair => pair[1]).slice(0, 4);
   const first = going[0]?.[1] || newest(known)[0];
   let words = first ? stage(first) : books.length ? bookStage(books[0]) : head('Home', 'Nothing here yet. The popcorn can wait');
@@ -165,7 +168,7 @@ function showHome() {
     words = next;
   };
   const goOn = ([half, entry]) => {
-    const picture = wide('cover wide', half.title);
+    const picture = wide('cover wide full', half.title, null, true);
     barOn(picture, half);
     return card(pageOf(half), picture, half.title, [half.kind === 'tv' && episodeName(half), placeOf(half) && `${placeOf(half).left} min left`].filter(Boolean).join('  \u00b7  '), point(entry));
   };
@@ -311,8 +314,7 @@ function drawTop() {
     else open();
   };
   const light = button('round', '', () => {
-    setTheme(theme() === 'night' ? 'day' : 'night');
-    look();
+    setTheme(theme() === 'night' ? 'day' : 'night', look);
   });
   const look = () => {
     light.replaceChildren(icon(theme() === 'night' ? 'sun' : 'moon'));
@@ -365,8 +367,9 @@ async function draw(status) {
   if (status.tv) Object.assign(status, {guest: true, tv: false});  // the page for the whole house: it can watch, and change nothing else
   store.status = status;
   byId('lost').hidden = true;
-  if (changed) await reload();
-  const fresh = (await Promise.all([freshMusic(status.sounds), freshBooks(status.sounds)]).catch(() => [])).some(Boolean);
+  // everything at once: the posters wait for this
+  const [, ...news] = await Promise.all([changed && reload(), freshMusic(status.sounds), freshBooks(status.sounds), first && ask()]);
+  const fresh = news.slice(0, 2).some(Boolean);
   document.querySelector('[data-page="live"]').hidden = !status.live;
   elsewhere.show(status.now?.title && (status.guest || status.now.where === 'cast') && !isPlaying() ? status.now : null);
   if (!first && (changed || fresh) && !busy()) {  // something arrived, or a playlist was made on another screen
@@ -374,10 +377,7 @@ async function draw(status) {
     open();
     scrollTo(0, at);
   }
-  if (first) {
-    await again();
-    open();
-  }
+  if (first) open();
 }
 
 const elsewhere = remoteCard();  // what plays on the Mac or on a Chromecast, to steer it from here
@@ -387,16 +387,22 @@ byId('sun').append(mark(true));
 drawTop();
 onStatus(draw);
 addEventListener('hashchange', () => store.status && open());
-const again = () => freshBooks(-2, true).catch(() => {}).then(() => send('shelf')).then(found => {
-  const before = JSON.stringify([halves, places, [...done], mine]);
+const asKnown = () => JSON.stringify([halves, places, [...done], mine]);
+/** Where everybody stopped, and what waits for a rainy day. */
+const ask = () => send('shelf').then(found => {
   halves = found.continuing || [];
   places = found.places || Object.fromEntries(halves.filter(half => half.at).map(half => [half.key, [half.at, half.duration]]));
   done = new Set(found.seen);
   mine = found.list || [];
-  const [name, id] = location.hash.slice(1).split('/');
-  if (id && ['movie', 'show'].includes(name) && before !== JSON.stringify([halves, places, [...done], mine])) showOne(decodeURIComponent(id), name === 'show' ? 'tv' : 'movie');
-  if (last === 'home' && scrollY < 40 && location.hash.startsWith('#home') && before !== JSON.stringify([halves, places, [...done], mine]) && !byId('right').querySelector('input').value) showHome();
 }).catch(() => {});
+const again = async () => {
+  const before = asKnown();
+  await Promise.all([freshBooks(-2, true).catch(() => {}), ask()]);
+  if (before === asKnown()) return;
+  const [name, id] = location.hash.slice(1).split('/');
+  if (id && ['movie', 'show'].includes(name)) showOne(decodeURIComponent(id), name === 'show' ? 'tv' : 'movie');
+  if (last === 'home' && scrollY < 40 && location.hash.startsWith('#home') && !byId('right').querySelector('input').value) showHome();
+};
 addEventListener('hashchange', () => /^#(home|show|movie)/.test(location.hash) && again());  // also right after a film: the page knows the new place
 addEventListener('visibilitychange', () => !document.hidden && store.status && again());  // another screen may have gone on meanwhile
 const check = () => getStatus().catch(() => (byId('lost').hidden = false));

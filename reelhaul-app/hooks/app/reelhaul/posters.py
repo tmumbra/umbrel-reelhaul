@@ -21,19 +21,22 @@ WIKIPEDIA = os.environ.get("WIKIPEDIA_API", "https://en.wikipedia.org/w/api.php"
 _MOST = 300        # pictures kept in memory, about 20 KB each
 _AGAIN = 6 * 3600  # until a title without a poster is asked for again
 _AT_ONCE = 16      # titles in one question, with three names each. Wikipedia reads 50 names
+_FILM = r"(?i)\b(?:film|movie|television special)\b"
+_SHOW = r"(?i)\b(?:(?:mini)?series|television|sitcom)\b"
 _FAILURES = (OSError, HTTPException, Problem, ValueError, KeyError, TypeError)
 
 _found = {}    # (kind, title, year) -> (when, the picture or None)
 _addresses = {}  # (title, year) of a movie -> the address of its poster, or None
 _large = {}    # the address of a small poster -> the one for a TV
 _stories = {}  # movie -> the first sentences of its page, when they came with the poster
+_searches = {}  # movies the search was asked about
 _wanted = {}   # movies that wait for the next question, in the order they came
 _quiet = [0]   # Wikipedia asked for a pause until then
 _one = {"movie": threading.Lock(), "tv": threading.Lock()}  # one question at a time
 
 
-def get(kind, title, year=""):
-    """(the picture, its type), or None if there is none."""
+def get(kind, title, year="", honest=False):
+    """(the picture, its type), or None if there is none. `honest` tells "could not ask now" from "there is none"."""
     title, year = str(title or "")[:200], str(year or "")
     if kind not in _one or not norm(title):
         return None
@@ -46,9 +49,13 @@ def get(kind, title, year=""):
             _wanted.pop((title, year), None)
             return picture
         try:
+            if not _addresses.get((title, year), True):
+                del _addresses[title, year]  # it had none the last time, hours ago
             address = _of_show(title) if kind == "tv" else _of_movie(title, year)
             picture = _fetch(address) if address else None
         except _FAILURES:
+            if honest:
+                raise
             return None  # the next look tries again
         while len(_found) >= _MOST:
             del _found[next(iter(_found))]
@@ -82,14 +89,22 @@ def large(kind, title, year=""):
     """The address of a poster for a TV, or None."""
     with _one[kind]:
         if kind == "tv":
-            return ((show_of(title) or {}).get("image") or {}).get("original")
-        small = _of_movie(title, year)
-        return _large.get(small, small)
+            return ((show_of(title) or {}).get("image") or {}).get("original") or _large_of(_of_show(title))
+        return _large_of(_of_movie(title, year))
+
+
+def _large_of(small):
+    return _large.get(small, small)
 
 
 def _of_show(title):
     show = show_of(title)
-    return show["image"]["medium"] if show and show.get("image") else None
+    if show and show.get("image"):
+        return show["image"]["medium"]
+    name, year = show_name(title)
+    if ("tv", title) not in _addresses:
+        _addresses["tv", title] = _searched("tv", name, year)
+    return _addresses["tv", title]
 
 
 def show_of(title):
@@ -108,10 +123,27 @@ def _of_movie(title, year):
         if len(_addresses) > 5000:
             _addresses.clear()
             _large.clear()
+            _searches.clear()
         _addresses.update(found)
         for movie in movies:
             _wanted.pop(movie, None)
+    if _addresses[title, year] is None and (title, year) not in _searches:
+        found = _searched("movie", title, year)
+        _searches[title, year] = True
+        _addresses[title, year] = found
     return _addresses[title, year]
+
+
+def _searched(kind, title, year):
+    """File names lose the signs of a title: "Carry On" is "Carry-On" there. So the search is asked, and only a page with the same letters counts."""
+    answer = _question(action="query", format="json", generator="search", gsrsearch="%s %s %s" % (title, year, "television series" if kind == "tv" else "film"), gsrlimit="5",
+                       prop="pageimages|description", piprop="thumbnail|original", pithumbsize="250", pilicense="any")
+    pages = sorted((answer.get("query") or {}).get("pages", {}).values(), key=lambda page: page.get("index", 0))
+    same = [page for page in pages if norm(re.sub(r"\s*\([^)]*\)$", "", page["title"])) == norm(title) and _is_about(page, _SHOW if kind == "tv" else _FILM, year)]
+    if not same and kind == "movie" and year:  # a file often adds the second half of a name: then the film must be of exactly that year
+        same = [page for page in pages if len(norm(page["title"])) > 11 and norm(title).startswith(norm(re.sub(r"\s*\([^)]*\)$", "", page["title"])))
+                and _is_about(page, _FILM, year) and year in page["title"] + (page.get("description") or "")]
+    return next(filter(None, (_picture_of(page) for page in same)), None)
 
 
 def _look_up(movies):
@@ -131,7 +163,10 @@ def _look_up(movies):
 
 
 def _poster_of(pages, leads, name, year):
-    page = _page_of(pages, leads, name, year)
+    return _picture_of(_page_of(pages, leads, name, year))
+
+
+def _picture_of(page):
     if not page or not page.get("thumbnail"):
         return None
     small, whole = page["thumbnail"]["source"], page.get("original") or {}
@@ -178,9 +213,10 @@ def _page_of(pages, leads, name, year):
     page = pages.get(page) or {}
     if "missing" in page:
         return None
-    about = re.findall(r"\(([^)]*)\)$", page.get("title", "")) + [page.get("description") or ""]
-    years = re.findall(r"\b(?:19|20)\d\d\b", " ".join(about))
-    if re.search(r"(?i)\b(?:film|movie)\b", " ".join(about)) and \
-            (not year or not years or any(abs(int(each) - int(year)) < 2 for each in years)):
-        return page
-    return None
+    return page if _is_about(page, _FILM, year) else None
+
+
+def _is_about(page, what, year):
+    about = " ".join(re.findall(r"\(([^)]*)\)$", page.get("title", "")) + [page.get("description") or ""])
+    years = re.findall(r"\b(?:19|20)\d\d\b", about)
+    return bool(re.search(what, about)) and (not year or not years or any(abs(int(each) - int(year)) < 2 for each in years))
