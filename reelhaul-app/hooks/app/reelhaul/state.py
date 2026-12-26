@@ -17,6 +17,7 @@ config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://localhost:809
           "missing": True,  # look for episodes that are missing
           "recap": True,  # where were we, for whoever was away
           "speaks": True,  # the poster says one line of its film, when somebody presses the button
+          "tmdb_key": "", "region": "",  # the user's own free key for the pages with what is on, and the country
           "opensubtitles": {},  # the key, user name and password of the user's own Open Subtitles account
           "space_guard": True,  # warns before the disk is full
           "subtitles": [],  # languages that every video should have

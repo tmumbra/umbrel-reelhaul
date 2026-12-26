@@ -6,15 +6,18 @@ import re
 import threading
 import time
 
-from . import finder, home, library
+from . import downloads, finder, home, library, worth
 from .identify import agree
-from .names import PLAIN, QUALITIES, is_filmed, movie_name, norm, quality_of, seasons_of, spaced, title_of
+from .names import PLAIN, QUALITIES, is_filmed, movie_name, norm, seasons_of, spaced, title_of
 from .net import Problem
 from .state import config, load, lock, save, save_config
 
 _SMALLEST_VIDEO = 50 * 1000 ** 2  # anything smaller is not the film it claims to be
 _TITLES, _VERSIONS = 20, 12
 _LIST_AGE = 86400
+_SOON = 30  # minutes. The sharpest version that is home by then is the one to take
+_SOON_MANY = 240  # a whole season may take longer
+_CROWD = 10  # so many people fill the whole line
 _HURRY = 2  # seconds
 _SETTLE = float(os.environ.get("SOURCES_SETTLE_SECONDS", "20"))  # right after a start, Prowlarr fetches its newest list
 
@@ -147,6 +150,20 @@ def link(offer_id):
     return finder.magnet(offer["release"]), offer["kind"]
 
 
+def offer(offer_id):
+    found = _offers.get(str(offer_id))
+    if not found:
+        raise Problem("This list is old. Search again.")
+    return found
+
+
+def wanted(found):
+    """What was asked for, so another version can be looked for when this one never comes."""
+    what = found["what"]
+    pairs = [[what["season"], what["episode"]]] if found["kind"] == "tv" and what.get("season") and what.get("episode") else []
+    return {"title": what["shown"], "kind": found["kind"], "year": what["year"], "episodes": pairs}
+
+
 def identity(offer_id):
     """The identity of the download behind one result, or None if the list is old."""
     offer = _offers.get(offer_id)
@@ -201,10 +218,13 @@ def _offer(release):
     kind, what = _understand(name, says)
     if kind in ("movie", "tv") and 0 < size < _SMALLEST_VIDEO:
         return None
+    quality = worth.grade(name, kind)
+    if quality is None:
+        return None
     part, label = _part(name, what) if kind == "tv" else ((0, 0, 0), "")
     identity = str(release.get("infoHash") or release.get("guid") or name).lower()
     return {"id": hashlib.sha256(identity.encode()).hexdigest()[:16], "release": release, "kind": kind, "what": what, "part": part,
-            "label": label, "quality": quality_of(name), "filmed": is_filmed(name), "seeds": seeds or 1, "size": size}
+            "label": label, "quality": quality, "filmed": is_filmed(name), "seeds": seeds or 1, "size": size}
 
 
 def _understand(name, says):
@@ -246,7 +266,7 @@ def _title(offers, wanted):
     chosen = _asked_for(parts, wanted) or parts
     return {"title": what["shown"], "year": what["year"], "kind": offers[0]["kind"], "seeds": sum(offer["seeds"] for offer in offers),
             "parts": [{"label": same[0]["label"], "season": same[0]["what"]["season"], "episode": same[0]["what"]["episode"],
-                       "until": seasons_of(same[0]["release"]["title"])[1], "have": _have(same[0]), "versions": _versions(same)} for _, same in sorted(chosen.items())]}
+                       "until": seasons_of(same[0]["release"]["title"])[1], "have": _have(same[0]), **_versions(same)} for _, same in sorted(chosen.items())]}
 
 
 def _asked_for(parts, wanted):
@@ -265,12 +285,34 @@ def _have(offer):
     return bool(what["episode"]) and (norm(what["title"]), what["season"], what["episode"]) in library.found["episodes"]
 
 
+def _minutes(offer, pace):
+    """How long it takes to come home. Few people who share it are slower than the line."""
+    return max(1, round(offer["size"] / (pace * min(1, offer["seeds"] / _CROWD)) / 60))
+
+
+def _best(offers, pace, room):
+    """The sharpest version that is home soon, and of equal ones the fastest. When none is, the fastest of all."""
+    offers = [offer for offer in offers if offer["size"] and offer["size"] < room]
+    offers = [offer for offer in offers if offer["seeds"] > 2] or offers
+    if not offers:
+        return None
+    many = offers[0]["kind"] == "tv" and not offers[0]["what"]["episode"]
+    soon = [offer for offer in offers if _minutes(offer, pace) <= (_SOON_MANY if many else _SOON)]
+    return min(soon, key=lambda offer: (worth.step(offer["quality"], offer["kind"]), _minutes(offer, pace))) if soon else min(offers, key=lambda offer: _minutes(offer, pace))
+
+
 def _versions(offers):
-    seen = {}
+    """The versions, the one to take, and how long each takes if the speed of this house is known."""
+    seen, room, (pace, sure) = {}, downloads.room(), home.pace()
+    best = _best(offers, pace, room)
     for offer in sorted(offers, key=_rank):
         seen.setdefault(offer["id"], offer)
-    return [{"id": offer["id"], "quality": offer["quality"], "size": offer["size"], "seeds": offer["seeds"], "filmed": offer["filmed"],
-             "source": offer["release"].get("indexer") or ""} for offer in list(seen.values())[:_VERSIONS]]
+    shown = list(seen.values())[:_VERSIONS]
+    if best and best not in shown:
+        shown[-1] = best
+    return {"best": best["id"] if best else "", "versions": [
+        {"id": offer["id"], "quality": offer["quality"], "size": offer["size"], "seeds": offer["seeds"], "filmed": offer["filmed"], "fits": offer["size"] < room,
+         "minutes": _minutes(offer, pace) if sure and offer["size"] else 0, "source": offer["release"].get("indexer") or ""} for offer in shown]}
 
 
 def _remember(offers):

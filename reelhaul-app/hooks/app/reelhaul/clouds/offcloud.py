@@ -1,6 +1,7 @@
 """Offcloud. API guide: https://github.com/offcloud/offcloud-api"""
 import os
 import re
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
@@ -13,25 +14,50 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 api = Api(NAME, os.environ.get("OFFCLOUD_API", "https://offcloud.com/api"))
 
 
+_ASK_AGAIN = 86400
+_refused = {"key": "", "when": 0}  # the key of an account without a paid plan, and when Offcloud said so
+
+
 def call(method, path, body=None):
     return api.call(config["offcloud_key"], method, path, body)
 
 
+def fetches():
+    """Whether Offcloud fetches for this account. It only tells when something is sent, so it counts as a yes until then."""
+    return bool(config["offcloud_key"]) and (_refused["key"] != config["offcloud_key"] or time.time() - _refused["when"] > _ASK_AGAIN)
+
+
+def _ask(link):
+    key = config["offcloud_key"]
+    try:
+        return call("POST", "/cloud", {"url": link})
+    except Problem as problem:
+        if "not premium" not in str(problem).lower():
+            raise
+        _refused.update(key=key, when=time.time())
+        raise Problem("Offcloud only fetches for accounts with a paid plan, and yours has none right now")
+
+
 def check(key):
     api.call(key, "GET", "/cloud/history")
+    _refused.update(key="", when=0)
 
 
-def _history():
+def history():
     history = call("GET", "/cloud/history")
     if not isinstance(history, list):
         raise Problem("Offcloud sent an unexpected list")
     return history
 
 
+def state_of(entry):
+    status = entry.get("status")
+    return status.get("status", "") if isinstance(status, dict) else str(status or "")
+
+
 def _row(entry):
     item_id, name = str(entry["requestId"]), entry.get("fileName") or "Unnamed download"
-    status = entry.get("status")
-    status = status.get("status", "") if isinstance(status, dict) else str(status or "")
+    status = state_of(entry)
     single = entry.get("isDirectory") is False
     url = "" if entry.get("isDirectory") else entry.get("url") or ""
     if not url and single and entry.get("server") and entry.get("fileName"):
@@ -57,7 +83,7 @@ def _look_inside(row):
 
 
 def list_videos():
-    rows = [_row(entry) for entry in _history() if SAFE_ID.match(str(entry.get("requestId") or ""))]
+    rows = [_row(entry) for entry in history() if SAFE_ID.match(str(entry.get("requestId") or ""))]
     unseen = [row for row in rows if row["ready"] and not row.get("videos")][:200]
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(_look_inside, unseen))
@@ -110,9 +136,33 @@ def delete(row, saved):
     except Problem as problem:
         refused = str(problem)
     # The list shows whether it worked, the answer alone does not.
-    still_there = any(str(entry.get("requestId")) == row["id"] for entry in _history())
+    still_there = any(str(entry.get("requestId")) == row["id"] for entry in history())
     return (refused or "it is still listed") if still_there else None
 
 
 def add(link):
-    call("POST", "/cloud", {"url": link})
+    _ask(link)
+
+
+def send(link):
+    """Like add, and the number it has there."""
+    answer = _ask(link)
+    number = str(answer.get("requestId") or "") if isinstance(answer, dict) else ""
+    if not SAFE_ID.match(number):
+        raise Problem("Offcloud took it, but did not say under which number. Look on the Offcloud page")
+    return number
+
+
+def progress(number):
+    """(bytes there, bytes in all, bytes a second), or zeros while it does not say."""
+    try:
+        status = call("POST", "/cloud/status", {"requestId": number})
+    except Problem:
+        return 0, 0, 0
+    status = status.get("status", status) if isinstance(status, dict) else {}
+    def of(name):
+        try:
+            return max(0, int(float(status.get(name) or 0)))
+        except (TypeError, ValueError):
+            return 0
+    return (of("amount"), of("fileSize"), of("downloadingSpeed")) if isinstance(status, dict) else (0, 0, 0)

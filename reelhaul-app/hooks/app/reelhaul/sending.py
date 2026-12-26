@@ -1,6 +1,7 @@
 """Sends films to a screen: the parts of a prepared one, or the file itself, from any place in it. This costs almost nothing."""
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -11,11 +12,13 @@ from .net import Problem
 KINDS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
          ".ts": "video/mp2t", ".m2ts": "video/mp2t", ".wmv": "video/x-ms-wmv", ".mpg": "video/mpeg", ".mpeg": "video/mpeg"}
 _BLOCK = 1 << 18
+last = [0]  # when something was sent to a screen for the last time
 
 
 def answer(handler, path, open_to_all=False):
     """Answers a request for /watch/<id>/<part>, /live/<id>/<part> or /shots/<id>/<number>.jpg.
     `open_to_all` lets the page of a Chromecast read it."""
+    last[0] = time.time()
     parts = path.split("/")
     more = [("Access-Control-Allow-Origin", "*"), ("Access-Control-Expose-Headers", "Content-Length, Content-Range")] if open_to_all else []
     if len(parts) == 4 and parts[1] == "watch" and parts[3] == "film":
@@ -50,6 +53,7 @@ def _nothing(handler):
 
 def sound(handler, path, kind):
     """A song or a chapter, from any second of it."""
+    last[0] = time.time()
     _file(handler, path, [], kind)
 
 

@@ -46,6 +46,7 @@ Both are complete, and neither needs the other. New here? Read [the guide for id
 
 - **One library:** movies, TV shows, music and other media in one place, next to your Put.io and Offcloud
 - **Downloads:** search the sources you choose, or paste a magnet link. Everything goes into the right folder
+- **What's on:** a page of posters with what is new and what people watch. Pick one and bring it home. Never a copy filmed in a cinema, never under 720p
 - **Ready to watch:** with Emby connected, Reelhaul checks that a new video opens and is not too short, and only then tells you. If it is faulty, it looks for another version
 - **Schedule and follow:** choose a title that is not available yet, and Reelhaul downloads it when it is. Follow a show, and every new episode downloads by itself. Each title has its own quality, and can go to Put.io or Offcloud instead
 - **Feed:** paste a feed from a site where you follow shows. What appears in it from now on downloads by itself
@@ -122,7 +123,7 @@ In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet li
 - **Watch on other screens:** it is off until you turn it on. It has no password, so everyone in your home can watch while it is on. Never open its port to the internet.
 - **Your live lists:** only you add them. Their links stay on your Mac or Umbrel.
 - **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters, the short stories and the kind of film on your other screens, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). The logos of your streams come from the addresses in your own list, and the picture of a live video from YouTube or Twitch. With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
+- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters, the short stories and the kind of film on your other screens, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. For **What's on**, Reelhaul asks Wikipedia which films are looked up most and TVmaze what is on tonight. With your own [TMDB](https://www.themoviedb.org) key, it asks TMDB instead, and the titles you search there go to TMDB. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). The logos of your streams come from the addresses in your own list, and the picture of a live video from YouTube or Twitch. With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
 
 ## Troubleshooting
 
@@ -153,6 +154,6 @@ Something else? [Open an issue](https://github.com/tmumbra/umbrel-reelhaul/issue
 - [Security](SECURITY.md): how to report a security problem
 - [Changelog](CHANGELOG.md)
 
-Episode lists come from [TVmaze](https://www.tvmaze.com) (CC BY-SA).
+Episode lists come from [TVmaze](https://www.tvmaze.com) (CC BY-SA). This product uses the TMDB API but is not endorsed or certified by TMDB. What is on which service comes from JustWatch.
 
 [MIT license](LICENSE). Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.

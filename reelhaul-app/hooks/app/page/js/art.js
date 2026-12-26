@@ -12,6 +12,7 @@ const ICONS = {
   other: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A.5.5 0 0 0 4.5 21H20"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   cloud: '<path d="M7 19a4 4 0 0 1-.5-8A6 6 0 0 1 18 10a4.5 4.5 0 0 1 0 9z"/>',
+  antenna: '<rect x="3.5" y="9" width="17" height="11" rx="2.4"/><path class="ears" d="M12 9 7.5 3.5M12 9l4.5-5.5"/><path d="M17 13v.01M17 16v.01"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',  // sliders: a gear looks too much like the sun
   check: '<path d="m5 12 5 5 9-10"/>',
   ask: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4M12 16.5h.01"/>',

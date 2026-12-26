@@ -22,30 +22,25 @@ const SAY = {
   },
 };
 const KINDS = ['Action', 'Comedy', 'Drama', 'Scary', 'Fantasy', 'Science fiction'];
-const BESIDE = {Action: ['Science fiction', 'Drama'], Comedy: ['Drama', 'Action'], Drama: ['Comedy', 'Action'], Scary: ['Science fiction', 'Fantasy'], Fantasy: ['Science fiction', 'Scary'], 'Science fiction': ['Fantasy', 'Action']};
 export const ACROSS = 7;
 
 /** Every screen counts the same days, so all of them say the same. */
 export const sentence = (kind, row, now = new Date()) => SAY[kind][row][Math.floor((now - now.getTimezoneOffset() * 6e4) / 864e5 / 3) % 10];
 
-/** [[name, films], ...]: the kinds one under the other, seven across. Every film is somewhere, and a row is always full when there are enough films.
+/** [[name, films], ...]: the kinds one under the other, seven across. Every film is in one row and never in two. The rows of the kinds are full, and what is left over comes last.
     `list` comes in the order it is shown, and `kindsOf` says what each one is. */
 export function rowsOf(list, kindsOf) {
-  const shown = new Set(), rows = [];
-  const fill = (films, name) => {
-    const near = film => {
-      const kinds = kindsOf(film);
-      return (shown.has(film) ? 10 : 0) + (kinds.some(kind => BESIDE[name]?.includes(kind)) ? 0 : kinds.length ? 2 : 1);
-    };
-    const want = Math.ceil(films.length / ACROSS) * ACROSS - films.length, others = list.filter(film => !films.includes(film));
-    films = films.concat(others.map((film, i) => [near(film), i, film]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, want).map(each => each[2]));
-    films.forEach(film => shown.add(film));
-    rows.push([name, films]);
-  };
-  const groups = KINDS.map(name => [name, list.filter(film => kindsOf(film).includes(name))]).filter(([, films]) => films.length > 2);
-  groups.forEach(([, films]) => films.forEach(film => shown.add(film)));  // these have a place already, so the others come first where one is free
-  groups.forEach(([name, films]) => fill(films, name));
-  const rest = list.filter(film => !shown.has(film));
-  if (rest.length) fill(rest, 'Everything else');
-  return rows;
+  const place = new Map(list.map((film, i) => [film, i])), byPlace = (a, b) => place.get(a) - place.get(b), many = name => list.filter(film => kindsOf(film).includes(name)).length;
+  const rare = KINDS.map((name, i) => [many(name), i, name]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(each => each[2]);  // the rarest kind says most: a scary drama is scary
+  const groups = new Map(KINDS.map(name => [name, []])), spare = films => films.slice(films.length - (films.length % ACROSS));
+  for (const film of list) groups.get(rare.find(name => kindsOf(film).includes(name)))?.push(film);
+  for (const [name, films] of groups) {  // what does not fill a row in one kind fills it in another
+    const open = (ACROSS - (films.length % ACROSS)) % ACROSS, fits = [...groups].filter(([other]) => other !== name).flatMap(([other, its]) => spare(its).filter(film => kindsOf(film).includes(name)).map(film => [film, other])).sort((a, b) => byPlace(a[0], b[0])).slice(0, open);
+    if (!open || fits.length < open) continue;
+    for (const [film, other] of fits) groups.set(other, groups.get(other).filter(each => each !== film));
+    groups.set(name, [...groups.get(name), ...fits.map(([film]) => film)].sort(byPlace));
+  }
+  const rows = KINDS.map(name => [name, groups.get(name).slice(0, groups.get(name).length - (groups.get(name).length % ACROSS))]).filter(([, films]) => films.length);
+  const shown = new Set(rows.flatMap(([, films]) => films)), rest = list.filter(film => !shown.has(film));
+  return rest.length ? [...rows, ['Everything else', rest]] : rows;
 }

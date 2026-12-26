@@ -26,9 +26,9 @@ const VPNS = {'': 'None', proton: 'Proton', mullvad: 'Mullvad', other: 'Other'};
 let drawn = '';
 let more = false;  // the settings most people never need
 
-const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles, share, feed, opensubtitles, space_guard: space, recap, speaks}) =>
+const settingsOf = ({services, folders, folder_list: list, clean_cloud: clean, notify, updates, home, search, missing, subtitles, share, feed, opensubtitles, space_guard: space, recap, speaks, tmdb}) =>
   JSON.stringify([Object.values(services).map(each => each.set), folders, list, clean, notify, updates, home.on, home.speed, home.vpn, search, missing,
-    subtitles.languages, share, feed, opensubtitles, space, recap, speaks]);
+    subtitles.languages, share, feed, opensubtitles, space, recap, speaks, tmdb]);
 
 /** A feed is named by its site, so its private address stays off the screen. */
 const feedName = url => {
@@ -162,14 +162,16 @@ export function showSettings() {
     }), row('captions', 'Open Subtitles', make('span', subtitles.set ? 'state on' : 'state', subtitles.set
       ? `Connected as ${subtitles.username}. Subtitles in your languages, for everything`
       : 'Free account. Finds subtitles in your languages for everything you download'),
-    button(subtitles.set ? 'quiet' : '', subtitles.set ? 'Manage' : 'Connect', connectSubtitles))),
+    button(subtitles.set ? 'quiet' : '', subtitles.set ? 'Manage' : 'Connect', connectSubtitles)),
+    row('star', 'TMDB', make('span', status.tmdb ? 'state on' : 'state', status.tmdb ? 'Connected. New posters every morning, for What’s on' : 'Free key. What is new, good and popular, for What’s on'),
+      button(status.tmdb ? 'quiet' : '', status.tmdb ? 'Manage' : 'Connect', () => connectPosters()))),
     ...group('More rooms, same films',
       ...shareRow(status.share),
       row('ask', 'Where was I?', 'Away for a week? Three lines about the episodes before yours, no spoilers', option('recap', 'Where was I?')),
       row('sound', 'Posters with a big mouth', 'They only talk when you ask. Unlike some people', option('speaks', 'Posters with a big mouth')),
       row('sun', 'Appearance', 'Light or dark, on every page', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), name => setTheme(name)))),
     ...group('Fresh from the projector',
-      row('up', 'Updates', `This is Reelhaul “${status.running}”. ${status.updates ? 'You will hear when there is a newer one' : 'It does not look by itself'}`,
+      row('up', 'Updates', `This is Reelhaul “${status.running}”. ${status.updates ? status.mac ? 'A newer one comes in by itself, when nobody is watching' : 'You will hear when there is a newer one' : 'It does not look by itself'}`,
         ...(status.updates ? [checkNow()] : []), option('updates', 'Updates'))),
     ...(more ? group('Under the bonnet',
       row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed once, and what lands in it arrives here'),
@@ -395,4 +397,22 @@ function chooseFolder(kinds) {
   if (chooseRoot) Object.assign(elsewhere[0].lastChild, {href: '#settings', onclick: event => (event.preventDefault(), byId('dialog').close(), changeRoot())});
   ask('A place for everything', make('p', 'dim', 'New things go in here. The old ones stay where they are: moving house is your job'),
     which, make('div', 'folder-list', ...options), name, ...elsewhere, said, make('div', 'pair wide', button('', 'Cancel', () => byId('dialog').close()), use));
+}
+
+/** The free key for What's on. The country of this browser says which films the services have there. */
+export function connectPosters(done = () => {}) {
+  const leave = store.status.tmdb && button('', 'Disconnect', () => attempt(async () => {
+    await send('whatson/disconnect');
+    byId('dialog').close();
+  }));
+  form('TMDB', [['Make a free account at ', ['themoviedb.org', 'https://www.themoviedb.org/signup'], '. Two minutes, no card.'],
+    ['Open ', ['the page with the keys', 'https://www.themoviedb.org/settings/api'], ', ask for one for yourself, and copy it. The short or the long one, both fit'], ['Paste it here. We will not read it out loud']],
+  [input('password', 'key', store.status.tmdb ? 'New key, same door. Paste it here' : 'Paste your key')], async ({key}) => {
+    let region = '';
+    try {
+      region = new Intl.Locale(navigator.language).maximize().region;
+    } catch {}
+    await send('whatson/connect', {key: key.value, region});
+    done();
+  }, undefined, leave);
 }

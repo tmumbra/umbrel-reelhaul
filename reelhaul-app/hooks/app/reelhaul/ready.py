@@ -7,7 +7,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import arrivals, captions, catalog, emby, schedule
+from . import arrivals, captions, catalog, emby, library, schedule, worth
 from .net import Problem
 from .state import arrived, config, lock, save_arrived
 
@@ -65,6 +65,20 @@ def _check(record):
         return
     arrivals.settle(record, "ready", "Ready to watch, with subtitles" if subtitles and all(subtitles) else "Ready to watch")
     _tell_the_old_ones(record)
+
+
+def thin(record):
+    """True when a film is less than its name says. Then it is told, and a better one is looked for."""
+    rows = {row["file"]: row for row in catalog.at_home()}
+    for path in record["files"][:3]:
+        row = rows.get(path)
+        text = row and not row["extra"] and worth.lies(os.path.join(library.ROOT, path), row["kind"])
+        if text:
+            with lock:
+                record.update(title=row["title"], kind=row["kind"], year=row["year"])
+            _report(record, [rows[each] for each in record["files"] if each in rows], text)
+            return True
+    return False
 
 
 def _minutes(items):

@@ -45,6 +45,18 @@ class Updates(unittest.TestCase):
         state.config["updates"] = True
         updates.found.update(version="", notes="")
 
+    def test_it_comes_in_by_itself_only_when_nobody_would_notice(self):
+        self.assertTrue(updates.is_quiet())
+        with mock.patch.object(updates.sending, "last", [time.time() - 60]):  # a film a minute ago, perhaps a pause
+            self.assertFalse(updates.is_quiet())
+        with mock.patch.dict(updates.jobs, {"a": {"state": "downloading"}}):
+            self.assertFalse(updates.is_quiet())
+        with mock.patch.dict(updates.home.home, {"a": {"state": "waiting"}}):
+            self.assertFalse(updates.is_quiet())
+        with mock.patch.dict(updates.watch._open, {"a": {}}):
+            self.assertFalse(updates.is_quiet())
+        self.assertTrue(updates.is_quiet())
+
     def test_version_numbers_compare_as_numbers(self):
         self.assertGreater(updates.number("v2.10.0"), updates.number("2.9.9"))
         self.assertEqual(updates.number("2.3"), (2, 3, 0))
@@ -53,7 +65,7 @@ class Updates(unittest.TestCase):
     def test_a_newer_release_is_offered_once_it_is_known(self):
         Release.answer = {"tag_name": "v99.0.0", "body": "Faster.\n\nCalmer.", "draft": False, "prerelease": False}
         updates.look()
-        self.assertEqual(updates.newer(), {"version": "99.0.0", "title": "99.0.0", "notes": "Faster. Calmer."})
+        self.assertEqual(updates.newer(), {"version": "99.0.0", "title": "99.0.0", "notes": "Faster. Calmer.", "quiet": updates.paths.ON_MAC})
         Release.answer["name"] = "Reelhaul: Die Hard 2"
         updates.look()
         self.assertEqual(updates.newer()["title"], "Die Hard 2")

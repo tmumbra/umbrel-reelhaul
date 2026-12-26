@@ -194,6 +194,14 @@ def look_away():
     threading.Thread(target=refresh, args=("putio",), daemon=True).start()
 
 
+def look(sure=False):
+    """Somebody opened Reelhaul on the television, or pressed "Jiggle the antenna": look on the disk and at Put.io now, and say under which number the list is."""
+    if time.time() - view["checked"] > (5 if sure else 60):  # five televisions at once are one look
+        _looked[0] = time.time()
+        refresh("putio")
+    return view["version"]
+
+
 def marked():
     rows = at_home()
     cleanup.mark(rows)

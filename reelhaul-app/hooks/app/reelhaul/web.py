@@ -7,9 +7,9 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__title__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures, quality,
-               posters, remote, report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn, watch)
-from .clouds import CLOUDS
+from . import (__title__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, errands, feeds, finder, home, library, live, missing, opensubs, paths, pictures, quality,
+               posters, remote, report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn, watch, whatson)
+from .clouds import CLOUDS, offcloud
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
 
@@ -28,15 +28,15 @@ MAX_BODY = 1 << 20
 
 def status():
     problem = library.problem()
-    return {"jobs": downloads.for_page(), "version": view["version"], "checked": view["checked"],
+    return {"jobs": downloads.for_page(), "errands": errands.for_page(), "version": view["version"], "checked": view["checked"],
             "disk": {"problem": problem, "free": None if problem else shutil.disk_usage(library.ROOT).free},
-            "services": {s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems},
+            "services": {s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems}, "through": offcloud.fetches(),
             "emby_url": config["emby_url"],
             "folders": config["folders"], "folder_groups": library.groups(), "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"], "recap": config["recap"], "speaks": config["speaks"],
             "updates": config["updates"], "player": paths.ON_MAC and watch.ready(), "live": live.ready() and {"soon": live.soon()}, "sounds": sounds.version(), **({} if paths.ON_MAC else {"calm": calm.for_page()}), "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __title__,
-            "opensubtitles": opensubs.for_page(), "space_guard": config["space_guard"],
+            "opensubtitles": opensubs.for_page(), "tmdb": bool(config["tmdb_key"]), "space_guard": config["space_guard"],
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES),
                           "fetch": opensubs.ready()},
             "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
@@ -157,9 +157,15 @@ def find_titles(body):
 
 
 def download_found(body):
-    """Download one search result."""
+    """Download one search result, straight home or through Offcloud."""
+    offer = search.offer(body.get("id"))
+    if offer["size"] and offer["size"] > downloads.room() and not library.problem():
+        raise Problem("It needs %.1f GB, and only %.1f GB is free. Something has to go first" % (offer["size"] / 1e9, downloads.room() / 1e9))
     link, kind = search.link(body.get("id"))
-    home.add(link, kind)
+    if body.get("way") == "cloud":
+        errands.start(link, offer["what"]["shown"], kind, offer["what"]["year"])
+    else:
+        home.add(link, kind, wanted=search.wanted(offer))
 
 
 def add_link(body):
@@ -176,7 +182,14 @@ ACTIONS = {
     "/api/refresh": lambda body: catalog.refresh("disk" if body.get("disk") else None),
     "/api/sort": lambda body: catalog.answer(body.get("key"), body.get("kind")),
     "/api/move": lambda body: catalog.move(body.get("keys"), body.get("kind")),
-    "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")),
+    "/api/pull": lambda body: downloads.pull(body.get("items"), body.get("delete")) and None,
+    "/api/whatson": lambda body: whatson.for_page(),
+    "/api/whatson/about": lambda body: whatson.about(body.get("id")),
+    "/api/whatson/named": lambda body: whatson.named(body.get("text")),
+    "/api/whatson/never": lambda body: whatson.never(body.get("id"), body.get("on")),
+    "/api/whatson/connect": whatson.connect,
+    "/api/whatson/disconnect": lambda body: whatson.disconnect(),
+    "/api/errand/remove": lambda body: errands.remove(body.get("id")),
     "/api/send": share.send_link,
     "/api/sounds/files": lambda body: sounds.keys(body.get("ids")),
     "/api/delete": lambda body: catalog.delete(body.get("keys")),
@@ -301,6 +314,12 @@ class Handler(BaseHTTPRequestHandler):
             pass
         elif path in ("/api/picture", "/api/poster"):
             picture = pictures.get(asked.get("key")) if path == "/api/picture" else stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
+            if picture:
+                self.reply(200, *picture, cache="private, max-age=604800")
+            else:
+                self.reply(404, {"error": "No picture"})
+        elif path == "/api/whatson/picture":
+            picture = whatson.picture(asked.get("id"), asked.get("what"))
             if picture:
                 self.reply(200, *picture, cache="private, max-age=604800")
             else:

@@ -2,14 +2,17 @@
 import hashlib
 import json
 import os
+import sys
 import threading
 import time
 import unittest
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from fakes import EPISODE
+from fakes import APP, EPISODE
 from test_home import Local
+
+sys.path.insert(0, APP)
 
 INFO = b"d6:lengthi3e4:name8:Film.mkve"
 TORRENT = b"d8:announce20:http://tracker.test/4:info" + INFO + b"e"
@@ -188,6 +191,34 @@ class Search(Local):
             found = self.post("/api/search", {"id": found["id"], "known": found["known"]})[1]["result"]
         self.assertEqual(found["silent"], ["Alpha"])
 
+    def test_nothing_thin_is_ever_offered(self):
+        self.choose()
+        found = self.find("some film", result(1, "Some.Film.2011.480p.WEB"), result(2, "Some.Film.2011.DVDRip"), result(3, "Some.Film.2011.720p.HDTS"), result(4, "Some.Film.2011.720p.WEB"))
+        self.assertEqual([version["quality"] for version in found[0]["parts"][0]["versions"]], ["720p"])
+        album = [result(number, "Some Band - Some Album 1977 " + name, MUSIC, 400_000_000) for number, name in enumerate(("MP3 128kbps", "MP3", "MP3 320kbps", "FLAC"), 10)]
+        part = self.find("some band some album", *album)[0]["parts"][0]
+        self.assertEqual({version["quality"] for version in part["versions"]}, {"Lossless", "320 kbps"})
+        self.assertEqual(next(version["quality"] for version in part["versions"] if version["id"] == part["best"]), "Lossless")
+
+    def test_a_film_that_is_only_called_cam(self):
+        from reelhaul.names import is_filmed
+        for name in ("Cam (2018) 1080p WEB", "Cam.2018.1080p.BluRay", "The Workprint Affair 2011 1080p BluRay"):
+            self.assertFalse(is_filmed(name), name)
+        for name in ("Some.Film.2026.HDCAM", "Some.Film.CAM.2026.1080p", "Some Film 2026 HDTS 720p", "Some.Film.TS.x264"):
+            self.assertTrue(is_filmed(name), name)
+
+    def test_the_sharpest_that_is_home_soon(self):
+        from reelhaul import search
+        def offer(number, quality, gigabytes, seeds):
+            return {"id": str(number), "kind": "movie", "what": {"episode": 0}, "quality": quality, "size": gigabytes * 1e9, "seeds": seeds}
+        offers = [offer(1, "2160p", 20, 90), offer(2, "1080p", 6, 3), offer(3, "1080p", 7, 60), offer(4, "720p", 2, 90)]
+        best = lambda pace, room=1e12: search._best(offers, pace, room)["id"]
+        self.assertEqual(best(100e6), "1")  # a fast house gets the sharpest
+        self.assertEqual(best(6e6), "3")  # more people share it, so it is home before the smaller one
+        self.assertEqual(best(2e6), "4")
+        self.assertEqual(best(100e6, room=10e9), "3")  # what does not fit on the disk is not recommended
+        self.assertIsNone(search._best(offers, 1e6, 0))
+
     def test_one_movie_is_one_entry_with_the_best_version_first(self):
         self.choose()
         found = self.find(
@@ -198,7 +229,7 @@ class Search(Local):
         self.assertEqual([(title["title"], title["year"], title["kind"]) for title in found], [("Some Film", "2011", "movie")])
         versions = found[0]["parts"][0]["versions"]
         self.assertEqual([(version["quality"], version["seeds"], version["filmed"]) for version in versions],
-                         [("1080p", 80, False), ("1080p", 20, False), ("2160p", 900, False), ("1080p", 5000, True)])
+                         [("1080p", 80, False), ("1080p", 20, False), ("2160p", 900, False)])  # never the one filmed in a cinema
         self.post("/api/options", {"quality": "2160p"})
         self.assertEqual(self.find("some film", *self.finder.results)[0]["parts"][0]["versions"][0]["quality"], "2160p")
         self.assertEqual(self.post("/api/options", {"quality": "best"})[0], 400)
@@ -233,7 +264,7 @@ class Search(Local):
 
     def test_music_and_books_keep_their_kind(self):
         self.choose()
-        found = self.find("example", result(1, "Example Artist - Example Album", MUSIC, 90_000_000), result(2, "Example Book", BOOK, 2_000_000))
+        found = self.find("example", result(1, "Example Artist - Example Album FLAC", MUSIC, 90_000_000), result(2, "Example Book", BOOK, 2_000_000))
         self.assertEqual({title["kind"] for title in found}, {"music", "other"})
 
     def test_a_result_is_downloaded_and_sorted(self):

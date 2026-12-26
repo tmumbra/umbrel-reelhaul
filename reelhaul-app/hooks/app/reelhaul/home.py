@@ -8,11 +8,11 @@ import traceback
 import urllib.parse
 import uuid
 
-from . import arrivals, catalog, downloads, emby, engine, library, news, paths
+from . import arrivals, catalog, downloads, emby, engine, library, news, paths, worth
 from .names import (AUDIO, BOOKS, KNOWN_JUNK, PLAIN, PROGRAMS, READ, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
                     title_of, plain_kind)
 from .net import Problem
-from .state import config, home, lock, save_home
+from .state import config, home, load, lock, save, save_home
 
 ACTIVE = ("waiting", "downloading")
 CHECK_EVERY = float(os.environ.get("HOME_SECONDS", "2"))
@@ -27,6 +27,8 @@ _IDENTITY = re.compile(r"(?i)^magnet:\?(?:.*&)?xt=urn:btih:([0-9a-f]{40}|[a-z2-7
 
 _wake = threading.Event()
 _moved = {}  # id -> when it last got something, or was not looking
+_STILL = float(os.environ.get("HOME_STILL_SECONDS", "1800"))
+_steady = [0.0]  # bytes a second, without the jumps
 _silent_since = [0.0]  # when the engine stopped answering, or 0
 
 
@@ -68,7 +70,7 @@ def preview(link):
             "details": ", ".join(filter(None, details if kind in ("movie", "tv") else [])), "kind": kind}
 
 
-def add(link, kind="", tried=()):
+def add(link, kind="", tried=(), wanted=None):
     """`kind` is the user's choice, or empty to let Reelhaul find out what it is. `tried` holds faulty versions of it."""
     link = str(link or "").strip()
     if kind not in ("", "movie", "tv", *PLAIN):
@@ -76,6 +78,9 @@ def add(link, kind="", tried=()):
     if not config["home_on"]:
         raise Problem("Turn on Local downloads in Settings first")
     identity, name = _read(link)
+    refusal = worth.refusal(name, kind or kind_of(name, guess(name)))
+    if refusal:
+        raise Problem(refusal)
     if identity in tried:
         raise Problem("Only the faulty version is available")
     problem = library.problem()
@@ -86,7 +91,7 @@ def add(link, kind="", tried=()):
             raise Already("Already in your downloads")
         item = {"id": uuid.uuid4().hex, "link": link, "magnet": identity, "engine": "", "name": name,
                 "state": "waiting", "created": time.time(), "done": 0, "total": 0, "speed": 0, "error": "",
-                "kind": "", "chosen": kind, "files": [], "emby": False, "tried": list(tried)}
+                "kind": "", "chosen": kind, "files": [], "emby": False, "tried": list(tried), "wanted": wanted}
         home[item["id"]] = item
         _save_or_undo(lambda: home.pop(item["id"]))
     _wake.set()
@@ -223,6 +228,7 @@ def _step():
         return
     engine.limit(speed_limit())
     known = engine.downloads()
+    _measure(sum(torrent["rateDownload"] for torrent in known.values()))
     wanted = {item["engine"] for item in items}
     waiting = {item["engine"] for item in home.values() if item["state"] in ("paused", "asking", "error")}
     for identity in known:
@@ -233,12 +239,46 @@ def _step():
         elif known[identity]["status"] == 0 and known[identity]["leftUntilDone"]:
             engine.resume(identity)
     for item in sorted(items, key=lambda item: item["created"]):
+        if _is_stuck(item) and _take_another(item):
+            continue
         try:
             _follow(item, known.get(item["engine"]))
         except Problem as problem:
             if problem.temporary:
                 raise
             _fail(item, str(problem))
+
+
+def _is_stuck(item):
+    """Nobody shares it: half an hour without a single byte, or three hours in the middle."""
+    still = time.time() - _moved.get(item["id"], time.time())
+    return bool(item.get("wanted")) and still > (_STILL if not item["done"] else 6 * _STILL)
+
+
+def _take_another(item):
+    """Looks for the next best version by itself, and lets this one go."""
+    from . import schedule
+    wanted, tried = item["wanted"], [each for each in [*item.get("tried", ()), item["magnet"]] if each]
+    if not config["sources"] or len(tried) > 3 or not schedule.add_other(wanted["title"], wanted["kind"], wanted["year"], wanted["episodes"], tried):
+        item["wanted"] = None  # a person should look
+        return False
+    remove(item["id"])
+    news.tell(title_of(item["name"]), "Nobody shares this one. Reelhaul is looking for another")
+    return True
+
+
+def _measure(rate):
+    """Remember how fast this house really is: the best steady speed of the last two weeks."""
+    _steady[0] += (rate - _steady[0]) * .1  # one lucky second is not a speed
+    known = load("pace.json")
+    if _steady[0] > 100_000 and (_steady[0] > known.get("home", 0) * 1.05 or time.time() - known.get("when", 0) > 14 * 86400):
+        save("pace.json", dict(known, home=round(_steady[0]), when=time.time()))
+
+
+def pace():
+    """(bytes a second, whether that was measured). The limit from Settings counts too."""
+    known, limit = load("pace.json").get("home", 0), speed_limit() * 1000
+    return min(known or 5_000_000, limit or 1e12), bool(known)
 
 
 def speed_limit(hour=None):

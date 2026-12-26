@@ -21,6 +21,7 @@ import {refreshCalendar, showCalendar} from './shelf.js';
 import {albums, freshMusic, showMusic} from './music.js';
 import {books, freshBooks, showBooks} from './books.js';
 import {corner} from './seventies.js';
+import {refreshWhatson, showWhatson} from './whatson.js';
 import {showTheme} from './theme.js';
 import {openSearch, startJourney} from './journey.js';
 
@@ -28,6 +29,7 @@ const CHECK_EVERY = 2000;
 const LOST = byId('lost').textContent;
 const PAGES = {
   overview: {name: 'Overview', show: showOverview, refresh: refreshOverview},
+  whatson: {name: 'What’s on', show: showWhatson, refresh: refreshWhatson, picture: 'star'},
   download: {name: 'Downloads', show: showDownload, refresh: refreshDownload},
   calendar: {name: 'Calendar', show: showCalendar, refresh: refreshCalendar},
   ...Object.fromEntries(Object.entries(KINDS).flatMap(([kind, {name}]) => [[kind, {name, show: () => showShelf(kind), refresh: refreshLibrary, group: 'Library', shelf: true}],

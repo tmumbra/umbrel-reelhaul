@@ -32,14 +32,23 @@ export function tellShare(share) {
 /** "2 of 3 streams are ready", said before a match. */
 export const streamsReady = (good, of) => (of < 1 ? 'Find a seat' : good < 1 ? 'Nobody picks up yet. Press Watch, and it keeps ringing' : of === 1 ? 'The picture is clear. Nobody touch the antenna' : `${good} of ${of} streams are ready`);
 
+let asked = 0;
+/** Nobody watches, listens or waits for a download: the Mac app may bring the new version in, once its user is away. Asked every ten minutes at most. */
+function updateQuietly({update, updates}) {
+  if (!updates || !update?.quiet || Date.now() - asked < 6e5 || [...document.querySelectorAll('audio, video')].some(each => !each.paused)) return;
+  asked = Date.now();
+  app.postMessage({update: update.version, quiet: true});
+}
+
 const told = new Set(JSON.parse(localStorage.getItem('told') || '[]'));
 
 /** Every title that is ready or stopped becomes one Mac notification. */
-export async function tellMac({jobs, home, arrived, notify, update, live}) {
+export async function tellMac({jobs, home, arrived, notify, update, updates, live}) {
   if (!app) return;
+  updateQuietly({update, updates});
   if (update && !told.has('update ' + update.version)) {
     told.add('update ' + update.version);
-    app.postMessage({title: `Reelhaul “${update.title}” is out`, text: 'Open Reelhaul and press Update. The furniture stays where it is', picture: ''});
+    app.postMessage({title: `Reelhaul “${update.title}” is out`, text: 'It comes in by itself when nobody is watching. The furniture stays where it is', picture: ''});
   }
   for (const {id, title: name, when, channel, good, of, live: on, what} of live?.soon || []) {
     if (told.has(id)) continue;

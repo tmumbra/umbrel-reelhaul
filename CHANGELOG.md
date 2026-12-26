@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.5.0
+
+Still **Die Hard 1**.
+
+- **Anything good on?** A new page, **What's on**: what is new, what people watch, and one pick for tonight, all in posters. Pick one, press **Bring it home**, and the poster paints itself while the film comes in. With your own free TMDB key it knows more; without one it asks Wikipedia and TVmaze
+- **Only good copies.** Never one filmed in a cinema, never under 720p, and the picture is measured once it is home. Reelhaul recommends what suits the speed of your line, and you may always choose better
+- **Music** never under MP3 320, and **audiobooks** never under 64 kbps and never abridged
+- **Two ways home**: straight, or through Offcloud, which needs a paid plan there. Afterwards Reelhaul clears away only what it sent there itself
+- A download that gets stuck takes another copy
+- **What came last comes first**, on Home, Movies and TV shows. Films of one series sit together, and nothing shows twice on a page
+- **Jiggle the antenna**, under the Settings sign, looks for new films at once
+- The player in a browser has fewer buttons, and a long story opens whole with one click
+- **The Mac app** updates itself when nobody watches, nothing comes in and the Mac is left alone
+
 ## 3.4.1
 
 Still **Die Hard 1**.

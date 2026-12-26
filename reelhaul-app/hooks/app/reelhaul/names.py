@@ -22,9 +22,11 @@ YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?![\dp])")
 QUALITY = re.compile(r"(?i)\b(?:2160p|1080p|720p|480p|4k|uhd|web[ -]?dl|webrip|web|bluray|blu-ray|brrip|bdrip|dvdrip"
                      r"|hdtv|remux|x26[45]|h ?26[45]|hevc)\b")
 QUALITIES = ("2160p", "1080p", "720p", "480p")  # the best first
+SHARP = QUALITIES[:3]  # nothing else is ever downloaded
 _LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
 _FOUR_K = re.compile(r"(?i)\b(?:4k|uhd)\b")
 _FILMED = re.compile(r"(?i)\b(?:hd ?cam|cam ?rip|cam|hd ?ts|ts ?rip|telesync|telecine|hd ?tc|screener|dvd ?scr|workprint)\b|(?<=\w )TS\b")
+_PROPER = re.compile(r"(?i)\b(?:web[ -]?dl|web[ -]?rip|web|blu-?ray|b[dr]rip|remux|hdtv)\b")
 _TWO_EPISODES = re.compile(r"(?i)s\d{1,2}[ ._]?e(\d{1,3})(?:[ ._]?-[ ._]?e?|e)(\d{1,3})(?![\dp])")
 _SEASON = re.compile(r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,2}))?(?![\da-z])")
 _YEAR_IN_BRACKETS = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
@@ -104,8 +106,13 @@ def quality_of(name):
 
 
 def is_filmed(name):
-    """A recording made in a cinema."""
-    return bool(_FILMED.search(spaced(name)))
+    """A recording made in a cinema. A film that is only called so, such as "Cam (2018) 1080p WEB", is none."""
+    name = spaced(name)
+    year = next((found for found in YEAR.finditer(name) if found.start()), None)
+    if not year:
+        return bool(_FILMED.search(name))
+    title, rest = name[:year.start()], " " + name[year.end():]
+    return bool(_FILMED.search("x" + rest) or _FILMED.search(title) and not _PROPER.search(rest))
 
 
 def episode_only(name):

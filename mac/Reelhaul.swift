@@ -198,7 +198,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         window.contentView = web
         window.center()
         window.setFrameAutosaveName("main")
-        show()
+        let start = UserDefaults.standard.string(forKey: Self.startKey)  // after an update by itself nothing comes to the front
+        UserDefaults.standard.removeObject(forKey: Self.startKey)
+        if start == nil { show() } else if start == "behind" { window.orderBack(nil) }
     }
 
     /// The title bar has the color of the page, also when the rest of the Mac is dark.
@@ -353,7 +355,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         let origin = message.frameInfo.securityOrigin
         guard let address, origin.host == address.host, origin.port == address.port, let news = message.body as? [String: Any] else { return }
         if news["ask"] as? String == "folder" { return chooseFolder() }
-        if let version = news["update"] as? String { return update(to: version) }
+        if let version = news["update"] as? String { return update(to: version, quietly: news["quiet"] as? Bool == true) }
         if news["airplay"] as? Bool == true {  // from here macOS takes it as a press, also when the film needed a moment
             return web.evaluateJavaScript("document.querySelector('#player video')?.webkitShowPlaybackTargetPicker(); 0")
         }
@@ -452,10 +454,20 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     // MARK: updates
 
+    private static let startKey = "startAs"
+
     /// Fetches the newest Reelhaul from GitHub, checks that it is Reelhaul at that version, and swaps it in after quitting.
     /// The user's folder, settings and downloads live outside the app and stay as they are.
-    private func update(to version: String) {
+    /// Quietly: only while nobody has touched this Mac for ten minutes, at most once a day, without a word, and with the window left as it was.
+    private func update(to version: String, quietly: Bool = false) {
         let place = Bundle.main.bundleURL
+        if quietly {
+            let key = "quietUpdate", now = Date().timeIntervalSince1970, anything = CGEventType(rawValue: ~0)!
+            guard !NSApp.isActive || !window.isVisible, window.attachedSheet == nil, now - UserDefaults.standard.double(forKey: key) > 86_400,
+                  CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anything) > 600,
+                  !place.path.contains("/AppTranslocation/"), FileManager.default.isWritableFile(atPath: place.deletingLastPathComponent().path) else { return }
+            UserDefaults.standard.set(now, forKey: key)
+        }
         guard !place.path.contains("/AppTranslocation/"), FileManager.default.isWritableFile(atPath: place.deletingLastPathComponent().path) else {
             tell("Move Reelhaul to Applications first", "macOS runs it from a locked place now, so it cannot update itself. Drag it into Applications, open it again, and press Update.")
             return
@@ -465,8 +477,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
             let new = worked ? file.flatMap { self?.unpack($0, expecting: version) } : nil
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard let new else { return self.updateFailed() }
-                self.swap(place, for: new)
+                guard let new else { return quietly ? () : self.updateFailed() }
+                if quietly { UserDefaults.standard.set(self.window.isVisible && !self.window.isMiniaturized ? "behind" : "hidden", forKey: Self.startKey) }
+                self.swap(place, for: new, quietly: quietly)
             }
         }.resume()
     }
@@ -482,16 +495,16 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     }
 
     /// After Reelhaul quits, a small script puts the new app in place of the old one and opens it.
-    private func swap(_ place: URL, for new: URL) {
+    private func swap(_ place: URL, for new: URL, quietly: Bool) {
         let old = FileManager.default.temporaryDirectory.appendingPathComponent("Reelhaul-previous-" + UUID().uuidString + ".app")
         let script = """
         n=0; while kill -0 "$1" 2>/dev/null; do sleep 0.2; n=$((n + 1)); [ $n = 100 ] && kill "$1"; done
         mv "$2" "$4" && mv "$3" "$2" || { [ -d "$2" ] || mv "$4" "$2"; }
-        open "$2"
+        open $5 "$2"
         """
         let helper = Process()
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
-        helper.arguments = ["-c", script, "reelhaul-update", String(getpid()), place.path, new.path, old.path]
+        helper.arguments = ["-c", script, "reelhaul-update", String(getpid()), place.path, new.path, old.path, quietly ? "-g" : ""]
         guard (try? helper.run()) != nil else { return updateFailed() }
         // Not from here: this runs on the main queue, and quitting waits for an answer that comes on the same queue.
         NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)

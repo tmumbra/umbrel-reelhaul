@@ -55,6 +55,7 @@ def pull(picked, delete):
                 del jobs[job_id]
             raise
     _wake.set()
+    return list(new)
 
 
 def _new_job(row, choice, delete):
@@ -118,6 +119,14 @@ def for_page():
                      season=job["row"].get("season", 0), kind=job["row"].get("kind", "movie"), source=CLOUDS[job["row"]["source"]].NAME,
                      folder=job["choice"] or job["row"].get("to", ""),
                      files=[s["path"] for s in job["saved"].values()]) for job in latest]
+
+
+def room():
+    """How much a new download may weigh, so the disk never fills up."""
+    try:
+        return max(0, shutil.disk_usage(library.ROOT).free - SPARE)
+    except OSError:
+        return 0
 
 
 # ---------- the worker ----------

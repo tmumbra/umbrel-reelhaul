@@ -16,12 +16,16 @@ _taken = {}  # id -> a title that was just taken off the list, so Undo can put i
 
 def add(arrival_id, name, paths, magnet="", tried=()):
     """A download is complete. With Emby it is checked first, and else the user hears of it at once."""
+    from . import ready
     videos = [path for path in paths if ext_of(path) in VIDEO]
-    record = {"id": arrival_id, "title": title_of(name), "kind": "", "year": "", "files": videos or paths, "when": time.time(), "state": "checking",
+    record = {"id": arrival_id, "title": title_of(name), "kind": "", "year": "", "files": videos or paths, "when": time.time(), "state": "looking",
               "text": "", "told": False, "faulty": [], "magnet": magnet, "tried": list(tried), "looking": False}
     with lock:
         arrived[arrival_id] = record
+    if videos and ready.thin(record):
+        return
     if videos and config["emby_key"]:
+        record["state"] = "checking"
         save_arrived()
     else:
         settle(record, "saved", "Ready")

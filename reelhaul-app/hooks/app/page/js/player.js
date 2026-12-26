@@ -131,8 +131,10 @@ function build(key) {
   const track = make('div', 'track', line, peek);
   const back = round('back10', 'Back 10 seconds', () => skip(-10)), ahead = round('ahead10', 'Ahead 10 seconds', () => skip(10));
   const stop = button('stop', 'Stop', leave);  // straight back to the page, like Escape
+  const {tv} = store.status, rest = round('more', 'More', () => toggleMenu('rest'));  // what is needed once a film, behind one button
   const bar = make('div', 'player-bar console',
-    make('div', 'console-keys', make('div', 'left-keys', stop, mute, volume), make('div', 'mid-keys', back, play, ahead), make('div', 'right-keys', chapters, texts, where, small, full)),
+    make('div', 'console-keys', make('div', 'left-keys', stop, ...(tv ? [mute, volume] : [])), make('div', 'mid-keys', back, play, ahead),
+      make('div', 'right-keys', ...(tv ? [chapters, texts, where, small, full] : [make('div', 'loud', mute, make('div', 'loud-line', volume)), texts, rest, small, full]))),
     make('div', 'console-line', passed, track, left));
   const menu = make('div', 'player-menu');
   menu.hidden = true;
@@ -144,7 +146,7 @@ function build(key) {
   document.body.append(box);
   whileStuck(box);
   document.body.classList.add('watching');
-  playing = {hop, chapters, key, video, box, menu, bar, title, words, said, passed, left, line, volume, play, mute, texts, where, small, full, peek, timers: [], air: false, menuName: '', screens: null, cards: []};
+  playing = {hop, chapters, rest, key, video, box, menu, bar, title, words, said, passed, left, line, volume, play, mute, texts, where, small, full, peek, timers: [], air: false, menuName: '', screens: null, cards: []};
   video.onclick = () => (playing.menuName ? toggleMenu('') : matchMedia('(pointer: coarse)').matches ? box.classList.toggle('quiet') : toggle());
   video.ondblclick = toggleFull;
   video.addEventListener('pause', () => playing?.video === video && !video.ended && !video.seeking && length() - place() > 2 && say('We’re on a break'));
@@ -209,6 +211,7 @@ function draw() {
   const {video, play, passed, left, line, live, film} = playing;
   play.look(video.paused ? 'play' : 'pause', video.paused ? 'Play' : 'Pause');
   play.dataset.say = video.paused ? 'Back to it' : 'Tea break';
+  playing.rest.hidden = playing.chapters.hidden && playing.where.hidden && playing.small.hidden;
   if (live) return drawLive();
   const all = length();
   const at = playing.aim ?? place();
@@ -585,7 +588,7 @@ async function drawChapters() {
   };
   fillIn({}, {}, []);
   const [{episodes = {}}, {places = {}, seen = []}] = await Promise.all([about(list[0].key).catch(() => ({})), send('shelf').catch(() => ({}))]);
-  if (playing === now && now.menuName === 'chapters') fillIn(episodes, places, seen), beside(now.chapters);
+  if (playing === now && now.menuName === 'chapters') fillIn(episodes, places, seen), beside(knobOf('chapters'));
 }
 
 /** True when the file stops long before the film does. That is not the end: the place is kept, and nothing else begins. */
@@ -735,22 +738,37 @@ function showWords() {
 // ---------- the menus ----------
 function toggleMenu(name) {
   if (!playing) return;
-  const {menu, texts, where, chapters, streams} = playing;
+  const {menu, texts, where, chapters, streams, rest} = playing;
   playing.menuName = playing.menuName === name ? '' : name;
   menu.hidden = !playing.menuName;
   texts.classList.toggle('on', playing.menuName === 'texts');
   where.classList.toggle('on', playing.menuName === 'where');
   chapters.classList.toggle('on', playing.menuName === 'chapters');
   streams?.classList.toggle('on', playing.menuName === 'streams');
+  rest.classList.toggle('on', ['rest', 'where', 'chapters'].includes(playing.menuName));
   menu.classList.toggle('wide', playing.menuName === 'chapters');
   playing.more = false;
   if (playing.menuName === 'texts') drawTexts();
+  if (playing.menuName === 'rest') drawRest();
   if (playing.menuName === 'where') drawWhere();
   if (playing.menuName === 'chapters') drawChapters();
   if (playing.menuName === 'streams') drawStreams();
   playing.words.style.left = playing.words.style.right = '';
-  if (playing.menuName) beside({texts, where, chapters, streams}[playing.menuName]);
+  if (playing.menuName) beside(knobOf(playing.menuName));
   playing.wake();
+}
+
+/** The button that a menu belongs to. */
+const knobOf = name => (!store.status.tv && ['where', 'chapters'].includes(name) ? playing.rest : playing[name]);
+
+function drawRest() {
+  const {menu, chapters, where, small} = playing;
+  menu.replaceChildren(...[[chapters, 'Pick an episode', () => toggleMenu('chapters')], [where, 'Watch on…', () => toggleMenu('where')], [small, 'Small window', () => (toggleMenu(''), toggleSmall())]]
+    .filter(([knob]) => !knob.hidden).map(([, name, press]) => {
+      const line = button('item', make('span', 'grow', name), press);
+      line.setAttribute('role', 'menuitem');
+      return line;
+    }));
 }
 
 /** The menu opens right above the button that was pressed, and never outside the window. */

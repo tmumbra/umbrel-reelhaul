@@ -17,9 +17,9 @@ const label = make('div', 'label', heading, speed);
 const card = make('section', 'downloading', label, box, empty);
 
 /** Episodes of one season that come from one cloud are one line. */
-function lines({jobs, home, arrived}) {
-  const found = new Map();
-  for (const job of jobs.filter(each => each.state === 'queued' || each.state === 'downloading').reverse()) {
+function lines({jobs, home, arrived, errands = []}) {
+  const found = new Map(), carried = new Set(errands.map(each => each.job));  // one film is one line, also when it comes through Offcloud
+  for (const job of jobs.filter(each => !carried.has(each.id)).filter(each => each.state === 'queued' || each.state === 'downloading').reverse()) {
     const id = job.kind === 'tv' ? [job.source, job.title, job.season].join('|') : job.id;
     const line = found.get(id) || {id, title: job.title, kind: job.kind, name: job.title + (job.kind === 'tv' && job.season ? `, Season ${job.season}` : ''),
       folder: job.folder, keys: [], jobs: [], done: 0, total: 0, speed: 0, said: ''};
@@ -36,7 +36,9 @@ function lines({jobs, home, arrived}) {
       said: item.state === 'paused' ? 'Paused' : home.waiting ? (home.vpn ? 'Waiting for VPN' : 'Starting') : !home.on ? 'Waiting, Reelhaul is off' : item.quiet ? 'Nobody is sharing it right now' : item.total ? '' : 'Searching'}));
   const checking = arrived.filter(each => each.state === 'checking')
     .map(each => ({...each, name: each.title, check: each.id, folder: '', keys: ['local:' + each.file], jobs: [], done: 1, total: 1, speed: 0, said: 'Checking it plays'}));
-  return [...found.values(), ...local, ...checking];
+  const through = errands.filter(each => ['sent', 'fetching', 'home'].includes(each.state)).map(errand => ({...errand, name: errand.title, errand: errand.id, folder: store.status.folders[errand.kind] ?? '', keys: [], jobs: [],
+    to: errand.state === 'home' ? 'Bringing it home from Offcloud' : 'Offcloud is fetching it', said: errand.state === 'home' ? '' : errand.total ? '' : 'Just a moment'}));
+  return [...found.values(), ...through, ...local, ...checking];
 }
 
 export const activeDownloads = status => lines(status).filter(line => !line.check).length;
@@ -64,7 +66,7 @@ function fillRow(line) {
   const row = rows.get(line.id) || makeRow(line);
   const part = line.total ? Math.min(100, 100 * line.done / line.total) : 0;
   row.querySelector('b').textContent = line.name;
-  row.querySelector('.to').textContent = line.check ? 'Checking it for scratches'
+  row.querySelector('.to').textContent = line.check ? 'Checking it for scratches' : line.to ? line.to
     : [line.jobs.length > 1 && count(line.jobs.length, 'episode'), 'Saving to ' + shelfOf(line.folder)].filter(Boolean).join(', ');
   row.querySelector('.to').title = line.folder;
   row.querySelector('.part').textContent = line.total ? Math.round(part) + '%' : '';
@@ -91,6 +93,7 @@ function shelfOf(folder) {
 
 async function remove(line) {
   if (line.check) return send('keep', {id: line.check});
+  if (line.errand) return send('errand/remove', {id: line.errand});
   if (line.item) return send('home/remove', {id: line.item.id});
   for (const job of line.jobs) await send('remove', {id: job.id});
 }

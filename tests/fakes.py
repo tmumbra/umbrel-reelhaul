@@ -49,6 +49,7 @@ class Services:
         self.scans = self.redirected = 0
         self.cut_once = self.refuse_delete = self.redirect = False
         self.down = False  # every cloud request gets a 503
+        self.coming = None  # what Offcloud has as soon as it got a link
         self.not_listed = {}  # Offcloud item -> (HTTP status of its contents, fields added to its history entry)
         self.without_link = set()  # Offcloud paths that come without a download link
         self.pictures = {1: PICTURE, 3: b"<script>not a picture</script>"}  # Put.io file -> its picture
@@ -216,7 +217,13 @@ class FakeHandler(BaseHTTPRequestHandler):
             return self.answer({})
         if self.path == "/offcloud/cloud":
             w.links.append(("offcloud", json.loads(raw)["url"]))
+            if isinstance(w.coming, str):
+                return self.answer({"error": w.coming})
+            if w.coming:
+                w.offcloud["new"] = w.coming
             return self.answer({"requestId": "new", "status": "created"})
+        if self.path == "/offcloud/cloud/status":
+            return self.answer({"status": {"status": "downloading", "amount": 40, "fileSize": 100, "downloadingSpeed": 7}})
         form = dict(urllib.parse.parse_qsl(raw.decode()))
         if self.path == "/putio/files/list/continue":
             return self.answer({"files": [self.putio_info(f) for f in list(w.putio.values())[4:]], "cursor": None})

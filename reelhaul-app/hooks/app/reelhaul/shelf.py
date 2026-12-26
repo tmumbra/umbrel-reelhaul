@@ -3,6 +3,7 @@ what could go when the disk fills up, and copies of the same film. Nothing here 
 each list ends in a button the user presses."""
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -186,6 +187,66 @@ def sets():
     return sorted(found.values(), key=lambda each: each["series"].lower())
 
 
+_LITTLE = set("a an the of and or in on to for with at from my your his her our their i you we it is no not one two three part day days night last first man men girl boy "
+              "big little new old once upon time how what who when all good bad american love story der die das le la les de".split())
+_KIND_OF_SET = re.compile(r"(?i)[ :-]*\b(?:(?:original|prequel|sequel) )?(?:film|movie)?s? ?(?:trilogy|tetralogy|pentalogy|hexalogy|series|saga|franchise|films|movies|collection|duology)\b.*$")
+_NUMBER = re.compile(r"(?i)[ :-]+(?:(?:part|chapter|episode|vol(?:ume)?)[ .]*)?(?:\d{1,2}|[ivx]{1,4}|one|two|three|four|five)(?=$|[ :-])")
+
+
+def families():
+    """{"movie:Some Saga 2:1999": "Some Saga"}: films that belong together, when two or more of them are here. One poster stands for all of them.
+
+    Wikidata knows it best. Until it was asked, the names tell: "Some Saga" and "Some Saga 2", or "Some Long Saga The Start" and "Some Long Saga The End"."""
+    films = {}
+    for row in catalog.at_home() + catalog.away():
+        if row["kind"] == "movie" and not row.get("extra"):
+            films.setdefault("movie:%s:%s" % (row["title"], row.get("year") or ""), (row["title"], movie_key("%s (%s)" % (row["title"], row.get("year") or ""))))
+    with lock:
+        known = {key: value.get("series", "") for key, value in _sets.items()}
+    groups = {}
+    for name, (title, key) in films.items():
+        if known.get(key):
+            groups.setdefault(norm(_KIND_OF_SET.sub("", known[key])), {"called": _KIND_OF_SET.sub("", known[key]), "films": set()})["films"].add(name)
+    for name, (title, key) in films.items():
+        for stem in _stems(title, [other for each, (other, _) in films.items() if each != name], sure=key in known):
+            group = groups.setdefault(norm(stem), {"called": stem, "films": set()})
+            if not any(name in other["films"] for other in groups.values()):
+                group["films"].add(name)
+            break
+    groups = {called: group for called, group in groups.items() if len(group["films"]) > 1}
+    placed = {name for group in groups.values() for name in group["films"]}
+    for name, (title, key) in films.items():  # "Some Saga With a Vengeance" belongs to "Some Saga" and "Some Saga 2"
+        for group in groups.values() if name not in placed and key not in known else ():
+            if len(group["called"].split()) > 1 and title.lower().startswith(group["called"].lower() + " "):
+                group["films"].add(name)
+                break
+    return {name: group["called"] for group in groups.values() for name in group["films"]}
+
+
+def _stems(title, others, sure):
+    """What this title shares with another one. `sure`: Wikidata was asked and knows no series, so only a number counts."""
+    bare = _NUMBER.split(title, 1)[0].strip()
+    for other in others:
+        if bare and norm(bare) == norm(_NUMBER.split(other, 1)[0]) and norm(title) != norm(other) and (bare != title or _NUMBER.search(other)):
+            yield bare
+    if sure:
+        return
+    words = title.replace(":", " ").split()
+    best = 0
+    for other in others:
+        same = 0
+        for one, two in zip(words, other.replace(":", " ").split()):
+            if norm(one) != norm(two):
+                break
+            same += 1
+        if same < len(words) and len([word for word in words[:same] if word.lower() not in _LITTLE and norm(word)]) > 1:
+            best = max(best, same)
+    while best and words[best - 1].lower() in _LITTLE:
+        best -= 1
+    if best:
+        yield " ".join(words[:best]).strip(" -")
+
+
 def worker():
     """Looks up one film a minute in Wikidata, so the series are known without a rush. A film is asked again after 30 days."""
     _sets.update(load(_SETS))
@@ -199,8 +260,8 @@ def worker():
 
 
 def _look_one():
-    for row in catalog.at_home():
-        if row["kind"] != "movie" or row["extra"] or not row["year"]:
+    for row in catalog.at_home() + catalog.away():
+        if row["kind"] != "movie" or row.get("extra") or not row.get("year"):
             continue
         key = movie_key("%s (%s)" % (row["title"], row["year"]))
         if time.time() - _sets.get(key, {}).get("at", 0) < 30 * 86400:

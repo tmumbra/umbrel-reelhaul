@@ -7,9 +7,9 @@
   <key>CFBundleExecutable</key><string>Reelhaul</string>
   <key>CFBundleIconFile</key><string>Reelhaul</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>3.4.1</string>
+  <key>CFBundleShortVersionString</key><string>3.5.0</string>
   <key>ReelhaulTitle</key><string>Die Hard 1</string>
-  <key>CFBundleVersion</key><string>3.4.1</string>
+  <key>CFBundleVersion</key><string>3.5.0</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleURLTypes</key>
