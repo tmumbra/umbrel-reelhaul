@@ -31,7 +31,7 @@ description: >-
 
 
   Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: This is Die Hard 1. The star steps out of the film. When nobody is on the poster, Reelhaul finds a face in the film itself, at night, while your server rests. The picture behind a film is a bit smaller and calmer, so the words have room. Pages with nothing on them yet are alive: popcorn, a lighthouse, an owl who reads. The controls of the player are softer. Old films play better: copied DVDs, old cameras, odd sizes, and more kinds of subtitles. Your keys and settings stay.
+releaseNotes: "This is Die Hard 1. The star steps out of the film. When nobody is on the poster, Reelhaul finds a face in the film itself, at night, while your server rests. The picture behind a film is a bit smaller and calmer, so the words have room. Pages with nothing on them yet are alive: popcorn, a lighthouse, an owl who reads. The controls of the player are softer. Old films play better: copied DVDs, old cameras, odd sizes, and more kinds of subtitles. Your keys and settings stay."
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
