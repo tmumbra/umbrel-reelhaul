@@ -5,7 +5,7 @@ import re
 import subprocess
 import time
 
-from . import paths, subtitles
+from . import discs, images, paths, subtitles
 from .identify import identify_all
 from .names import AUDIO, KNOWN_JUNK, READ, VIDEO, clean, folder_name, episode, ext_of, is_read, is_sample, movie_key, norm, show_name, stem
 from .net import Problem
@@ -97,14 +97,19 @@ def read():
             subfolders[:] = [] if deep else [s for s in subfolders if not s.startswith(".") and s != "lost+found"
                                              and not (_only_mine(parts) and _NOT_MEDIA.search(s))]
             _note_folder(new, parts)
+            disc = discs.films(folder, files)
             for name in files:
+                if disc is not None and ext_of(name) in VIDEO and name not in disc:
+                    continue  # the menus of a disc, and the other parts of its film
                 if _only_mine(parts) and "/".join(parts + [name]) not in mine and (name.startswith(".") or ext_of(name) not in VIDEO | AUDIO | READ):
                     continue
+                if ext_of(name) == ".iso" and not images.film(os.path.join(folder, name)):
+                    continue  # a disc with programs on it
                 kind = _kind_by_place(parts, name)
                 if kind:
                     _note_other(new, kind, parts, folder, name)
                 elif ext_of(name) in VIDEO:
-                    _note_video(new, parts, folder, name)
+                    _note_video(new, parts, folder, name, disc)
     new["folders"] = sorted(new["folders"], key=str.lower)
     with lock:
         found.update(new)
@@ -165,14 +170,19 @@ def _date(info):
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(info.st_mtime))
 
 
-def _note_video(new, parts, folder, name):
+def _note_video(new, parts, folder, name, disc=None):
     try:
         info = os.stat(os.path.join(folder, name))
+        size = sum(os.path.getsize(part) for part in discs.parts(os.path.join(folder, name)))
     except OSError:
         return
-    new["files"].add((name, info.st_size))
-    if not is_sample(name, info.st_size):
-        new["videos"].append({"file": "/".join(parts + [name]), "path": parts, "name": name, "size": info.st_size,
+    file = "/".join(parts + [name])
+    if disc and discs.around(parts):  # a disc says nothing in the names of its files, so the folder around it does
+        parts = discs.around(parts)
+        name = parts[-1] + (" %d" % (disc.index(name) + 1) if len(disc) > 1 else "") + ext_of(name)
+    new["files"].add((name, size))
+    if not is_sample(name, size):
+        new["videos"].append({"file": file, "path": parts, "name": name, "size": size,
                               "created": _date(info)})
     ep, shared = episode(name), _by_content(parts)
     in_tv, in_movies = _on_shelf(parts, "tv"), _on_shelf(parts, "movie")
@@ -350,7 +360,8 @@ def delete(paths):
         try:
             for subtitle in _subtitles_of(folder, name):
                 os.remove(os.path.join(folder, subtitle))
-            os.remove(os.path.join(folder, name))
+            for part in discs.parts(os.path.join(folder, name)):
+                os.remove(part)
         except FileNotFoundError:
             pass  # somebody was faster
         except OSError as error:

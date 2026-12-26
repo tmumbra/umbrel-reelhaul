@@ -14,7 +14,7 @@ import time
 import traceback
 from array import array
 
-from . import calm, catalog, homework, library, paths, taste, watch
+from . import calm, catalog, discs, homework, library, paths, taste, watch
 from .names import VIDEO, ext_of
 from .net import Problem
 from .state import config, load, lock, save
@@ -88,7 +88,7 @@ def _said(path, found, folder, sound):
     inside = sorted((each for each in inside if each["role"] in ("", "sounds")), key=plain)
     if inside:
         begin, out = long * .12, os.path.join(folder, "inside.vtt")
-        _run("-ss", "%.1f" % begin, "-t", "%d" % min(_WINDOW, long * .28), "-i", path, "-map", "0:%d" % inside[0]["index"], "-c:s", "webvtt", "-f", "webvtt", out, most=300)
+        _run("-ss", "%.1f" % begin, "-t", "%d" % min(_WINDOW, long * .28), "-i", discs.whole(path), "-map", "0:%d" % inside[0]["index"], "-c:s", "webvtt", "-f", "webvtt", out, most=300)
         if os.path.exists(out):
             with open(out, encoding="utf-8", errors="replace") as f:
                 yield [(a + begin, b + begin, words) for a, b, words in _cues(f.read())], begin, long * .4
@@ -98,7 +98,7 @@ def _cut(path, sound, begin, end, out):
     """The voice alone where the film keeps it apart, as loud as every other one. Gives the light of the face: ten numbers a second, or nothing when it is silent."""
     long = end - begin + .8
     middle = "pan=stereo|c0=FC+0.3*FL|c1=FC+0.3*FR," if re.search(r"\b[567]\.1", sound.get("rest", "")) else ""
-    _run("-ss", "%.2f" % max(0, begin - .3), "-t", "%.2f" % long, "-i", path, "-map", "0:%d" % sound["index"], "-vn", "-sn",
+    _run("-ss", "%.2f" % max(0, begin - .3), "-t", "%.2f" % long, "-i", discs.whole(path), "-map", "0:%d" % sound["index"], "-vn", "-sn",
          "-af", "%sloudnorm=I=-18:TP=-2,aresample=48000,afade=t=in:d=0.15,afade=t=out:st=%.2f:d=0.35" % (middle, long - .35), "-ac", "2", "-c:a", "aac_at" if paths.ON_MAC else "aac", "-b:a", "192k",
          "-movflags", "+faststart", "-f", "mp4", out)
     dots = array("h", _run("-i", out, "-ac", "1", "-ar", "8000", "-c:a", "pcm_s16le", "-f", "s16le", "-").stdout[:160000] if os.path.exists(out) else b"")

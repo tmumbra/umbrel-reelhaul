@@ -6,6 +6,8 @@ Two episodes are laid beside each other in every possible way. Where the numbers
 import shutil
 import subprocess
 
+from . import discs
+
 PER_SECOND = 10
 _RATE = 8000
 _BANDS = 33
@@ -24,7 +26,7 @@ def listen(ffmpeg, path, start, seconds):
             "showspectrumpic=s=%dx512:legend=0:color=intensity:scale=5thrt:fscale=log:start=250:stop=3400:win_func=hann,"
             "format=gray,scale=%d:%d:flags=area[v]" % (_RATE, columns * _RATE // PER_SECOND, columns, columns, _BANDS))
     done = subprocess.run([shutil.which("nice") or "nice", "-n", "19", ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-threads", "1", "-ss", "%.2f" % start,
-                           "-t", "%.2f" % (seconds + 2), "-vn", "-sn", "-dn", "-i", path, "-filter_complex_threads", "1", "-filter_complex", draw, "-map", "[v]", "-frames:v", "1", "-f", "rawvideo",
+                           "-t", "%.2f" % (seconds + 2), "-vn", "-sn", "-dn", "-i", discs.whole(path), "-filter_complex_threads", "1", "-filter_complex", draw, "-map", "[v]", "-frames:v", "1", "-f", "rawvideo",
                            "-pix_fmt", "gray", "-"], stdin=subprocess.DEVNULL, capture_output=True, timeout=240)
     return numbers(done.stdout, columns)
 

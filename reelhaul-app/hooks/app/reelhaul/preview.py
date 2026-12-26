@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 
-from . import catalog, emby, library, watch
+from . import catalog, discs, emby, library, watch
 from .names import VIDEO, ext_of
 from .state import STATE_DIR, load, lock, save, view
 
@@ -90,7 +90,7 @@ def _take(relative):
         if watch.busy():
             return
         subprocess.run(["/usr/bin/nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-ss", "%.1f" % (seconds * (number + .5) / SHOTS),
-                        "-noaccurate_seek", "-i", path, "-an", "-sn", "-frames:v", "1", "-vf", "scale=208:-2", "-pix_fmt", "yuvj420p", "-q:v", "6",
+                        "-noaccurate_seek", "-i", discs.whole(path), "-an", "-sn", "-frames:v", "1", "-vf", "scale=208:-2", "-pix_fmt", "yuvj420p", "-q:v", "6",
                         os.path.join(folder + ".new", "%02d.jpg" % number)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
         time.sleep(.05)
     os.replace(folder + ".new", folder)

@@ -1,5 +1,6 @@
 // The player: a film or a live channel fills the window. One thin bar, which leaves when nobody needs it.
 // Space pauses, the arrows jump and change the volume, F fills the screen, M is silence, Esc closes.
+import {Painted, paint} from './painted.js';
 import {send} from './api.js';
 import {icon} from './art.js';
 import {button, make} from './dom.js';
@@ -212,7 +213,7 @@ function draw() {
   const all = length();
   const at = playing.aim ?? place();
   if (!line.held) passed.textContent = clock(at);
-  left.textContent = all ? '-' + clock(all - at) : '';
+  left.textContent = all ? (store.status.tv ? '-' + clock(all - at) : clock(all - at) + ' left') : '';
   line.show(all ? at / all : 0);
   const part = film?.skip?.find(({from, to, what}) => at >= from && at < to - 1 && (what !== 'end' || playing.next || all - to > 20)), look = part && !playing.offer ? part.what + part.to : '';
   if (look !== playing.partLook) {
@@ -383,7 +384,7 @@ export async function showPlayer(key, go = false) {
     now.next = after(film);
     now.timers.push(setInterval(() => !video.paused && remember(), 15000));
     video.addEventListener('pause', () => remember());
-    video.addEventListener('ended', () => (now.next && !now.stay ? location.replace(playAddress(now.next)) : leave()));
+    video.addEventListener('ended', () => (brokeOff() ? tornOff() : now.next && !now.stay ? location.replace(playAddress(now.next)) : leave()));
     video.addEventListener('error', () => cannot(now));
     video.addEventListener('playing', () => setTimeout(() => video.currentTime > 1 && !video.videoWidth && cannot(now), 3000));  // only sound: this screen does not know the picture
     now.texts.hidden = false;
@@ -450,7 +451,9 @@ function hears(plain) {
   if (plain) return {};  // something did not work here, so now the sound that every screen knows
   const video = document.createElement('video');
   const plays = kind => (fedByHand ? MediaSource.isTypeSupported(`video/mp4; codecs="avc1.640028, ${kind}"`) : Boolean(video.canPlayType(`video/mp4; codecs="${kind}"`)));
-  return {around: hasMany(), takes: ['aac', ...['ec-3', 'ac-3', 'flac', 'alac'].filter(plays)]};
+  const shows = kind => (fedByHand ? MediaSource.isTypeSupported(`video/mp4; codecs="${kind}"`) : kind.startsWith('av01') && video.canPlayType(`video/mp4; codecs="${kind}"`) === 'probably');
+  const newer = [['av1', 'av01.0.12M.10'], ['vp9', 'vp09.00.51.08']].filter(([, kind]) => shows(kind)).map(([name]) => name);
+  return {around: hasMany(), takes: ['aac', ...['ec-3', 'ac-3', 'flac', 'alac'].filter(plays), ...newer]};
 }
 const hasHevc = video => Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L120.B0"'));
 
@@ -585,6 +588,14 @@ async function drawChapters() {
   if (playing === now && now.menuName === 'chapters') fillIn(episodes, places, seen), beside(now.chapters);
 }
 
+/** True when the file stops long before the film does. That is not the end: the place is kept, and nothing else begins. */
+const brokeOff = () => playing.film.torn || (playing.film.duration || 0) - place() > Math.max(30, playing.film.duration * .03);
+
+function tornOff() {
+  say('The rest of this film never made it here', button('', 'Leave', leave));
+  clearTimeout(playing.saying);  // it stays: nothing else will happen here
+}
+
 /** In the last half minute: the next episode, and a way to say no. */
 function offerNext(left) {
   const now = playing;
@@ -634,6 +645,7 @@ function addTrack(text, on = false) {
 
 /** Words inside a film in pieces arrive with the picture, a few minutes ahead. They have the clock of the whole film. */
 function grow(text, on) {
+  if (text.painted) return drawn(text, on);
   const now = playing, {film, video} = now;
   const track = text.track = video.addTextTrack('subtitles', text.name, text.language || 'und');
   track.mode = 'disabled';
@@ -660,6 +672,42 @@ function grow(text, on) {
   if (on) showTrack(text);
 }
 
+/** Words that are pictures: from a Blu-ray, a DVD or television. They arrive in the same way, and lie where the disc wants them. */
+function drawn(text, on) {
+  const now = playing, {film} = now, painted = text.painted = new Painted();
+  let have = 0, asking = false, asked = 0;
+  text.look = async () => {
+    if (asking || playing !== now || now.film !== film || now.shown !== text) return;
+    asking = true;
+    asked = Date.now();
+    for (let more = true; more;) {
+      const data = await fetch(`watch/${film.id}/${text.file.replace('.', `@${have}.`)}`, {cache: 'no-store'}).then(answer => (answer.ok ? answer.arrayBuffer() : null)).catch(() => null);
+      more = data?.byteLength > 3_000_000;
+      if (data?.byteLength) have += data.byteLength, painted.feed(new Uint8Array(data));
+    }
+    asking = false;
+    showWords();
+  };
+  now.timers.push(setInterval(() => {
+    if (now.shown !== text || playing !== now || now.film !== film) return;
+    if (Date.now() - asked > (painted.until > place() + 60 ? 8000 : 1500)) text.look();
+    showPainted();
+  }, 100));
+  if (on) showTrack(text);
+}
+
+function showPainted() {
+  const {video, words, shown} = playing, event = shown.painted.at(place());
+  if (!event || !video.videoWidth) return words.replaceChildren();
+  let canvas = words.querySelector('canvas');
+  if (!canvas) words.replaceChildren(canvas = make('canvas'));
+  if (canvas.event !== event) Object.assign(canvas, {event, spot: paint(canvas, event)});
+  const wide = video.clientWidth, high = video.clientHeight, scale = Math.min(wide / video.videoWidth, high / video.videoHeight);
+  const across = video.videoWidth * scale, x = across / event.width, y = event.whole ? x : video.videoHeight * scale / event.height;  // a DVD has dots that are not square
+  const {left, top, width, height} = canvas.spot, up = Math.min((high - event.height * y) / 2 + top * y, high - height * y);
+  Object.assign(canvas.style, {left: `${(wide - across) / 2 + left * x}px`, top: `${Math.max(0, up)}px`, width: `${width * x}px`, height: `${height * y}px`});
+}
+
 function showTrack(text) {
   const {film} = playing;
   playing.shown = text;
@@ -672,6 +720,8 @@ function showTrack(text) {
 function showWords() {
   if (!playing) return;
   const {video, words, shown} = playing;
+  words.classList.toggle('painted', Boolean(shown?.painted));
+  if (shown?.painted) return showPainted();
   const away = video.webkitDisplayingFullscreen || document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture' || video.webkitCurrentPlaybackTargetIsWireless;
   if (!shown?.track) return words.replaceChildren();
   shown.track.mode = away ? 'showing' : 'hidden';

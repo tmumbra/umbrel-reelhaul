@@ -3,7 +3,9 @@ import os
 import re
 
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".webm", ".mpg", ".mpeg"}
-VIDEO |= {".flv", ".f4v", ".3gp", ".3g2", ".asf", ".divx", ".mts", ".ogv", ".ogm", ".rm", ".rmvb"}  # old ones, for the converter
+VIDEO |= {".flv", ".f4v", ".3gp", ".3g2", ".asf", ".divx", ".mts", ".ogv", ".ogm", ".rm", ".rmvb",
+          ".vob", ".evo", ".mpe", ".m1v", ".m2v", ".m2t", ".tod", ".tp", ".trp", ".mxf", ".dv", ".wtv", ".dvr-ms", ".qt", ".amv",
+          ".iso"}  # old ones, for the converter, and a whole disc in one file
 AUDIO = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".aif", ".ape", ".wv", ".dsf", ".dff", ".tta", ".tak", ".mpc", ".oga"}
 SUBTITLES = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"}
 KNOWN_JUNK = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".url", ".html", ".sfv", ".md5"}

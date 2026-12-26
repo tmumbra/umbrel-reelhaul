@@ -5,11 +5,12 @@
 set -e
 cd "$(dirname "$0")"
 . ./chip.sh
-mkdir -p build/loaded "$tools"
+mkdir -p build/loaded/dav1d "$tools"
 python=https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215
 prowlarr=https://github.com/Prowlarr/Prowlarr/releases/download/v3.1.0.5799/Prowlarr.master.3.1.0.5799.osx-core
 transmission=https://github.com/transmission/transmission/releases/download/4.1.5/transmission-4.1.5.tar.xz
 ffmpeg=https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+built=https://raw.githubusercontent.com/superuser404notfound/FFmpegBuild/1d079deaf86e1bc54e223951a77920bcb266db05
 
 load() { # name, address, fingerprint
   [ -f "build/loaded/$1" ] || curl -fsSL -o "build/loaded/$1" "$2"
@@ -24,6 +25,16 @@ else
 fi
 load transmission $transmission 187b86e72850fad36d0cc29ec8a7e7983668c497c674c09247be881efe386105
 load ffmpeg-9.1.tar.xz $ffmpeg 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433  # for the player, see ffmpeg.sh
+# dav1d reads AV1, a new kind of video. This is the same one that the Apple TV app uses.
+dav1d=$built/Sources/AetherLibdav1d.xcframework/macos-arm64_x86_64/AetherLibdav1d.framework/Versions/A
+load dav1d/AetherLibdav1d $dav1d/AetherLibdav1d 5ceba8d9a5640d1bcf5447b165cabdbacf29742837902ee546a03b7bec3e200d
+load dav1d/license.txt $built/LICENSES/dav1d.BSD-2-Clause.txt b327887de263238deaa80c34cdd2ff3e0ba1d35db585ce14a37ce3e74ee389e9
+load dav1d/common.h $dav1d/Headers/common.h ad1524155895b430df57b1b418564995999af8c1712fadd3b9708c3672413937
+load dav1d/data.h $dav1d/Headers/data.h 283e79ba35c3f90083d68f729a82a3d3625945c0776de5e87b4c081f0296a529
+load dav1d/dav1d.h $dav1d/Headers/dav1d.h dbc211a0f5480d8c38877dc18380fbd7cd6bb8375ac49a599e0c6e5f5e3ae15e
+load dav1d/headers.h $dav1d/Headers/headers.h 3349f02ca7ebc5a09d9a623f83b820769903f86313638a9277b930cdd8071fe8
+load dav1d/picture.h $dav1d/Headers/picture.h 66680595e5c6686395073ce55a5dc123369daa7d2f2a0c6df9a13ce8cfb57e17
+load dav1d/version.h $dav1d/Headers/version.h ee63fe5d8bba3a84ed9e57360ea593dbd81c7e9b731e2e02ca2724f813b89fdd
 
 rm -rf "${tools:?}/$CHIP" && mkdir -p "$tools/$CHIP"
 tar xzf "build/loaded/python-$CHIP" -C "$tools/$CHIP"

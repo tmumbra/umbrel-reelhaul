@@ -12,7 +12,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import cast, catalog, home, live, opensubs, paths, pictures, posters, preview, quality, recap, remote, sending, shelf, sounds, speak, stage, subtitles, taste, watch
+from . import cast, casting, catalog, home, live, opensubs, paths, pictures, posters, preview, quality, recap, remote, sending, shelf, sounds, speak, stage, subtitles, taste, watch
 from .names import VIDEO, ext_of, spaced, stem
 from .net import Problem
 from .state import config, load, lock, save_config, view
@@ -23,18 +23,20 @@ _PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 _FILES = {"/": ("web.html", "text/html"), "/tv": ("tv.html", "text/html"), "/style.css": ("style.css", "text/css"), "/tv.css": ("tv.css", "text/css"), "/icon.svg": ("icon.svg", "image/svg+xml")}
 _FILES.update({name: ("tab.png", "image/png") for name in ("/tab.png", "/favicon.ico")}, **{name: ("touch.png", "image/png") for name in ("/touch.png", "/apple-touch-icon.png")})
 _FILES.update({"/js/" + name: ("js/" + name, "text/javascript") for name in ("tv.js", "player.js", "api.js", "art.js", "dom.js", "store.js", "pictures.js", "remote.js", "qr.js", "notice.js", "screens.js", "feed.js", "streams.js", "wall.js", "theatre.js", "arrows.js", "scenes.js", "loom.js",
-                                                                         "web.js", "music.js", "books.js", "sleeves.js", "bookscenes.js", "seventies.js", "lines.js", "covers.js", "theme.js", "rows.js", "holo.js", "shape.js", "seek.js", "spin.js")})
+                                                                         "web.js", "music.js", "books.js", "sleeves.js", "bookscenes.js", "seventies.js", "lines.js", "covers.js", "theme.js", "rows.js", "holo.js", "alive.js", "shape.js", "faces.js", "seek.js", "spin.js", "painted.js")})
 _TELEVISION = re.compile(r"(?i)smart-?tv|tizen|web0s|webos|bravia|aft[a-z]|crkey|hbbtv|googletv|google tv|android tv|apple ?tv|netcast|roku|viera|vidaa|playstation|xbox")  # a remote control instead of a mouse
-_POLICY = "default-src 'self'; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_POLICY = "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 # What the page of the back office and the page for watching have in common.
 TOGETHER = {
     "/api/watch/holds": lambda body: watch.holds(body.get("key")),
     "/api/watch/choice": lambda body: watch.choose(body.get("key"), body.get("words"), body.get("sound")),
     "/api/list": lambda body: shelf.keep(body.get("id"), body.get("on")),
-    "/api/taste": lambda body: dict(taste.for_screens(), speaks=speak.for_screens()),
+    "/api/taste": lambda body: dict(taste.for_screens(), speaks=speak.for_screens(), **casting.for_screens()),
     "/api/recap": lambda body: recap.of(body.get("key")),
     "/api/taste/face": taste.face,
+    "/api/casting": casting.ask,
+    "/api/casting/star": casting.choose,
     "/api/music": lambda body: sounds.music(),
     "/api/music/list": sounds.change,
     "/api/music/spun": lambda body: sounds.spun(body.get("id")),
@@ -56,7 +58,7 @@ def together(handler, path, asked):
     if path == "/api/about":
         handler.reply(200, stage.about(asked.get("key")))
         return True
-    make = {"/api/art": lambda: stage.picture(asked.get("key"), asked.get("what")), "/api/live/picture": lambda: stage.stream(asked.get("id")), "/api/sleeve": lambda: sounds.sleeve(asked.get("id"))}.get(path)
+    make = {"/api/art": lambda: stage.picture(asked.get("key"), asked.get("what")), "/api/live/picture": lambda: stage.stream(asked.get("id")), "/api/shot": lambda: casting.picture(asked.get("id")), "/api/sleeve": lambda: sounds.sleeve(asked.get("id"))}.get(path)
     if not make:
         return False
     found = make()

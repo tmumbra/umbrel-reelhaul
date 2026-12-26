@@ -27,7 +27,7 @@ function paint() {
     Object.assign(each.style, up ? {transformOrigin: `${from[0]}px ${from[1]}px`, transform: `translate(${x - from[0]}px, ${y - from[1]}px) scale(${now / first})`, opacity: Math.max(0, 1 - up * 1.9), visibility: up > .55 ? 'hidden' : ''}
       : {transformOrigin: '', transform: '', opacity: '', visibility: ''});
   }
-  for (const id of ['holo', 'scene', 'corner']) if (byId(id)) byId(id).style.opacity = up ? Math.max(0, 1 - up * 2.4) : '';
+  for (const id of ['holo', 'alive', 'corner']) if (byId(id)) byId(id).style.opacity = up ? Math.max(0, 1 - up * 2.4) : '';
   Object.assign(reel.style, {visibility: up > .02 ? 'visible' : 'hidden', transform: `translate(${x - 480}px, ${y - 480}px) scale(${now})`});
   for (const each of tail.children) each.setAttribute('width', film * LONG * 2);
   hub.style.transform = `rotate(${turn}deg)`;
@@ -39,6 +39,10 @@ function paint() {
   const now_at = Math.floor((turn + 36) / 72);
   if (now_at !== tooth) [tooth, kick] = [now_at, 1];
   kick *= .86;
+  if (innerWidth > 720) {  // the words stand on the tape and shrink with the reel, whatever shape the window has
+    const left = to[0] + 532 * z;  // right under the pointer
+    Object.assign(said.style, {left: `${left}px`, top: `${to[1] + 310 * z}px`, width: `${document.documentElement.clientWidth - left - 60 * z}px`, height: `${124 * z}px`, fontSize: `${92 * z}px`, lineHeight: `${112 * z}px`});
+  } else said.removeAttribute('style');
   Object.assign(point.style, {left: `${to[0] + 532 * z}px`, top: `${to[1] - 54 * z}px`, width: `${113 * z}px`, height: `${108 * z}px`, transform: `rotate(${-kick * 22}deg)`});
 }
 

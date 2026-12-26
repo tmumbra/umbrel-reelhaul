@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 
-from . import catalog, posters, stage
+from . import casting, catalog, posters, stage
 from .net import Problem
 from .state import load, lock, save
 
@@ -16,6 +16,7 @@ FILE = "taste.json"
 EVERY = float(os.environ.get("TASTE_SECONDS", "8"))  # between two titles
 _AGAIN = 6 * 3600   # until a title nobody knew is asked for again
 _MOST = 20000
+_EYE = .45           # older screens sent this width when there was no face, only a place where the eye goes first
 KINDS = {  # the first word that fits is enough
     "Action": r"action|adventure|superhero|martial|spy|espionage|heist|war|western|disaster|swashbuckler|thriller",
     "Comedy": r"comed(?:y|ies)|sitcom|parody|satir\w*|spoof|mockumentary|slapstick",
@@ -103,7 +104,7 @@ def for_screens():
     _load()
     with lock:
         return {"kinds": {name: each["kinds"] for name, each in _known.items() if each.get("kinds")},
-                "faces": {name: each["face"] for name, each in _known.items() if each.get("face")}}
+                "faces": {name: each["face"] for name, each in _known.items() if each.get("face") and each["face"][2] != _EYE}}
 
 
 def face(body):
@@ -115,3 +116,5 @@ def face(body):
     if not fine or name not in _titles():
         raise Problem("Bad request")
     _keep(name, face=[round(each, 3) for each in at])
+    if at[2] != _EYE:
+        casting.found_on_poster(name)

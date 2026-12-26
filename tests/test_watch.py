@@ -68,11 +68,14 @@ class Watching(Private):
         before = watch.ready, watch._inspect, watch._in_pieces
         watch.ready, watch._inspect, watch._in_pieces = lambda: True, lambda path: found, lambda *a: self.fail("nothing may be made for it")
         try:
+            watch.note("local:" + name, 40, 60)
             film = watch.start("local:" + name, whole=True, screen="tv")
+            watch.stop(film["id"])
+            self.assertEqual(watch.start("local:" + name, whole=True, screen="tv", at=0)["at"], 0)  # from the beginning is from the beginning
         finally:
             watch.ready, watch._inspect, watch._in_pieces = before
         self.assertTrue(film["direct"])
-        self.assertEqual(film["texts"], [])
+        self.assertEqual((film["at"], film["texts"]), (40, []))
         self.assertTrue(watch.film(film["id"]).endswith("Some.Film.2011.mkv"))
         self.assertIsNone(watch._open[film["id"]]["process"])
         watch.stop(film["id"])
@@ -95,9 +98,9 @@ class Watching(Private):
         with open(source, "wb") as f:
             f.write(b"1\r\n00:00:01,500 --> 00:00:03,000\r\nHello \xe9t\xe9\r\n")
         out = os.path.join(self.folder, "text0.vtt")
-        watch._make_vtt("", {"from": source}, out)
+        watch._make_vtt({"from": source, "id": "Some.Film.2011.en.srt"}, out, 25)
         with open(out, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "WEBVTT\n\n1\n00:00:01.500 --> 00:00:03.000\nHello été\n")
+            self.assertEqual(f.read(), "WEBVTT\n\n00:00:01.500 --> 00:00:03.000\nHello été\n\n")
 
     def test_the_sound_in_the_users_language_comes_first(self):
         state.config["subtitles"] = ["de"]

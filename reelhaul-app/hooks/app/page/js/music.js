@@ -109,7 +109,7 @@ export const findAlbums = text => albums.filter(each => [each.title, each.artist
 export const albumTile = each => tile(art('poster', each), each.title, each.artist, addressOf(each));
 
 // ---------- the web page: a record fills the screen, exactly like a movie ----------
-const fillWith = album => screen.fill('record-' + album.id, make('span', 'layer', drawRecordScene(sceneFor(album))));
+const fillWith = (album, own) => screen.fill('record-' + album.id, drawRecordScene(sceneFor(album)), '733 -150 734 1100', own, album.cover && 'api/sleeve?id=' + album.id);
 const plays = all => Boolean(now && all.includes(now) && all.length >= queue.length && queue.every(song => all.includes(song)));
 const factsOf = each => [each.artist, each.year, count(each.songs.length, 'song'), total(each.songs)].filter(Boolean).join('  \u00b7  ');
 const stageOf = (kick, title, facts, story, buttons) => make('section', 'stage', make('p', 'kick', kick), headline(title), make('p', 'about', facts), make('p', 'story', story), make('div', 'actions', ...buttons));
@@ -126,12 +126,12 @@ function playKnob(all, name = 'button go') {
 }
 function listStage(list) {
   const all = songsOf(list);
-  all.length ? fillWith(albumOf(all[0])) : screen.fill('');
+  all.length ? fillWith(albumOf(all[0])) : screen.lonely('disco');
   return stageOf(plays(all) ? 'You can hear it from here' : 'Taped by you, with love', list.name, all.length ? [count(all.length, 'song'), total(all)].filter(Boolean).join('  \u00b7  ') : 'No songs yet', all.length ? '' : 'Empty, like the dance floor at seven.',
     [...(all.length ? [playKnob(all)] : []), Object.assign(make('a', 'button', all.length ? 'All songs' : 'Add songs'), {href: '#music/p' + list.id})]);
 }
 function showWide() {
-  if (!albums.length) return screen.fill(''), byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Music'), make('p', 'dim', NOTHING)));
+  if (!albums.length) return screen.empty('music');
   const recent = [...new Set([...spins.map(id => albums.find(each => each.id === id)).filter(Boolean), ...albums])];
   let shown = recent[0], stage = recordStage(shown);
   const point = (each, draw = recordStage) => () => {
@@ -181,7 +181,7 @@ const withIcon = (className, name, text, press) => {
 
 const listenTo = all => (office() || !all.length ? [] : [playKnob(all, web() ? 'go' : 'main'), withIcon('', 'shuffle', 'Shuffle', () => shuffle(all))]);
 function showAlbum(each) {
-  if (web()) fillWith(each);
+  if (web()) fillWith(each, true);
   inside({cover: art('poster', each), all: each.songs, kick: 'Album', title: each.title, facts: factsOf(each), story: storyOf(each), buttons: [...listenTo(each.songs), ...(web() ? [] : [button('danger', 'Delete', () => deleteAll(each.title, each.songs.map(({id}) => id), '#music'))])]});
   const half = Math.ceil(each.songs.length / 2);
   byId('content').append(make('div', 'sides', ...[['Side A', 0, half], ['Side B', half]].filter(side => side[1] < each.songs.length).map(([name, from, to]) => make('section', '', make('h2', 'row-name', name), rows(each.songs.slice(from, to), {whole: each.songs})))));
@@ -198,11 +198,21 @@ export function deleteAll(title, ids, home) {
   });
 }
 
+/** A new playlist: the dance floor, and one button to the songs under it. */
+function emptyList(list) {
+  const back = button('back', icon('back'), () => (location.hash = '#music'));
+  back.append('Back to Music');
+  const adds = songs.length ? [button('button go', 'Add the first song', () => byId('content').querySelector('.rows-to-add')?.scrollIntoView({behavior: 'smooth'}))] : [];
+  screen.empty('playlist', list.name, [...adds, button('button', 'Rename', () => nameList(list)), button('button', 'Delete', () => confirmList(list))]);
+  byId('content').prepend(back);
+}
+
 function showList(list) {
   const all = songsOf(list);
   const redraw = () => showList(lists.find(each => each.id === list.id) || list);
-  if (web()) all.length ? fillWith(albumOf(all[0])) : screen.fill('');
-  inside({cover: patch('poster', list), all, kick: 'Taped by you, with love', title: list.name, facts: all.length ? [count(all.length, 'song'), total(all)].filter(Boolean).join('  \u00b7  ') : 'No songs yet', story: all.length ? '' : 'Empty, like the dance floor at seven.',
+  if (web() && all.length) fillWith(albumOf(all[0]), true);
+  if (web() && !all.length) emptyList(list);
+  else inside({cover: patch('poster', list), all, kick: 'Taped by you, with love', title: list.name, facts: all.length ? [count(all.length, 'song'), total(all)].filter(Boolean).join('  \u00b7  ') : 'No songs yet', story: all.length ? '' : 'Empty, like the dance floor at seven.',
     buttons: [...listenTo(all), button('', 'Rename', () => nameList(list)), button('danger', 'Delete', () => confirmList(list))]});
   if (all.length) byId('content').append(make('h2', 'row-name', 'Songs'), rows(all, {drop: async song => {
     await change('take', {id: list.id, song: song.id});
@@ -210,7 +220,7 @@ function showList(list) {
   }}));
   const rest = songs.filter(song => !list.songs.includes(song.id));
   if (rest.length) {
-    byId('content').append(make('h2', 'row-name', 'Add songs'), rows(rest, {add: async song => {
+    byId('content').append(make('h2', 'row-name rows-to-add', 'Add songs'), rows(rest, {add: async song => {
       await change('add', {id: list.id, song: song.id});
       const at = scrollY, high = document.documentElement.scrollHeight;
       redraw();

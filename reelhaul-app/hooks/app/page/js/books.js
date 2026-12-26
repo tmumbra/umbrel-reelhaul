@@ -116,7 +116,7 @@ function drawFound(place) {
 }
 
 // ---------- the web page: a book fills the screen, exactly like a movie ----------
-const fillWith = book => screen.fill('book-' + book.id, make('span', 'layer', pictureOf(book)));
+const fillWith = (book, own) => screen.fill('book-' + book.id, ...(classic(book) ? [pictureOf(book), '733 -150 734 1100'] : [scene(book.title), '0 -80 600 900']), own);
 const factsOf = book => [book.by, book.year, long(all(book)), count(book.parts.length, 'chapter')].filter(Boolean).join('  \u00b7  ');
 const place = book => memory[book.id];
 function readKnob(book, name) {
@@ -129,7 +129,7 @@ export function bookStage(book, own = false) {
   const going = started(book), actions = make('div', 'actions', readKnob(book, 'button go'));
   if (!own) actions.append(Object.assign(make('a', 'button', 'All chapters'), {href: '#books/' + book.id}));
   else if (going) actions.append(button('button', 'From the start', () => start(book, 0, 0)));
-  fillWith(book);
+  fillWith(book, own);
   return make('section', 'stage', make('p', 'kick', going ? `${long(all(book) - gone(book))} to the last page` : 'Give your eyes the night off'), headline(book.title), make('p', 'about', factsOf(book)), make('p', 'story', storyOf(book)), actions);
 }
 /** A wide card with the painted scene, for the books you are in. */
@@ -137,7 +137,7 @@ export const wideBook = (book, point) => screen.card('#books/' + book.id, withBa
   started(book) ? `Chapter ${place(book).part + 1}  \u00b7  ${long(all(book) - gone(book))} left` : book.by, () => point(book));
 export const coverCard = (book, point) => screen.card('#books/' + book.id, art('poster', book), book.title, book.by, () => point(book));
 function showWide() {
-  if (!books.length) return screen.fill(''), byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Audiobooks'), make('p', 'dim', NOTHING)));
+  if (!books.length) return screen.empty('books');
   const half = listening(), first = half[0] || books[0], rest = books.filter(book => !half.includes(book));
   let shown = first, stage = bookStage(first);
   const point = book => {

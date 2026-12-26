@@ -1,46 +1,46 @@
 // What the screen says while a film loads. Forty lines, at most five words and 28 letters each, and no names of brands or real people.
 // EVERY RELEASE GETS FORTY NEW ONES: replace the lines below, nothing else has to change.
 const LINES = `
-Stretching the phone cord
-Sharpening the pencil first
-Shaking the snow globe
-Asking the magic ball
-Smacking the television
-Antenna. Left a bit
-Hold still. Now it works
-Feeding the parking meter
-Hemming the flared trousers
-Raking the long carpet
-Stirring the fondue
-Turning the lava lamp around
-Lacing up the roller skates
-Dusting the glitter ball
-Finding the sticky tape end
-Returning a borrowed ladder
-Counting the green stamps
-Opening the good biscuits
-Waiting for the kettle
-Letting the dog out
-Letting the dog back in
-Turning the cushions over
-Training the pet rock
-Hiding the last cookie
-Mom said ask Dad
-Unfolding the deck chairs
-Waxing the station wagon
-Blaming little brother
-Finishing the crossword
-Pumping up the space hopper
-Vacation slides. All 400
-Watering the plastic plants
-Straightening the wallpaper
-Say cheese. Again
-Peeling off the platforms
-Tightening the headband
-Looking under the rug
-Wiping the fondue off Dad
-Drying the tie-dye
-It was fine in 1974
+Rewinding with a pencil
+Untangling the headphones
+Dad is reading the manual
+Ironing the bell bottoms
+Beating the rug outside
+Polishing the hubcaps
+Thumbing a ride
+Sliding down the banister
+Sorting the marbles
+Finding the other clog
+Waiting by the phone
+Wrong number. Dialing again
+Borrowing a cup of sugar
+Defrosting the freezer
+Blow on it. Try again
+Shuffling the deck
+Buttering the popcorn
+Combing the sideburns
+Spraying more hairspray
+Stacking the firewood
+Chasing the ice cream truck
+Patching the jeans
+Emptying the ashtrays
+Turning down the disco
+Aunt Betty is parking
+Uncle Bob is dancing again
+Changing the flash cube
+Developing the holiday snaps
+Fluffing the orange pillows
+Sit back. Not that close
+Your sister had it last
+Coats on. Coats off again
+Paging through the catalog
+Skipping the last stair
+Rolling up the garden hose
+Oiling the bicycle chain
+Setting up the card table
+Hunting for batteries
+Unjamming the gumball machine
+Good things take a minute
 `.trim().split('\n');
 
 let said = [];

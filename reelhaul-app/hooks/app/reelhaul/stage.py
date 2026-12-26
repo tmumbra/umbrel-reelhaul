@@ -14,7 +14,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import catalog, emby, library, live, paths, pictures, posters, preview, watch
+from . import catalog, discs, emby, library, live, paths, pictures, posters, preview, watch
 from .names import VIDEO, ext_of, norm
 from .net import Problem
 from .state import STATE_DIR, load, lock, save
@@ -175,7 +175,7 @@ def _scene(relative):
         best = b""
         for number, part in enumerate(_MOMENTS):
             shot = os.path.join(folder, "%d.jpg" % number)
-            subprocess.run(["/usr/bin/nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-ss", "%.1f" % (seconds * part), "-noaccurate_seek", "-i", path,
+            subprocess.run(["/usr/bin/nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-ss", "%.1f" % (seconds * part), "-noaccurate_seek", "-i", discs.whole(path),
                             "-an", "-sn", "-frames:v", "1", "-vf", "scale=1280:-2", "-pix_fmt", "yuvj420p", "-q:v", "5", shot],
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
             if os.path.isfile(shot):

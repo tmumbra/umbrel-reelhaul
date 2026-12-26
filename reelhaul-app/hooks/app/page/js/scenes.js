@@ -168,6 +168,9 @@ export function drawing(code) {
 
 export const scene = (title, width = 600, height = 900) => drawing(draw(sceneOf(title), title, width, height));
 
+/** One thing by its name, for a page with nothing on it yet. */
+export const only = thing => (things(), drawing(draw([thing, SKIES[thing][0]], thing, 600, 900)));
+
 /** The inside of a scene for a record, 1600 by 900 with room for the title above it. Every number has another thing. */
 export function forRecord(n) {
   const all = things(), thing = all[(n * 5 + 8) % all.length], skies = SKIES[thing];

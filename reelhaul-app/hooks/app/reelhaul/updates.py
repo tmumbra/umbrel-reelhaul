@@ -18,7 +18,7 @@ EVERY = float(os.environ.get("UPDATES_EVERY_SECONDS", str(6 * 3600)))
 AGAIN = 300  # seconds until the next try when GitHub did not answer
 _NOTES = 280  # characters of the release notes that are shown
 
-found = {"version": "", "notes": ""}  # the newest release, once it is known
+found = {"version": "", "title": "", "notes": ""}  # the newest release, once it is known
 
 
 def number(text):
@@ -40,7 +40,9 @@ def look():
     if release.get("draft") or release.get("prerelease"):
         return
     notes = " ".join(str(release.get("body") or "").split())
-    found.update(version=str(release.get("tag_name") or "").lstrip("v"),
+    version = str(release.get("tag_name") or "").lstrip("v")
+    title = re.sub(r"^(?:Reelhaul\b)?[\s:]*", "", str(release.get("name") or "")).strip()[:40]
+    found.update(version=version, title=title or version,
                  notes=notes if len(notes) <= _NOTES else notes[:_NOTES].rsplit(" ", 1)[0] + "…")
 
 

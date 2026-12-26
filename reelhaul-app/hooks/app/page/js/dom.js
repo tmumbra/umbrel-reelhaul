@@ -24,13 +24,11 @@ function fitTitle(title) {
   title.style.fontSize = `${Math.min(SMALLEST, usual)}px`;
   title.classList.remove('one-line');
 }
-/** The large picture stays quiet up to where the words end, so a long title is as easy to read as a short one. */
+/** Where the words of the title end. What is behind them stays quiet up to there. */
 function shade(title) {
   const words = document.createRange();
   words.selectNodeContents(title);
-  const last = title.closest('.stage')?.querySelector('.actions')?.lastElementChild;  // the buttons under it are words too
-  const end = Math.max(words.getBoundingClientRect().right, last?.getBoundingClientRect().right || 0);
-  document.documentElement.style.setProperty('--words', `${Math.round(end)}px`);
+  document.documentElement.style.setProperty('--words', `${Math.round(words.getBoundingClientRect().right)}px`);
 }
 const fitting = new ResizeObserver(seen => {
   for (const {target, contentRect: {width}} of seen) {

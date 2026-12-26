@@ -29,6 +29,7 @@ def around(sound):
     return channels(sound) in _AROUND
 
 
+_SEES = ("av1", "vp9")  # newer pictures, which some screens show by themselves. Then nobody has to make them anew
 _TAKES = {"eac3": "ec-3", "ac3": "ac-3", "aac": "aac", "alac": "alac", "flac": "flac"}  # what a page calls them
 
 BLOCKS = "asetnsamples=4096:p=0"  # some kinds come in crumbs of 40 samples. FLAC made of crumbs does not play on a Mac or an iPhone
@@ -37,7 +38,7 @@ BLOCKS = "asetnsamples=4096:p=0"  # some kinds come in crumbs of 40 samples. FLA
 def ears(body):
     """What a page says that it can play: {"around": true, "takes": ["flac", "ec-3"]}. A page from before this version says nothing, and gets what it always got."""
     takes = body.get("takes")
-    return tuple(sorted({each for each in (takes if isinstance(takes, list) else []) if each in _TAKES.values()} | ({"many"} if body.get("around") is True else set())))
+    return tuple(sorted({each for each in (takes if isinstance(takes, list) else []) if each in _TAKES.values() or each in _SEES} | ({"many"} if body.get("around") is True else set())))
 
 
 def untouched(sound, ears):
@@ -55,16 +56,22 @@ def _rate(sound):
     return int(found[1]) if found else 48000
 
 
-def way(sound, ears, plain):
-    """How a track leaves for a page: as it is, or else made into FLAC, which loses nothing. `plain` is the sound every screen knows, for one that knows no better."""
+_COUNT = "asetpts=N/SR/TB"  # some kinds from 1995 do not say when they sound. Then the samples are counted
+_FILL = "aresample=async=1:first_pts=0"  # sound that begins later than the picture gets silence before it. Chrome waits for ever without
+
+
+def way(sound, ears, plain, first=False):
+    """How a track leaves for a page: as it is, or else made into FLAC, which loses nothing. `plain` is the sound every screen knows, for one that knows no better.
+    `first` is the very beginning of a film."""
     if untouched(sound, ears):
         return ["-c:a", "copy"] + (["-bsf:a", "aac_adtstoasc"] if sound["codec"] == "aac" else [])  # a recording of television wraps this kind differently
-    calm = ["-ar", "48000"] if _rate(sound) > 48000 else []
+    begin = [_COUNT] if sound["codec"] in ("ra_144", "ra_288", "sipr") else [_FILL] if first else []
+    calm = ["-ar", "48000"] if not 22050 <= _rate(sound) <= 48000 else []  # and Apple's player stands still with the sound of a telephone
     wide = around(sound) and "many" in ears
     if "flac" not in ears:
-        return ["-c:a", plain, "-b:a", "384k" if wide else "192k", "-ac", "6" if wide else "2"] + calm
+        return ["-c:a", plain, "-b:a", "384k" if wide else "192k", "-ac", "6" if wide else "2"] + (["-af", ",".join(begin)] if begin else []) + calm
     fine = "24 bit" in sound["rest"] or re.search(r"\b(?:fltp?|s32p?|dblp?)\b", sound["rest"])
-    return ["-af", BLOCKS, "-c:a", "flac", "-sample_fmt", "s32" if fine else "s16"] + ([] if wide or channels(sound) in ("mono", "stereo") else ["-ac", "2"]) + calm
+    return ["-af", ",".join(begin + [BLOCKS]), "-c:a", "flac", "-sample_fmt", "s32" if fine else "s16"] + ([] if wide or channels(sound) in ("mono", "stereo") else ["-ac", "2"]) + calm
 
 
 def sound_of(sound):

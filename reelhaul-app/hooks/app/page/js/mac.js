@@ -39,7 +39,7 @@ export async function tellMac({jobs, home, arrived, notify, update, live}) {
   if (!app) return;
   if (update && !told.has('update ' + update.version)) {
     told.add('update ' + update.version);
-    app.postMessage({title: `Reelhaul ${update.version} is out`, text: 'Open Reelhaul and press Update. The furniture stays where it is', picture: ''});
+    app.postMessage({title: `Reelhaul “${update.title}” is out`, text: 'Open Reelhaul and press Update. The furniture stays where it is', picture: ''});
   }
   for (const {id, title: name, when, channel, good, of, live: on, what} of live?.soon || []) {
     if (told.has(id)) continue;

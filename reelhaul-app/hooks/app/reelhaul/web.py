@@ -7,7 +7,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__version__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures, quality,
+from . import (__title__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, feeds, finder, home, library, live, missing, opensubs, paths, pictures, quality,
                posters, remote, report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn, watch)
 from .clouds import CLOUDS
 from .net import Problem
@@ -22,7 +22,7 @@ PAGE["/"] = PAGE["/index.html"]
 PAGE["/favicon.ico"], PAGE["/apple-touch-icon.png"] = PAGE["/tab.png"], PAGE["/touch.png"]  # browsers that ask without looking at the page
 # The page may load and contact only this app, and no other site may show it in a frame.
 # Only the players of YouTube and Twitch may be shown inside it, for a live video that the user added.
-POLICY = "default-src 'self'; media-src 'self' http: blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+POLICY = "default-src 'self'; img-src 'self' data:; media-src 'self' http: blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 MAX_BODY = 1 << 20
 
 
@@ -35,7 +35,7 @@ def status():
             "folders": config["folders"], "folder_groups": library.groups(), "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
             "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
             "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"], "recap": config["recap"], "speaks": config["speaks"],
-            "updates": config["updates"], "player": paths.ON_MAC and watch.ready(), "live": live.ready() and {"soon": live.soon()}, "sounds": sounds.version(), **({} if paths.ON_MAC else {"calm": calm.for_page()}), "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __version__,
+            "updates": config["updates"], "player": paths.ON_MAC and watch.ready(), "live": live.ready() and {"soon": live.soon()}, "sounds": sounds.version(), **({} if paths.ON_MAC else {"calm": calm.for_page()}), "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __title__,
             "opensubtitles": opensubs.for_page(), "space_guard": config["space_guard"],
             "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES),
                           "fetch": opensubs.ready()},

@@ -13,7 +13,7 @@ import subprocess
 import threading
 import time
 
-from . import paths, quality, watch
+from . import discs, paths, quality, watch
 from .net import Problem
 
 AHEAD = 180   # seconds of film that are ready before it rests
@@ -60,8 +60,8 @@ def begin(now, found, sound, change, texts, at, before=None):
         before = Ahead(path, at, "0:%d" % found["video"][0]["index"])
     ways = [_picture_by_chip, _picture_by_processor] if change and chip() else [_picture_by_processor if not paths.ON_MAC else _picture_by_mac] if change else [_picture_as_it_is]
     now["long"] = 2 if change else 4
-    for way in ways:
-        now["process"] = _run(now, path, folder, found, sound, texts, start, way, now["long"], change)
+    for way, simple in [(way, False) for way in ways] + [(ways[-1], True)]:  # when nothing works, one more time with less: no words, and sound made anew
+        now["process"] = _run(now, path, folder, found, sound, [] if simple else texts, start, way, now["long"], change, simple)
         if _has_begun(now):
             return start if change or not start else _picture_before(found, at, before)
         for name in os.listdir(folder):  # the next way begins with a clean table
@@ -94,27 +94,27 @@ def _picture_before(found, at, before):
 
 def _look_before(path, stream, at):
     """The moment of the first picture that is read when the film begins at `at`, or None. It reads that one and writes nothing."""
-    said = subprocess.run([watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "info", "-debug_ts"] + patient(path) + ["-ss", "%.3f" % at, "-i", path, "-map", stream,
+    said = subprocess.run([watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "info", "-debug_ts"] + patient(path) + ["-ss", "%.3f" % at, "-i", discs.whole(path), "-map", stream,
                            "-c", "copy", "-frames:v", "1", "-copyts", "-f", "mpegts", "-y", os.devnull], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=60).stderr
     first = re.search(r"demuxer -> .*?type:video.*?pkt_pts_time:(-?\d+(?:\.\d+)?)", said)
     return float(first[1]) if first else None
 
 
-def _run(now, path, folder, found, sound, texts, start, way, long, change):
+def _run(now, path, folder, found, sound, texts, start, way, long, change, simple=False):
     video = found["video"][0]
     before, picture = way(video)
     command = [shutil.which("nice") or "nice", "-n", "10", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y"] + before + patient(path)
     if start:
         command += ["-ss", "%.3f" % start] + ([] if change else ["-noaccurate_seek"])
-    command += _calmly(change) + ["-i", path, "-map", "0:%d" % video["index"]] + picture
+    command += _calmly(change) + ["-i", discs.whole(path), "-map", "0:%d" % video["index"]] + picture
     if change:
         command += ["-force_key_frames", "expr:gte(t,n_forced*%d)" % long]
     if sound:
-        command += ["-map", "0:%d" % sound["index"]] + quality.way(sound, now.get("ears", ()), "aac_at" if paths.ON_MAC else "aac")
+        command += ["-map", "0:%d" % sound["index"]] + quality.way(sound, () if simple or path in _scratched else now.get("ears", ()), "aac_at" if paths.ON_MAC else "aac", not start)
     command += ["-max_muxing_queue_size", "4096", "-f", "hls", "-hls_time", str(long), "-hls_playlist_type", "event", "-hls_segment_type", "fmp4", "-hls_flags", "temp_file",
                 "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", os.path.join(folder, "part%05d.m4s"), os.path.join(folder, "index.m3u8")]
     for stream, name in texts:
-        command += ["-map", "0:%d" % stream, "-c:s", "webvtt", "-output_ts_offset", "%.3f" % start, "-flush_packets", "1", "-f", "webvtt", os.path.join(folder, name)]
+        command += ["-map", "0:%d" % stream, "-output_ts_offset", "%.3f" % start] + watch.words_as(name) + [os.path.join(folder, name)]
     return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -128,8 +128,11 @@ def _picture_as_it_is(video):
     return [], ["-c:v", "copy"] + (["-tag:v", "hvc1"] if video["codec"] == "hevc" else [])
 
 
+_EVEN = "scale='trunc(min(%d,iw)/2)*2':-2"  # an old film may be 853 wide, and no maker of pictures takes an odd number
+
+
 def _picture_by_mac(video):
-    return [], ["-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p"]
+    return [], ["-vf", ",".join((["bwdif=deint=interlaced"] if _facts(video)["lines"] else []) + [_EVEN % 3840, "format=yuv420p"]), "-c:v", "h264_videotoolbox", "-b:v", "8M"]
 
 
 def _facts(video):
@@ -145,7 +148,7 @@ def _picture_by_chip(video):
     steps = ["bwdif=deint=interlaced", "format=nv12", "hwupload"] if facts["lines"] else ["format=nv12|p010|vaapi", "hwupload"]
     if not facts["lines"]:
         before += ["-hwaccel", "vaapi", "-hwaccel_device", "v", "-hwaccel_output_format", "vaapi"]
-    steps += (["tonemap_vaapi=format=nv12:t=bt709:m=bt709:p=bt709"] if facts["bright"] else []) + ["scale_vaapi=w='min(1920,iw)':h=-2:format=nv12"]
+    steps += (["tonemap_vaapi=format=nv12:t=bt709:m=bt709:p=bt709"] if facts["bright"] else []) + ["scale_vaapi=w='trunc(min(1920,iw)/2)*2':h=-2:format=nv12"]
     return before, ["-vf", ",".join(steps), "-c:v", "h264_vaapi", "-b:v", "6M", "-maxrate", "9M", "-bufsize", "12M"]
 
 
@@ -153,7 +156,7 @@ def _picture_by_processor(video):
     """Hard work, so a very large picture becomes smaller. Half of the processor always stays free for the rest."""
     facts, cores = _facts(video), os.cpu_count() or 2
     half = str(max(1, cores // 2))
-    steps = (["bwdif=deint=interlaced"] if facts["lines"] else []) + ["scale='min(%d,iw)':-2" % (1280 if facts["wide"] > 1920 or cores < 8 else 1920)]
+    steps = (["bwdif=deint=interlaced"] if facts["lines"] else []) + [_EVEN % (1280 if facts["wide"] > 1920 or cores < 8 else 1920)]
     if facts["bright"]:  # colours for a bright television look grey elsewhere
         steps += ["zscale=t=linear:npl=100", "format=gbrpf32le", "zscale=p=bt709", "tonemap=hable:desat=0", "zscale=t=bt709:m=bt709:r=tv"]
     return ["-threads", half, "-filter_threads", half], ["-vf", ",".join(steps + ["format=yuv420p"]), "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", "6M", "-bufsize", "12M",
@@ -165,15 +168,47 @@ def _part(folder, number):
     return os.path.join(folder, "part%05d.m4s" % number)
 
 
+def _says_all(now):
+    """False when the sound comes so late that the first piece could not say what kind it is. No player opens that."""
+    try:
+        with open(os.path.join(now["folder"], "init.mp4"), "rb") as f:
+            first = f.read(1_000_000)
+    except OSError:
+        return False
+    return first != b"" and not any(kind in first and says not in first for kind, says in ((b"ac-3", b"dac3"), (b"ec-3", b"dec3")))
+
+
+_scratched = set()  # films with a piece of sound that is too damaged to copy. ffmpeg stops there
+
+
+def _came_through(now):
+    """The film was made to its end. If it stopped at a scratch, its sound is made anew the next time, and that goes past the scratch."""
+    if now["process"].returncode == 0:
+        return True
+    if now.get("path") not in _scratched:
+        _scratched.add(now.get("path"))
+        return False
+    try:
+        with open(os.path.join(now["folder"], "index.m3u8")) as f:
+            return "#EXT-X-ENDLIST" in f.read()  # as far as it goes
+    except OSError:
+        return False
+
+
 def _has_begun(now):
     """True as soon as a player may begin, which takes some seconds of film, False when this way does not work."""
     for _ in range(600):
         if now["process"].poll() is not None:
-            if now["process"].returncode == 0:
+            good = _came_through(now) and _says_all(now) and os.path.exists(_part(now["folder"], 0))
+            if good:
                 open(os.path.join(now["folder"], "done"), "w").close()
-            return now["process"].returncode == 0
+            return good
         if os.path.exists(_part(now["folder"], _FIRST)) and os.path.exists(os.path.join(now["folder"], "index.m3u8")):
-            return True
+            if _says_all(now):
+                return True
+            now["process"].kill()
+            now["process"].wait()
+            return False
         time.sleep(.1)
     now["process"].kill()
     raise Problem("This video takes too long to open. Try again.")
@@ -193,9 +228,10 @@ def pace(now):
             pass
         now["gone"] = old + 1
     if process.poll() is not None:
-        if process.returncode == 0 and not os.path.exists(os.path.join(folder, "done")):
+        whole = _came_through(now)
+        if whole and not os.path.exists(os.path.join(folder, "done")):
             open(os.path.join(folder, "done"), "w").close()
-        return process.returncode == 0
+        return whole
     ahead = (made - asked) * now["long"]
     if ahead > AHEAD and not now.get("rests"):
         process.send_signal(signal.SIGSTOP)

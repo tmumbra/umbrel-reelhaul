@@ -4,7 +4,7 @@ import re
 import urllib.error
 import urllib.request
 
-from . import live, preview, watch
+from . import discs, live, preview, watch
 from .names import ext_of
 from .net import Problem
 
@@ -56,11 +56,11 @@ def sound(handler, path, kind):
 def _file(handler, path, more, kind=None):
     """One film, or the piece of it that was asked for."""
     try:
-        f = open(path, "rb")
+        f = discs.Joined(path) if len(discs.parts(path)) > 1 else open(path, "rb")
     except OSError:
         return _nothing(handler)
     with f:
-        size = os.fstat(f.fileno()).st_size
+        size = f.size if isinstance(f, discs.Joined) else os.fstat(f.fileno()).st_size
         asked = re.fullmatch(r"bytes=(\d*)-(\d*)", (handler.headers.get("Range") or "").strip())
         first, last, code = 0, size - 1, 200
         if asked and (asked[1] or asked[2]):
@@ -94,6 +94,8 @@ def _file(handler, path, more, kind=None):
 def _pass_on(handler, number, address):
     """A film on Put.io that the screen plays by itself. The screen never sees the address."""
     name, again = watch.about_film(number)
+    if address.endswith("#.iso"):
+        return _from_disc(handler, number, address)
     wanted = {"Range": handler.headers["Range"]} if handler.headers.get("Range") else {}
     for turn in (1, 2):
         try:
@@ -122,6 +124,33 @@ def _pass_on(handler, number, address):
                 watch.film(number)
         except OSError:
             handler.close_connection = True  # the viewer jumped or left
+
+
+def _from_disc(handler, number, address):
+    """The film out of an image on Put.io. The screen sees only the film, as if it were a file of its own."""
+    pieces = discs.pieces(address) or []
+    size = sum(length for _, _, length in pieces)
+    wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", handler.headers.get("Range") or "")
+    start, end = (int(wanted[1]), min(int(wanted[2] or size), size - 1)) if wanted else (0, size - 1)
+    if start > end:
+        return _nothing(handler)
+    _head(handler, 206 if wanted else 200, [("Content-Type", "application/octet-stream"), ("Accept-Ranges", "bytes"), ("Cache-Control", "no-store"), ("Content-Length", str(end - start + 1))]
+          + ([("Content-Range", "bytes %d-%d/%d" % (start, end, size))] if wanted else []))
+    if handler.command == "HEAD":
+        return
+    begin = 0
+    try:
+        for _, inside, length in pieces:
+            first, last = max(start, begin), min(end, begin + length - 1)
+            if first <= last:
+                part = {"Range": "bytes=%d-%d" % (inside + first - begin, inside + last - begin)}
+                with urllib.request.urlopen(urllib.request.Request(address, headers=part), timeout=20) as answer:
+                    while block := answer.read(_BLOCK):
+                        handler.wfile.write(block)
+                        watch.film(number)
+            begin += length
+    except OSError:
+        handler.close_connection = True  # the viewer jumped or left
 
 
 def path_number(path):

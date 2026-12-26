@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.4.0
+
+This one is called **Die Hard 1**. From now on every version has a name.
+
+- **Casting.** Nobody on the poster? Reelhaul looks in the first third of the film for whoever keeps coming back, and that face comes alive behind the film. New films get theirs by themselves. Your server does this only at night, one film at a time, and stops when it gets warm or when somebody watches. One picture is kept, and nothing leaves your home
+- A film without a star yet shows its whole poster, calm and soft
+- **The hologram** is a bit smaller, so the words have room
+- The controls of the player are softer
+- **Old films.** Reelhaul was fed a hundred difficult files, and what broke was mended. A DVD that was copied as a folder is one film now, with the name of its folder. VOB, MXF, DV, WTV and a dozen other old kinds are found, and on the Mac the films of old cameras, Video CDs and Cinepak play too
+- **Subtitles beside a film** may also be ASS, SSA or SUB, in any alphabet, and written without care
+- AV1 and VP9 go straight to a browser that knows them, so your server has nothing to do
+- Films with an odd width, with a loose cover inside or with sound that begins late open now. A television picture made of lines is smooth on the Mac
+- **Empty pages are alive.** A page with nothing on it yet is one large moving hologram, with a button to the first film, song or book. Popcorn, a lighthouse, a wall of televisions, an owl who reads. Your screen draws them, not your server
+- **Records and books are holograms too.** The old picture leaves softly, and a new page only fades in
+- **Discs in one file (ISO)**, DVD and Blu-ray, play like any other film, with the languages the disc names. A disc that is still locked stays locked
+- **Subtitles that are pictures**, from a Blu-ray, a DVD or European television, show on the web page too. The screen draws them, so your server stays cool
+- **AV1 plays on every Mac**, also on one whose Safari does not know it
+- A film that breaks off halfway says so. It keeps your place, does not count as seen, and no next episode begins
+- RealAudio from 1995 has its sound back
+- A file that is broken says so
+- An app that starts a film from the beginning gets the beginning
+- Forty new lines while a film loads
+
 ## 3.3.0
 
 - **Posters with a big mouth.** On the page of a film, press the button, and the poster says one line in its own voice, out of your own copy. It never starts by itself. Reelhaul finds the line while your server rests, for films with subtitles, and leaves out what gives the story away. A switch in **Settings** keeps them all quiet

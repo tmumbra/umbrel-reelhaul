@@ -169,7 +169,7 @@ export function showSettings() {
       row('sound', 'Posters with a big mouth', 'They only talk when you ask. Unlike some people', option('speaks', 'Posters with a big mouth')),
       row('sun', 'Appearance', 'Light or dark, on every page', segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(), name => setTheme(name)))),
     ...group('Fresh from the projector',
-      row('up', 'Updates', `This is Reelhaul ${status.running}. ${status.updates ? 'You will hear when there is a newer one' : 'It does not look by itself'}`,
+      row('up', 'Updates', `This is Reelhaul “${status.running}”. ${status.updates ? 'You will hear when there is a newer one' : 'It does not look by itself'}`,
         ...(status.updates ? [checkNow()] : []), option('updates', 'Updates'))),
     ...(more ? group('Under the bonnet',
       row('list', 'Feed', status.feed.problem || (status.feed.url ? feedName(status.feed.url) : 'Paste a feed once, and what lands in it arrives here'),

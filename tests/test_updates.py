@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from fakes import APP
 
 sys.path.insert(0, APP)
-from reelhaul import __version__, arrivals, finder, net, state, updates  # noqa: E402
+from reelhaul import __title__, __version__, arrivals, finder, net, state, updates  # noqa: E402
 
 
 class Release(BaseHTTPRequestHandler):
@@ -53,7 +53,10 @@ class Updates(unittest.TestCase):
     def test_a_newer_release_is_offered_once_it_is_known(self):
         Release.answer = {"tag_name": "v99.0.0", "body": "Faster.\n\nCalmer.", "draft": False, "prerelease": False}
         updates.look()
-        self.assertEqual(updates.newer(), {"version": "99.0.0", "notes": "Faster. Calmer."})
+        self.assertEqual(updates.newer(), {"version": "99.0.0", "title": "99.0.0", "notes": "Faster. Calmer."})
+        Release.answer["name"] = "Reelhaul: Die Hard 2"
+        updates.look()
+        self.assertEqual(updates.newer()["title"], "Die Hard 2")
 
     def test_the_same_or_an_older_version_is_not_offered(self):
         for tag in ("v" + __version__, "v1.0.0"):
@@ -103,6 +106,8 @@ class OneVersion(unittest.TestCase):
         changes = open(os.path.join(top[1], "CHANGELOG.md")).read()
         self.assertIn('version: "%s"' % __version__, listing)
         self.assertIn("<key>CFBundleShortVersionString</key><string>%s</string>" % __version__, mac)
+        self.assertIn("<key>ReelhaulTitle</key><string>%s</string>" % __title__, mac)
+        self.assertIn(__title__, listing)
         self.assertEqual(changes.index("\n## "), changes.index("\n## %s\n" % __version__), "the newest version comes first")
 
 

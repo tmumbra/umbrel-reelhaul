@@ -1,5 +1,7 @@
 // Makes the shape of a poster out of its light and dark: what comes forward and what goes back. It works beside the page, so nothing stutters.
-const W = 720, H = 1080;
+import {faceOn} from './faces.js';
+
+const W = 720, H = 1080, SURE = 7;  // a scene has more that looks like a face than a poster has
 
 function gauss(from, w, h, sigma) {
   const far = Math.ceil(sigma * 3), weights = Array.from({length: far * 2 + 1}, (_, i) => Math.exp(-((i - far) ** 2) / (2 * sigma * sigma))), sum = weights.reduce((a, b) => a + b);
@@ -33,7 +35,34 @@ function wide(from, sigma) {
   return to;
 }
 
-onmessage = ({data: {id, pixels, sharp}}) => {
+/** A close-up in a picture of the film: the surest face in one of its parts that is whole, large and in the light. */
+function lookAt(parts) {
+  let best = null;
+  parts.forEach((part, which) => {
+    const here = faceOn(part);
+    if (!here) return;
+    const [x, y, wide] = here.face, high = wide * W / H;
+    if (wide < .2 || x < wide * .6 || x + wide * .6 > 1 || y < high * .6 || y + high * .6 > 1) return;
+    let light = 0, n = 0;
+    for (let v = Math.round((y - high / 2) * H); v < (y + high / 2) * H; v += 8) for (let u = Math.round((x - wide / 2) * W); u < (x + wide / 2) * W; u += 8, n++) light += part[(v * W + u) * 4 + 1] / 255;
+    const good = here.sure * (.25 + .75 * Math.min(1, light / n / .45));
+    if (here.sure > SURE && good > (best?.good ?? 0)) best = {good, which, face: here.face};
+  });
+  return best;
+}
+
+/** `parts` are the parts of the poster that may be shown: one, or three of a poster that is very wide or very tall. The one with the clearest face wins. */
+onmessage = ({data: {id, parts, sharp, face, look, strict}}) => {
+  if (look) return postMessage({act: lookAt(look)});
+  let found = null, which = parts.length >> 1;
+  if (!face) parts.forEach((part, i) => {
+    const here = faceOn(part);
+    if (!here || strict && here.sure < SURE) return;  // on a sleeve, a mountain is soon a face
+    const [x, y, wide] = here.face;
+    if (parts.length > 1 && (x < wide / 2 || x + wide / 2 > 1 || y < wide / 3 || y + wide / 3 > 1)) here.sure /= 4;  // it is cut here, and whole in another part
+    if (here.sure > (found?.sure ?? 0)) [found, which] = [here, i];
+  });
+  const pixels = parts[which];
   const gray = new Float32Array(W * H), photo = new Uint8Array(W * H), shape = new Uint8Array(W * H);
   for (let i = 0; i < gray.length; i++) {
     gray[i] = (pixels[i * 4] * .299 + pixels[i * 4 + 1] * .587 + pixels[i * 4 + 2] * .114) / 255;
@@ -45,5 +74,5 @@ onmessage = ({data: {id, pixels, sharp}}) => {
   for (let i = 0; i < near.length; i++) near[i] -= far[i];
   const power = wide(near.map(each => each * each), 64);
   for (let i = 0; i < near.length; i++) shape[i] = (Math.tanh(near[i] / (Math.sqrt(Math.max(0, power[i])) + .035) * .62) + 1) * 127.5;
-  postMessage({id, shape, photo}, [shape.buffer, photo.buffer]);
+  postMessage({id, shape, photo, which, face: found?.face}, [shape.buffer, photo.buffer]);
 };

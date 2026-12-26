@@ -368,6 +368,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         if let small = news["small"] as? Bool { return makeWindow(small: small) }
         if let file = news["save"] as? [String: String], let name = file["name"], let text = file["text"] { return save(text, as: name) }
         if let name = news["face"] as? String, let picture = (news["picture"] as? String).flatMap(URL.init), belongs(picture) { return findFace(name, on: picture) }
+        if let name = news["cast"] as? String, let shots = (news["shots"] as? [String])?.prefix(20).compactMap(URL.init), !shots.isEmpty, shots.allSatisfy(belongs) { return findStar(name, on: shots) }
         if let port = news["share"] as? Int { return homeName.announce(port: port) }
         if let dock = news["dock"] as? [String: Any] { return showOnDock(news: dock["news"] as? Int ?? 0, progress: dock["progress"] as? Double ?? -1) }
         guard let title = news["title"] as? String else { return }
@@ -383,18 +384,28 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
-    /// Where the face is on a poster, for the hologram behind a film. A film without one says where the eye goes first.
+    /// Where the face is on a poster, for the hologram behind a film. A poster without one says so.
     private func findFace(_ name: String, on picture: URL) {
         URLSession.shared.dataTask(with: picture) { [weak self] data, _, _ in
             guard let data, let image = NSBitmapImageRep(data: data)?.cgImage else { return }
-            let faces = VNDetectFaceRectanglesRequest(), eye = VNGenerateAttentionBasedSaliencyImageRequest()
-            try? VNImageRequestHandler(cgImage: image).perform([faces, eye])
-            let face = faces.results?.map(\.boundingBox).filter { $0.width > 0.08 }.max { $0.width < $1.width }
-            guard let box = face ?? eye.results?.first?.salientObjects?.map(\.boundingBox).max(by: { $0.width * $0.height < $1.width * $1.height }) else { return }
-            let wide = face == nil ? 0.45 : box.width, news: [String: Any] = ["id": name, "at": [box.midX, 1 - box.midY, wide].map { max(0, min(1, ($0 * 1000).rounded() / 1000)) }]
-            guard let json = try? JSONSerialization.data(withJSONObject: news), let text = String(data: json, encoding: .utf8) else { return }
-            DispatchQueue.main.async { self?.web.evaluateJavaScript("dispatchEvent(new CustomEvent('face', {detail: \(text)})); 0") }
+            self?.tell("face", ["id": name, "at": Eyes.face(image) ?? NSNull()])
         }.resume()
+    }
+
+    /// The audition: who among these pictures of a film becomes its hologram. One film at a time, and behind everything else.
+    private func findStar(_ name: String, on shots: [URL]) {
+        Self.stage.async { [weak self] in
+            let pictures = shots.map { url in (try? Data(contentsOf: url)).flatMap { NSBitmapImageRep(data: $0)?.cgImage } }
+            guard pictures.allSatisfy({ $0 != nil }) else { return }  // another day
+            guard let star = Eyes.star(pictures.compactMap { $0 }) else { return }
+            self?.tell("star", ["id": name, "shot": star.shot, "at": star.face])
+        }
+    }
+    private static let stage = DispatchQueue(label: "stage", qos: .background)
+
+    private func tell(_ what: String, _ news: [String: Any]) {
+        guard let json = try? JSONSerialization.data(withJSONObject: news), let text = String(data: json, encoding: .utf8) else { return }
+        DispatchQueue.main.async { self.web.evaluateJavaScript("dispatchEvent(new CustomEvent('\(what)', {detail: \(text)})); 0") }
     }
 
     /// The poster that comes with the news. macOS moves the file into its own store.
@@ -520,7 +531,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         }
         let login = item("Open at Login", #selector(switchLogin(_:)), to: self)
         if #available(macOS 13, *) { login.state = SMAppService.mainApp.status == .enabled ? .on : .off } else { login.isHidden = true }
-        menu("Reelhaul", [item("About Reelhaul", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+        menu("Reelhaul", [item("About Reelhaul", #selector(about), to: self), .separator(),
                           item("Choose Download Folder…", #selector(chooseFolder), ",", to: self),
                           item("Open Magnet Links with Reelhaul", #selector(takeMagnets), to: self),
                           item("Allow Notifications…", #selector(openNotificationSettings), to: self), login, .separator(),
@@ -532,6 +543,13 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         menu("Window", [item("Show Reelhaul", #selector(show), "0", to: self), item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                         item("Close", #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = bar
+    }
+
+    /// The name of this version, and its number for whoever has to help.
+    @objc private func about() {
+        let title = Bundle.main.object(forInfoDictionaryKey: "ReelhaulTitle") as? String
+        NSApp.orderFrontStandardAboutPanel(options: title.map { [.applicationVersion: $0] } ?? [:])
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc private func switchLogin(_ item: NSMenuItem) {
@@ -689,5 +707,97 @@ enum Main {
         } catch { print("Could not start: \(error)"); exit(1) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { end("No answer in a minute: " + Worker.lastWords, 1) }
         dispatchMain()
+    }
+}
+
+/// Finds the face on a poster, in parts of the whole poster: [middle, from the top, width].
+enum Eyes {
+    /// The biggest face, or nothing. Then the face comes out of the film itself, see star.
+    static func face(_ picture: CGImage) -> [Double]? {
+        // a face that touches the edge is only half a face, and is not seen. So the poster is also looked at with a mirror along its edges
+        for edge in [0, 0.3] {
+            guard let seen = mirrored(picture, edge) else { continue }
+            let faces = VNDetectFaceRectanglesRequest()
+            try? VNImageRequestHandler(cgImage: seen).perform([faces])
+            let all = 1 + 2 * edge, found = (faces.results ?? []).map(\.boundingBox).map { CGRect(x: $0.minX * all - edge, y: $0.minY * all - edge, width: $0.width * all, height: $0.height * all) }
+            if let face = found.filter({ $0.width > 0.08 && 0...1 ~= $0.midX && 0...1 ~= $0.midY }).max(by: { $0.width < $1.width }) { return at(face, abs(face.width - 0.45) < 0.001 ? 0.448 : face.width) }
+        }
+        return nil
+    }
+    /// The audition: who is the star in a few pictures of a film, and which close-up shows the star best. Whoever keeps coming back is the star.
+    /// [middle, from the top, width] on that picture, or -1 when nobody is good enough. Nothing at all when this device cannot judge: then another one does it.
+    /// Nothing about anybody is kept: the pictures are only compared with each other.
+    static func star(_ shots: [CGImage]) -> (shot: Int, face: [Double])? {
+        struct Act { let shot: Int, box: CGRect, good: Double, clear: Double, head: VNFeaturePrintObservation? }
+        var all: [Act] = []
+        for (i, shot) in shots.enumerated() {
+            let look = VNDetectFaceCaptureQualityRequest(), read = VNDetectTextRectanglesRequest()
+            let eyes = VNImageRequestHandler(cgImage: shot)
+            try? eyes.perform([look]); try? eyes.perform([read])
+            guard let faces = look.results, faces.allSatisfy({ 0.001...0.999 ~= $0.faceCaptureQuality ?? 0 }) else { return nil }
+            let points = VNDetectFaceLandmarksRequest()
+            points.inputFaceObservations = faces
+            if !faces.isEmpty { try? eyes.perform([points]) }
+            let w = Double(shot.width), h = Double(shot.height), letters = (read.results ?? []).map(\.boundingBox)
+            for face in faces where face.boundingBox.height > 0.1 {
+                let box = face.boundingBox, high = box.height, turned = abs(face.yaw?.doubleValue ?? 0)
+                let part = box.insetBy(dx: -box.width * 0.5, dy: -high * 0.45), words = letters.filter { $0.intersects(part) }.count
+                let own = CGRect(x: box.minX * w, y: (1 - box.maxY) * h, width: box.width * w, height: high * h)
+                guard let close = shot.cropping(to: own) else { continue }
+                // a small, half or turned face still says who is in the film, but it is not shown itself
+                let both = points.results?.first { abs($0.boundingBox.midX - box.midX) < 0.01 }?.landmarks.flatMap { marks in marks.leftPupil?.normalizedPoints.first.flatMap { one in marks.rightPupil?.normalizedPoints.first.map { abs($0.x - one.x) > 0.265 } } } ?? false
+                let whole = both && high > 0.16 && box.minX > 0.01 && box.maxX < 0.99 && box.minY > 0.01 && box.maxY < 0.99 && turned < 0.9
+                let size = min(1, high / 0.42) * (high > 0.75 ? 0.6 : 1), front = 1 - 0.45 * turned, alone = faces.filter { $0.boundingBox.height > high * 0.7 }.count > 1 ? 0.7 : 1
+                let (bright, even) = light(close)  // a hologram is made of light: a face in the dark, or half of one, makes a poor one
+                let clear = Double(face.faceCaptureQuality ?? 0.2), good = pow(clear, 1.5) * 1.5 * (0.5 + 0.5 * min(1, bright / 0.35)) * (0.3 + 0.7 * even) * (0.45 + 0.55 * size) * front * alone / (1 + 0.3 * Double(min(4, words)))
+                all.append(Act(shot: i, box: box, good: whole && good > 0.08 ? good : 0, clear: min(1, clear / 0.35), head: head(shot, own)))
+            }
+        }
+        /// How often somebody like this is in the other pictures.
+        func fame(_ one: Act) -> Double {
+            Dictionary(grouping: all.filter { $0.shot != one.shot }, by: \.shot).values.reduce(0) { sum, others in sum + (others.map { alike(one.head, $0.head) * $0.clear }.max() ?? 0) }
+        }
+        let best = all.filter { $0.good > 0 }.map { ($0, $0.good * (1 + 0.6 * min(5, fame($0)))) }.max { $0.1 < $1.1 }?.0
+        return best.map { ($0.shot, at($0.box, $0.box.width)) } ?? (-1, [])
+    }
+    /// The whole head with its hair, always as large, as numbers that can be compared.
+    private static func head(_ shot: CGImage, _ face: CGRect) -> VNFeaturePrintObservation? {
+        let part = face.insetBy(dx: -face.width * 0.3, dy: -face.height * 0.3).offsetBy(dx: 0, dy: -face.height * 0.12), z = 160 / part.width, w = Double(shot.width), h = Double(shot.height)
+        guard let page = CGContext(data: nil, width: 160, height: 160, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        page.interpolationQuality = .high; page.draw(shot, in: CGRect(x: -part.minX * z, y: 160 - (h - part.minY) * z, width: w * z, height: h * z))
+        let ask = VNGenerateImageFeaturePrintRequest()
+        guard let head = page.makeImage() else { return nil }
+        try? VNImageRequestHandler(cgImage: head).perform([ask])
+        return ask.results?.first
+    }
+    /// 1 for the same head, 0 for somebody else.
+    private static func alike(_ one: VNFeaturePrintObservation?, _ two: VNFeaturePrintObservation?) -> Double {
+        var far: Float = 9
+        guard let one, let two, (try? one.computeDistance(&far, to: two)) != nil else { return 0 }
+        return Double(max(0, min(1, (0.80 - far) / 0.2)))
+    }
+    /// How bright a face is, and how much of its darker side can still be seen: both from 0 to 1.
+    private static func light(_ face: CGImage) -> (Double, Double) {
+        var dots = [UInt8](repeating: 0, count: 64)
+        guard let page = CGContext(data: &dots, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 8, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return (0, 0) }
+        page.interpolationQuality = .medium; page.draw(face, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let left = (0..<64).filter { $0 % 8 < 4 }.reduce(0.0) { $0 + Double(dots[$1]) }, right = (0..<64).filter { $0 % 8 > 3 }.reduce(0.0) { $0 + Double(dots[$1]) }
+        return ((left + right) / 64 / 255, min(left, right) / max(1, left, right))
+    }
+    private static func at(_ box: CGRect, _ wide: Double) -> [Double] { [box.midX, 1 - box.midY, wide].map { max(0, min(1, ($0 * 1000).rounded() / 1000)) } }
+    private static func mirrored(_ picture: CGImage, _ edge: Double) -> CGImage? {
+        let z = min(1, 1500 / Double(picture.height)), w = Double(picture.width) * z, h = Double(picture.height) * z, x = (w * edge).rounded(), y = (h * edge).rounded()
+        guard let page = CGContext(data: nil, width: Int(w + 2 * x), height: Int(h + 2 * y), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        page.interpolationQuality = .high
+        for i in edge == 0 ? [0] : [-1, 0, 1] {
+            for j in edge == 0 ? [0] : [-1, 0, 1] {
+                page.saveGState()
+                page.translateBy(x: i > 0 ? x + 2 * w : x, y: j > 0 ? y + 2 * h : y)
+                page.scaleBy(x: i == 0 ? 1 : -1, y: j == 0 ? 1 : -1)
+                page.draw(picture, in: CGRect(x: 0, y: 0, width: w, height: h))
+                page.restoreGState()
+            }
+        }
+        return page.makeImage()
     }
 }

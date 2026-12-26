@@ -4,7 +4,7 @@ import re
 import shutil
 import sys
 
-from . import __version__, catalog, library, live, paths, watch
+from . import __title__, __version__, catalog, library, live, paths, watch
 from .net import Problem
 from .state import config, home, jobs, lock, problems, save_config, wishes
 
@@ -52,7 +52,7 @@ def text():
     for each in list(jobs.values()) + list(home.values()):
         states[each["state"]] = states.get(each["state"], 0) + 1
     free = "" if library.problem() else "%.0f GB free" % (shutil.disk_usage(library.ROOT).free / 1e9)
-    lines = ["Reelhaul %s on %s" % (__version__, paths.HERE), "System: %s %s, %s, Python %s" % (platform.system(), platform.mac_ver()[0] or platform.release(), platform.machine(), sys.version.split()[0]),
+    lines = ["Reelhaul %s, %s, on %s" % (__title__, __version__, paths.HERE), "System: %s %s, %s, Python %s" % (platform.system(), platform.mac_ver()[0] or platform.release(), platform.machine(), sys.version.split()[0]),
              "Library: %d files, %s" % (len(library.found["videos"]) + len(library.found["others"]), free or "not reachable"),
              "Media folder: %s" % ("fine" if not library.problem() else "problem"),
              "Connected: %s" % (", ".join(name for name in problems if config[name + "_key"]) or "nothing"),

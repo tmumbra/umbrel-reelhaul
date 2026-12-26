@@ -11,7 +11,7 @@ const LATER = 'update-later';
 /** Looks for a newer version now. If there is one, Overview shows it, also after an earlier Later. */
 export const lookNow = () => attempt(async () => {
   const version = await send('updates');
-  if (!version) return notice(`Reelhaul ${store.status.running} is the newest. Nothing to do`);
+  if (!version) return notice(`${store.status.running} is the newest. Nothing to do`);
   byId('notice').hidden = true;  // what an earlier press said
   localStorage.removeItem(LATER);
   location.hash = '#overview';
@@ -42,6 +42,6 @@ export function updateLine(place) {
     get.href = `${location.protocol}//${location.hostname}/community-app-store/reelhaul/reelhaul-app`;
     Object.assign(get, {target: '_blank', rel: 'noreferrer'});
   }
-  place.replaceChildren(make('div', 'update', icon('up'), make('p', 'grow', make('b', '', `Reelhaul ${update.version} is out.`), ' ', update.notes || 'Your settings and downloads stay as they are.'),
+  place.replaceChildren(make('div', 'update', icon('up'), make('p', 'grow', make('b', '', `Reelhaul “${update.title}” is out.`), ' ', update.notes || 'Your settings and downloads stay as they are.'),
     later, get));
 }

@@ -87,7 +87,7 @@ The tests run the real app against a pretend Put.io, Offcloud, and Emby (`tests/
 
 ## Release
 
-1. Change the version in `reelhaul/__init__.py`, `reelhaul-app/umbrel-app.yml` and `mac/Info.plist`. A test checks that all three agree.
+1. Change the version in `reelhaul/__init__.py`, `reelhaul-app/umbrel-app.yml` and `mac/Info.plist`. A test checks that all three agree. Give it a name too: `__title__` in the first, `ReelhaulTitle` in the last, and the title of the release.
 2. Describe the change at the top of `CHANGELOG.md`.
 3. Merge to `main`. Umbrel then offers the update.
 4. Run `sh mac/build.sh` for Apple silicon and `CHIP=x86_64 sh mac/build.sh` for Intel, and publish a release named after the version, for example `v2.3.0`, with `Reelhaul-Mac.dmg` and `Reelhaul-Mac-Intel.dmg` for people, and `Reelhaul-Mac.zip` and `Reelhaul-Mac-Intel.zip` for the Update button, all four attached. The app finds it there: Overview shows the news, and on a Mac, **Update** downloads the zip for its own chip, checks it, and replaces the app.
