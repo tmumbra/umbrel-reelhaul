@@ -108,6 +108,9 @@ class OneVersion(unittest.TestCase):
         self.assertIn("<key>CFBundleShortVersionString</key><string>%s</string>" % __version__, mac)
         self.assertIn("<key>ReelhaulTitle</key><string>%s</string>" % __title__, mac)
         self.assertIn(__title__, listing)
+        for line in listing.splitlines():
+            if line.startswith("releaseNotes: "):
+                self.assertRegex(line, r'^releaseNotes: "[^"\\\\]+"$', "Umbrel shows no app at all when it cannot read this line")
         self.assertEqual(changes.index("\n## "), changes.index("\n## %s\n" % __version__), "the newest version comes first")
 
 
