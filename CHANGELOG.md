@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.4.1
+
+Still **Die Hard 1**.
+
+- **The hologram comes with the poster**, in a third of a second. What it does afterwards stays slow
+- While you point at a poster, its hologram is already being drawn. Your screen does that, not your server
+- The old hologram leaves while the new one comes
+
 ## 3.4.0
 
 This one is called **Die Hard 1**. From now on every version has a name.
