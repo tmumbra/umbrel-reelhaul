@@ -5,7 +5,7 @@ import {icon} from './art.js';
 import {startArrows} from './arrows.js';
 import {awake, beckon, startAlive} from './alive.js';
 import {all, button, byId, count, headline, make, onEnd} from './dom.js';
-import {audition, faceOf, glow, printed, speaks, startHolo} from './holo.js';
+import {audition, faceOf, glow, printed, speaks, startHolo, warm} from './holo.js';
 import {mark} from './loom.js';
 import {books, bookStage, bookTile, findBooks, freshBooks, listening, bookTools, showBooks, wideBook} from './books.js';
 import {albumTile, findAlbums, freshMusic, hush, showMusic} from './music.js';
@@ -176,7 +176,7 @@ function card(address, picture, title, text, point) {
   element.href = address;
   const look = () => {
     clearTimeout(soon);
-    soon = setTimeout(() => element.isConnected && scrollY < 260 && point(), 140);  // not for every card the mouse flies over
+    soon = setTimeout(() => element.isConnected && scrollY < 260 && point(), 80);  // not for every card the mouse flies over
   };
   // only when the hand moves the mouse. A page that glides under a mouse that lies still changes nothing
   element.onpointermove = event => {
@@ -362,7 +362,7 @@ function goOnTile(half, entry, point = () => {}) {
 
 /** A poster says its own name. Nothing plays by itself: first its page. */
 function titleTile(entry) {
-  const tile = card(pageOf(entry), cover('poster', entry.title, entry.files, entry), entry.title, '', () => {});
+  const tile = card(pageOf(entry), cover('poster', entry.title, entry.files, entry), entry.title, '', () => warm(filmOf(entry)));
   tile.classList.add('alone');
   tile.setAttribute('aria-label', entry.title);
   tile.dataset.film = nameOf(entry);

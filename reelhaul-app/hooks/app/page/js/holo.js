@@ -3,7 +3,7 @@
 // This screen draws it: from the poster, or from the best close-up of the film when nobody is on the poster. The server only gives the picture, so it never gets warm from it.
 import {byId} from './dom.js';
 
-const W = 720, H = 1080, KEEP = 12, NOBODY = [.5, .5, .5], SMALL = .86;
+const W = 720, H = 1080, KEEP = 12, NOBODY = [.5, .5, .5], SMALL = .86, ENTRY = 1.1;  // seconds until it is all there. What it does afterwards stays slow
 const FOIL = {day: [[62, 134, 124], [134, 132, 92], [186, 132, 68], [190, 104, 62], [164, 84, 76], [122, 92, 112]], night: [[86, 178, 164], [170, 196, 160], [240, 200, 134], [240, 158, 98], [214, 112, 92], [150, 122, 142]]};
 const FRONT = 'attribute vec2 a;varying vec2 q;void main(){q=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}';
 // all places are those of a screen of 1920 wide. The picture is made 1200-1860 wide, and from 182 down to `low`: 732 beside a poster, 628 above the row of Home.
@@ -86,7 +86,7 @@ function load(film) {
     pen.imageSmoothingQuality = 'high';
     const parts = mine.cuts.map(([left, top]) => (pen.drawImage(image, -left * w, -top * h, w, h), pen.getImageData(0, 0, W, H).data));
     worker.postMessage({id: film.id, parts, sharp: image.naturalWidth > 700, face: film.face, strict: film.strict}, parts.map(({buffer}) => buffer));
-    mine.nobody = film.face ? null : film.nobody;
+    mine.nobody ||= film.face ? null : film.nobody;
     film.seen?.(image.src);
   };
   image.onerror();
@@ -117,7 +117,7 @@ function paint(time) {
   }
   old = Math.max(0, old - step / leaves);
   if (!old) before = null;
-  if (ready && !before) part = Math.min(1, part + step / 3.6);
+  if (ready) part = Math.min(1, part + step / ENTRY);  // it comes while the one before goes
   const mouse = aim && time - aim[2] < 6000, x = mouse ? aim[0] : Math.sin(clock * .26), y = mouse ? aim[1] : Math.sin(clock * .17) * .5, k = 1 - Math.exp(-step / (mouse ? 1.1 : 2.2));
   look = [look[0] + (x - look[0]) * k, look[1] + (y - look[1]) * k];
   wake += ((time - since > 250 && !still.matches ? 1 : 0) - wake) * Math.min(1, step * .35);
@@ -150,23 +150,30 @@ function paint(time) {
   }
 }
 
+/** Somebody looks at this poster and may open it: its shape is ready then. The server is not asked for more. */
+export const warm = film => gl && load({...film, nobody: null});
+
 /** This film comes alive behind the page, or nothing does. {id, pictures: addresses of its poster, face: [middle, from the top, width]}. `above` a row, it ends where the row begins. */
 export function glow(film, at_once = false, above = false) {
   if (!gl) return;
   floor = above ? 628 : 732;
   if (!now) low = floor;
   clearTimeout(wait);
-  if (film) load(film);
-  else {  // it goes softly, and it is gone before anybody reads the new page
+  if (film) {
+    const had = known.get(film.id);
+    if (had?.shape && !had.found && !film.face) film.nobody?.();
+    else if (had && !had.shape) had.nobody = film.face ? null : film.nobody;
+    load(film);
+  } else {  // it goes softly, and it is gone before anybody reads the new page
     if (now) [before, old, oldAt, leaves] = [now, 1, part, .4];
     [now, part] = [null, 0];
     return;
   }
   wait = setTimeout(() => {
     if (film?.id === now?.id) return;
-    if (now) [before, old, oldAt, leaves] = [now, 1, part, .8];
+    if (now) [before, old, oldAt, leaves] = [now, 1, part, .4];
     [now, part, look, since] = [film, 0, [-.95, -.35], performance.now()];
-  }, at_once ? 0 : 160);
+  }, at_once ? 0 : 40);
 }
 /** A drawing as a picture for the hologram. `box` is the part of it with the thing in the middle: two wide and three high. */
 export function printed(drawing, box) {
