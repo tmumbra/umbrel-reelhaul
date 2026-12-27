@@ -1,31 +1,50 @@
 """Works out what a video is: a movie, an episode, or an extra that belongs to one of them.
 
-It reads the file name, every folder around it, and what the neighbours are. It never moves or renames anything.
+It reads the file name, every folder around it, and what the neighbours are. It never moves or
+renames anything.
 """
 import re
 from collections import Counter
 
-from .names import QUALITY, episode, episode_only, movie_name, norm, season_of, show_name, spaced, stem
+from .names import (
+    QUALITY, episode, episode_only, movie_name, norm, season_of, show_name, spaced, stem
+)
 
-_EXTRAS_FOLDER = re.compile(r"(?i)^(?:featurettes?|extras?|bonus(?: (?:disc|dis[ck]s?|features?|material))?|specials? features?"
-                            r"|behind the scenes|deleted scenes|interviews?|trailers?|shorts|scenes|bloopers)(?: \d+)?$")
-_EXTRA_NAME = re.compile(r"(?i)\b(?:gag reels?|bloopers?|deleted (?:and extended )?scenes?|behind the scenes|featurettes?"
-                         r"|(?:theatrical|official|teaser|movie)[ -]trailer|trailer$|making of|interviews? with|music video|menu art)\b")
+_EXTRAS_FOLDER = re.compile(
+    r"(?i)^(?:featurettes?|extras?|bonus(?: (?:disc|dis[ck]s?|features?|material))?|specials? features?"
+    r"|behind the scenes|deleted scenes|interviews?|trailers?|shorts|scenes|bloopers)(?: \d+)?$"
+)
+_EXTRA_NAME = re.compile(
+    r"(?i)\b(?:gag reels?|bloopers?|deleted (?:and extended )?scenes?|behind the scenes|featurettes?"
+    r"|(?:theatrical|official|teaser|movie)[ -]trailer|trailer$|making of|interviews? with|music video|menu art)\b"
+)
 _TV_FOLDER = re.compile(r"(?i)^(?:tv|tv ?shows?|shows|(?:tv )?series|television)$")
 _MOVIE_FOLDER = re.compile(r"(?i)^(?:movies?|films?|filmes|peliculas|cinema)$")
 _SEASON_FOLDER = re.compile(r"(?i)^(?:s|seasons? ?)(\d{1,2})$")
 _SEASON_MARK = re.compile(r"(?i)(?:^|[ (\[-])(?:s\d{1,2}|seasons? \d{1,2})(?![\da-z])")
 _WHOLE_SHOW = re.compile(r"(?i)\b(?:the )?complete (?:tv )?(?:series|seasons?|collection)\b")
 _NAME_AND_YEAR = re.compile(r"^(.+?) ?[(\[]((?:19|20)\d\d)[)\]]$")
-_SAYS_NOTHING = re.compile(r"(?i)^(?:(?:new |my )?(?:video|movie|film|clip|file|untitled)|img|vid|mvi|dsc|cd|disc|title|track"
-                           r"|part)?[ -]*\d*$")
+_SAYS_NOTHING = re.compile(
+    r"(?i)^(?:(?:new |my )?(?:video|movie|film|clip|file|untitled)|img|vid|mvi|dsc|cd|disc|title|track"
+    r"|part)?[ -]*\d*$"
+)
 _PART = re.compile(r"(?i)\b(?:part|pt|episode|ep|e)[ ._]?(\d{1,3})\b|^(\d{1,3})(?=[ ._-])")
 
 
 def _folder(name, under=""):
-    """What one folder name says. `under` is the kind of shelf it stands on: "tv", "movie" or nothing."""
+    """What one folder name says. `under` is the kind of shelf it stands on: "tv", "movie" or
+    nothing.
+    """
     text = spaced(name)
-    says = {"title": "", "year": "", "season": 0, "tv": False, "extras": False, "shelf": "", "release": False}
+    says = {
+        "title": "",
+        "year": "",
+        "season": 0,
+        "tv": False,
+        "extras": False,
+        "shelf": "",
+        "release": False,
+    }
     season = _SEASON_FOLDER.match(text)
     if _TV_FOLDER.match(text):
         says["shelf"] = "tv"
@@ -43,7 +62,9 @@ def _folder(name, under=""):
 
 
 def _read_title(says, name, text, under):
-    exact, numbered, whole = _NAME_AND_YEAR.match(name.strip()), episode(name), _WHOLE_SHOW.search(text)
+    exact, numbered, whole = _NAME_AND_YEAR.match(name.strip()), episode(name), _WHOLE_SHOW.search(
+        text
+    )
     mark = _SEASON_MARK.search(text)
     movie, year = movie_name(name)
     if numbered and numbered[0]:
@@ -51,7 +72,8 @@ def _read_title(says, name, text, under):
         says.update(tv=True, season=numbered[1])
     elif exact:  # "St. Some Show: Again (2026)" keeps its own dots and colons
         says.update(title=exact[1].strip(), year=exact[2], tv=under == "tv")
-    elif mark and not (year and text.find(year) > mark.start() and "(%s)" % year in name):  # not "Open Season 2 (2008)"
+    elif mark and not (year and text.find(year) > mark.start() and "(%s)" % year in name):
+        # not "Open Season 2 (2008)"
         says["title"], says["year"] = show_name(spaced(text[:mark.start()]))
         ranged = re.search(r"(?i)(?:s|seasons? )\d{1,2} ?- ?(?:s|season )?\d{1,2}", text)
         says.update(tv=True, season=0 if ranged else season_of(name))
@@ -76,7 +98,8 @@ def _folders(path):
 def identify(name, path=(), alone=True, shows=(), tv_folders=(), answers=None):
     """{"kind", "title", "year", "season", "episode", "extra", "ask"} for one video.
 
-    "ask" is empty when it is clear. Otherwise it is the name under which the user's answer is remembered.
+    "ask" is empty when it is clear. Otherwise it is the name under which the user's answer is
+    remembered.
 
     path        the names of the folders around it, from the outside in
     alone       False if other videos share its folder, so the folder does not name this one
@@ -90,7 +113,9 @@ def identify(name, path=(), alone=True, shows=(), tv_folders=(), answers=None):
     season = seasons[-1] if seasons else 0
     shelf = next((says["shelf"] for says in folders if says["shelf"]), "")
     in_extras = any(says["extras"] for says in folders)
-    near_episodes = any(path[:depth] in tv_folders for depth, says in enumerate(folders, 1) if says["title"])
+    near_episodes = any(
+        path[:depth] in tv_folders for depth, says in enumerate(folders, 1) if says["title"]
+    )
     in_show = any(says["tv"] for says in folders) or near_episodes
     own_title, own_year = movie_name(name)
     numbered = episode(name)
@@ -112,7 +137,12 @@ def identify(name, path=(), alone=True, shows=(), tv_folders=(), answers=None):
         said = (answers or {}).get(norm(title))
         if said == "tv" or (not said and (norm(title) in shows or shelf == "tv")):
             return _it_is("tv", title, year, season or 1, loose[1])
-        return _it_is("movie", own_title, own_year, ask="" if said == "movie" or shelf == "movie" else norm(title))
+        return _it_is(
+            "movie",
+            own_title,
+            own_year,
+            ask="" if said == "movie" or shelf == "movie" else norm(title),
+        )
     return _movie(name, (own_title, own_year), titled, path, alone, shelf, answers or {})
 
 
@@ -137,7 +167,9 @@ def _is_extra_name(name):
 
 
 def _extra(name, owner, season, of_show, numbered):
-    found = _it_is("tv" if of_show else "movie", owner["title"], owner["year"], season if of_show else 0)
+    found = _it_is(
+        "tv" if of_show else "movie", owner["title"], owner["year"], season if of_show else 0
+    )
     if numbered:
         found["season"] = numbered[1]
     label = re.sub(r"(?i)[ _]new$", "", stem(name).strip())
@@ -145,17 +177,27 @@ def _extra(name, owner, season, of_show, numbered):
 
 
 def _owner(titled):
-    """The folder that names the movie or show best: the nearest one, or one around it with a tidier name."""
+    """The folder that names the movie or show best: the nearest one, or one around it with a tidier
+    name.
+    """
     nearest = titled[-1]
-    return next((says for says in titled if norm(says["title"]) == norm(nearest["title"]) and says["year"]), nearest)
+    return next(
+        (says for says in titled if norm(says["title"]) == norm(nearest["title"]) and says["year"]),
+        nearest,
+    )
 
 
 def _show(from_file, titled):
-    """(title, year) of a show. A folder with the same name is usually written better than the file."""
+    """(title, year) of a show. A folder with the same name is usually written better than the file.
+    """
     title, year = show_name(from_file) if from_file else ("", "")
     if not title:
         return (_owner(titled)["title"], _owner(titled)["year"]) if titled else ("Unnamed show", "")
-    same = [says for says in titled if norm(says["title"]) == norm(title) and not (year and says["year"] not in ("", year))]
+    same = [
+        says
+        for says in titled
+        if norm(says["title"]) == norm(title) and not (year and says["year"] not in ("", year))
+    ]
     if not same:
         return title, year
     best = next((says for says in same if says["year"]), same[0])
@@ -163,12 +205,22 @@ def _show(from_file, titled):
 
 
 def _it_is(kind, title, year="", season=0, number=0, ask=""):
-    return {"kind": kind, "title": title, "year": year, "season": season, "episode": number, "extra": "", "ask": ask}
+    return {
+        "kind": kind,
+        "title": title,
+        "year": year,
+        "season": season,
+        "episode": number,
+        "extra": "",
+        "ask": ask,
+    }
 
 
 # ---------- a whole list at once ----------
 def identify_all(videos, shows=(), answers=None):
-    """Identify videos that can help each other. Each is {"name", "path", "group"}; a group never looks into another."""
+    """Identify videos that can help each other. Each is {"name", "path", "group"}; a group never
+    looks into another.
+    """
     found, tv_folders, inside = [], {}, Counter()
     for video in videos:
         if episode(video["name"]):
@@ -177,8 +229,13 @@ def identify_all(videos, shows=(), answers=None):
         inside[(video["group"], tuple(video["path"]))] += 1
     shows = set(shows)
     for _ in range(2):  # the second time, every show of the list is known
-        found = [identify(video["name"], video["path"], inside[(video["group"], tuple(video["path"]))] < 2, shows,
-                          tv_folders.get(video["group"], ()), answers) for video in videos]
+        found = [
+            identify(
+                video["name"], video["path"], inside[(video["group"], tuple(video["path"]))] < 2,
+                shows, tv_folders.get(video["group"], ()), answers
+            )
+            for video in videos
+        ]
         shows |= {norm(it["title"]) for it in found if it["kind"] == "tv"}
     return found
 
@@ -191,10 +248,17 @@ def agree(found):
     for (kind, _), same in groups.items():
         years = {it["year"] for it in same if it["year"]}
         titles = Counter(it["title"] for it in same)
-        best = max(titles, key=lambda title: (title != title.lower() and title != title.upper(), titles[title]))
+        best = max(
+            titles,
+            key=lambda title: (title != title.lower() and title != title.upper(), titles[title]),
+        )
         for it in same:
             it["title"] = best
             if len(years) == 1 and kind == "tv":
                 it["year"] = next(iter(years))
         for it in same:  # two shows with one name are told apart by their year
-            it["shown"] = "%s (%s)" % (best, it["year"]) if kind == "tv" and len(years) > 1 and it["year"] else best
+            it["shown"] = (
+                "%s (%s)" % (best, it["year"])
+                if kind == "tv" and len(years) > 1 and it["year"]
+                else best
+            )

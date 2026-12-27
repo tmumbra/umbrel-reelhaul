@@ -3,35 +3,53 @@ import os
 import re
 
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".wmv", ".webm", ".mpg", ".mpeg"}
-VIDEO |= {".flv", ".f4v", ".3gp", ".3g2", ".asf", ".divx", ".mts", ".ogv", ".ogm", ".rm", ".rmvb",
-          ".vob", ".evo", ".mpe", ".m1v", ".m2v", ".m2t", ".tod", ".tp", ".trp", ".mxf", ".dv", ".wtv", ".dvr-ms", ".qt", ".amv",
-          ".iso"}  # old ones, for the converter, and a whole disc in one file
-AUDIO = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".aif", ".ape", ".wv", ".dsf", ".dff", ".tta", ".tak", ".mpc", ".oga"}
+# old ones, for the converter, and a whole disc in one file
+VIDEO |= {
+    ".flv", ".f4v", ".3gp", ".3g2", ".asf", ".divx", ".mts", ".ogv", ".ogm", ".rm", ".rmvb", ".vob",
+    ".evo", ".mpe", ".m1v", ".m2v", ".m2t", ".tod", ".tp", ".trp", ".mxf", ".dv", ".wtv", ".dvr-ms",
+    ".qt", ".amv", ".iso"
+}
+AUDIO = {
+    ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".alac", ".aiff", ".aif",
+    ".ape", ".wv", ".dsf", ".dff", ".tta", ".tak", ".mpc", ".oga"
+}
 SUBTITLES = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"}
 KNOWN_JUNK = {".txt", ".nfo", ".jpg", ".jpeg", ".png", ".url", ".html", ".sfv", ".md5"}
 READ = {".m4b"}  # an audiobook by its own name. Other sound is one when its folder says so
 PLAIN = ("music", "books", "other")  # everything that is not a movie or a show
 BOOKS = {".epub", ".pdf", ".mobi", ".azw3", ".cbz", ".cbr", ".m4b"}
 # Never saved: programs have no place in a media library.
-PROGRAMS = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".vbs", ".js", ".ps1", ".lnk", ".jar", ".apk", ".dmg", ".pkg",
-            ".sh", ".app", ".reg", ".hta"}
-EPISODE = re.compile(r"(?i)(?:^|[ ._\-\[(])(?:s(\d{1,2})[ ._]?e(\d{1,3})|(\d{1,2})x(\d{2,3}))(?!\d)")
+PROGRAMS = {
+    ".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".vbs", ".js", ".ps1", ".lnk", ".jar",
+    ".apk", ".dmg", ".pkg", ".sh", ".app", ".reg", ".hta"
+}
+EPISODE = re.compile(
+    r"(?i)(?:^|[ ._\-\[(])(?:s(\d{1,2})[ ._]?e(\d{1,3})|(\d{1,2})x(\d{2,3}))(?!\d)"
+)
 _EPISODE_ONLY = re.compile(r"(?i)(?:^|[ ._\-\[(])(?:episode|ep)[ ._]?(\d{1,3})(?!\d)")
 _SHOW_YEAR = re.compile(r"(.+?)[ (\[]+((?:19|20)\d\d)[)\]]?$")
 YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?![\dp])")
-QUALITY = re.compile(r"(?i)\b(?:2160p|1080p|720p|480p|4k|uhd|web[ -]?dl|webrip|web|bluray|blu-ray|brrip|bdrip|dvdrip"
-                     r"|hdtv|remux|x26[45]|h ?26[45]|hevc)\b")
+QUALITY = re.compile(
+    r"(?i)\b(?:2160p|1080p|720p|480p|4k|uhd|web[ -]?dl|webrip|web|bluray|blu-ray|brrip|bdrip|dvdrip"
+    r"|hdtv|remux|x26[45]|h ?26[45]|hevc)\b"
+)
 QUALITIES = ("2160p", "1080p", "720p", "480p")  # the best first
 SHARP = QUALITIES[:3]  # nothing else is ever downloaded
 _LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
 _FOUR_K = re.compile(r"(?i)\b(?:4k|uhd)\b")
-_FILMED = re.compile(r"(?i)\b(?:hd ?cam|cam ?rip|cam|hd ?ts|ts ?rip|telesync|telecine|hd ?tc|screener|dvd ?scr|workprint)\b|(?<=\w )TS\b")
+_FILMED = re.compile(
+    r"(?i)\b(?:hd ?cam|cam ?rip|cam|hd ?ts|ts ?rip|telesync|telecine|hd ?tc|screener|dvd ?scr|workprint)\b|(?<=\w )TS\b"
+)
 _PROPER = re.compile(r"(?i)\b(?:web[ -]?dl|web[ -]?rip|web|blu-?ray|b[dr]rip|remux|hdtv)\b")
 _TWO_EPISODES = re.compile(r"(?i)s\d{1,2}[ ._]?e(\d{1,3})(?:[ ._]?-[ ._]?e?|e)(\d{1,3})(?![\dp])")
-_SEASON = re.compile(r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,2}))?(?![\da-z])")
+_SEASON = re.compile(
+    r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,2}))?(?![\da-z])"
+)
 _YEAR_IN_BRACKETS = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
 _SAMPLE_NAME = re.compile(r"(?i)^(sample|sample-.+|.+[-.]sample)$")
-_READ_NAME = re.compile(r"(?i)\baudio[ ._-]?(?:books?|boek(?:en)?)\b|\bh(?:ö|oe)rb(?:ü|ue)cher\b|\blivres? audio\b|\baudiolibros?\b|\b(?:un)?abridged\b")
+_READ_NAME = re.compile(
+    r"(?i)\baudio[ ._-]?(?:books?|boek(?:en)?)\b|\bh(?:ö|oe)rb(?:ü|ue)cher\b|\blivres? audio\b|\baudiolibros?\b|\b(?:un)?abridged\b"
+)
 _LARGEST_SAMPLE = 100 * 1000 ** 2
 
 
@@ -53,9 +71,13 @@ def stem(name):
 
 
 def plain_kind(names):
-    """"music", "books" or "other" for a download without a film: what most of its files are. An empty text if there is nothing to keep."""
+    """"music", "books" or "other" for a download without a film: what most of its files are. An
+    empty text if there is nothing to keep.
+    """
     names = list(names)
-    music, books, read = (sum(ext_of(name) in kinds for name in names) for kinds in (AUDIO, BOOKS, READ))
+    music, books, read = (
+        sum(ext_of(name) in kinds for name in names) for kinds in (AUDIO, BOOKS, READ)
+    )
     if read or music and any(is_read(name.split("/")) for name in names):
         return "books"
     return "" if not music and not books else "music" if music >= books else "other"
@@ -106,7 +128,9 @@ def quality_of(name):
 
 
 def is_filmed(name):
-    """A recording made in a cinema. A film that is only called so, such as "Cam (2018) 1080p WEB", is none."""
+    """A recording made in a cinema. A film that is only called so, such as "Cam (2018) 1080p WEB",
+    is none.
+    """
     name = spaced(name)
     year = next((found for found in YEAR.finditer(name) if found.start()), None)
     if not year:
@@ -137,7 +161,9 @@ def season_of(name):
 
 
 def seasons_of(name):
-    """(first, last) season of "Some.Show.S01-S05". They are equal for one season, and 0 without any."""
+    """(first, last) season of "Some.Show.S01-S05". They are equal for one season, and 0 without
+    any.
+    """
     m = _SEASON.search(spaced(name))
     first = int(m[1] or m[2]) if m else 0
     return first, max(first, int(m[3] or 0)) if m else 0
@@ -154,14 +180,16 @@ def movie_name(name):
 
 
 def folder_name(name):
-    """'Some.Show.S02.1080p.WEB' -> 'Some Show, Season 2'. A name without such marks stays as it is."""
+    """'Some.Show.S02.1080p.WEB' -> 'Some Show, Season 2'. A name without such marks stays as it is.
+    """
     found = episode(name)
     if found and found[0]:
         return "%s, Season %d, Episode %d" % found
     text = spaced(name)
     year = _YEAR_IN_BRACKETS.search(text)
     season = _SEASON.search(text)
-    if season and not (season[2] and year and year.start() > season.start()):  # not 'Open Season 2 (2008)'
+    # not 'Open Season 2 (2008)'
+    if season and not (season[2] and year and year.start() > season.start()):
         first, last = int(season[1] or season[2]), int(season[3] or 0)
         seasons = "Seasons %d-%d" % (first, last) if last > first else "Season %d" % first
         before = spaced(text[:season.start()])

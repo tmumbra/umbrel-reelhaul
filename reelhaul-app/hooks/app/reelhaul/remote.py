@@ -1,4 +1,6 @@
-"""What is playing now, and the buttons of a phone for it: pause, a little back, a little ahead, louder, softer, stop."""
+"""What is playing now, and the buttons of a phone for it: pause, a little back, a little ahead,
+louder, softer, stop.
+"""
 import threading
 import time
 
@@ -19,23 +21,41 @@ def tell(body):
     with _news:
         _screen.clear()
         if isinstance(title, str) and title:
-            _screen.update(title=title[:200], key=str(body.get("key") or "")[:2000], at=_number(body.get("at")), duration=_number(body.get("duration")),
-                           paused=bool(body.get("paused")), volume=min(1, _number(body.get("volume"))), live=bool(body.get("live")), told=time.time())
+            _screen.update(
+                title=title[:200],
+                key=str(body.get("key") or "")[:2000],
+                at=_number(body.get("at")),
+                duration=_number(body.get("duration")),
+                paused=bool(body.get("paused")),
+                volume=min(1, _number(body.get("volume"))),
+                live=bool(body.get("live")),
+                told=time.time(),
+            )
 
 
 def _number(value):
-    return max(0, value) if isinstance(value, (int, float)) and value == value and value < 1e7 else 0
+    return (
+        max(0, value) if isinstance(value, (int, float)) and value == value and value < 1e7 else 0
+    )
 
 
 def now():
-    """What plays, and where. A Chromecast comes first: it goes on when the window is closed. None if nothing does."""
+    """What plays, and where. A Chromecast comes first: it goes on when the window is closed. None
+    if nothing does.
+    """
     playing = cast.now()
     if playing:
         return playing
     with _news:
         if not _screen or time.time() - _screen["told"] > _FORGET:
             return None
-        return dict({name: value for name, value in _screen.items() if name != "told"}, where="here", screen="", state="playing", said="")
+        return dict(
+            {name: value for name, value in _screen.items() if name != "told"},
+            where="here",
+            screen="",
+            state="playing",
+            said="",
+        )
 
 
 def do(body):
@@ -55,7 +75,9 @@ def do(body):
 
 
 def wait(after, seconds=20):
-    """The orders since number `after`. Answers at once when there are any, so a press on the phone is felt at once."""
+    """The orders since number `after`. Answers at once when there are any, so a press on the phone
+    is felt at once.
+    """
     with _news:
         if after < 0:  # a player that just opened does not obey what was pressed before
             return {"last": _count[0], "orders": []}

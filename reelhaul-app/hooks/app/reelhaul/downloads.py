@@ -23,7 +23,8 @@ SYNC_EVERY = 64 * CHUNK  # a power cut can damage at most this much of an unfini
 ACTIVE = ("queued", "downloading")
 
 _wake = threading.Event()
-_written_now = set()  # unfinished files this run of the app wrote, so nothing in them was lost in a power cut
+# unfinished files this run of the app wrote, so nothing in them was lost in a power cut
+_written_now = set()
 
 
 # ---------- what the buttons do ----------
@@ -60,9 +61,27 @@ def pull(picked, delete):
 
 def _new_job(row, choice, delete):
     now = time.time()
-    return {"id": uuid.uuid4().hex, "row": dict(row), "choice": choice, "delete": delete, "state": "queued",
-            "created": now, "queued_at": now, "after": 0, "tries": 0, "done": 0, "total": row["size"], "speed": 0,
-            "error": "", "note": "", "saved": {}, "left": [], "complete": False, "gone": False, "emby": False}
+    return {
+        "id": uuid.uuid4().hex,
+        "row": dict(row),
+        "choice": choice,
+        "delete": delete,
+        "state": "queued",
+        "created": now,
+        "queued_at": now,
+        "after": 0,
+        "tries": 0,
+        "done": 0,
+        "total": row["size"],
+        "speed": 0,
+        "error": "",
+        "note": "",
+        "saved": {},
+        "left": [],
+        "complete": False,
+        "gone": False,
+        "emby": False,
+    }
 
 
 def retry(job_id):
@@ -98,10 +117,22 @@ def forget_finished():
 
 
 def _forget(gone):
-    """Before deleting from a cloud, Reelhaul must know which copies on the disk it checked. Only that is kept."""
+    """Before deleting from a cloud, Reelhaul must know which copies on the disk it checked. Only
+    that is kept.
+    """
     for job in gone:
-        copies.update({tag: {"path": saved["path"], "size": saved["size"]} for tag, saved in job["saved"].items() if saved["confirmed"]})
-    for tag in [tag for tag, copy in copies.items() if not os.path.isfile(os.path.join(library.ROOT, copy["path"]))]:
+        copies.update(
+            {
+                tag: {"path": saved["path"], "size": saved["size"]}
+                for tag, saved in job["saved"].items()
+                if saved["confirmed"]
+            }
+        )
+    for tag in [
+        tag
+        for tag, copy in copies.items()
+        if not os.path.isfile(os.path.join(library.ROOT, copy["path"]))
+    ]:
         del copies[tag]
     if copies or gone:
         save_copies()
@@ -113,12 +144,29 @@ def _forget(gone):
 def for_page():
     with lock:
         newest = sorted(jobs.values(), key=lambda job: -job["created"])
-        latest = [j for j in newest if j["state"] in ACTIVE] + [j for j in newest if j["state"] not in ACTIVE][:50]
-        return [dict({k: job[k] for k in ("id", "state", "gone", "note", "done", "total", "speed", "error", "emby")},
-                     name=job["row"]["name"], key=job["row"]["key"], title=job["row"].get("title") or job["row"]["name"],
-                     season=job["row"].get("season", 0), kind=job["row"].get("kind", "movie"), source=CLOUDS[job["row"]["source"]].NAME,
-                     folder=job["choice"] or job["row"].get("to", ""),
-                     files=[s["path"] for s in job["saved"].values()]) for job in latest]
+        latest = (
+            [j for j in newest if j["state"] in ACTIVE]
+            + [j for j in newest if j["state"] not in ACTIVE][:50]
+        )
+        return [
+            dict(
+                {
+                    k: job[k]
+                    for k in (
+                        "id", "state", "gone", "note", "done", "total", "speed", "error", "emby"
+                    )
+                },
+                name=job["row"]["name"],
+                key=job["row"]["key"],
+                title=job["row"].get("title") or job["row"]["name"],
+                season=job["row"].get("season", 0),
+                kind=job["row"].get("kind", "movie"),
+                source=CLOUDS[job["row"]["source"]].NAME,
+                folder=job["choice"] or job["row"].get("to", ""),
+                files=[s["path"] for s in job["saved"].values()],
+            )
+            for job in latest
+        ]
 
 
 def room():
@@ -143,7 +191,11 @@ def worker():
             library.read()
             catalog.suggest_all()
             if job["state"] == "done" and not job["note"] and job["id"] in jobs:
-                arrivals.add(job["id"], job["row"].get("title") or job["row"]["name"], [saved["path"] for saved in job["saved"].values()])
+                arrivals.add(
+                    job["id"],
+                    job["row"].get("title") or job["row"]["name"],
+                    [saved["path"] for saved in job["saved"].values()],
+                )
         except Exception:  # whatever happens to one download, the next one must still run
             traceback.print_exc()
 
@@ -205,7 +257,18 @@ def save_files(job):
     files, job["left"] = CLOUDS[row["source"]].files(row)
     files.sort(key=lambda f: ext_of(f["name"]) not in VIDEO)  # videos first
     if row.get("group") in PLAIN:
-        return _save_all(job, files, library.plain_destinations(["/".join(f.get("path", []) + [f["name"]]) if f.get("path") else f["name"] for f in files], row["group"], row["title"]))
+        return _save_all(
+            job,
+            files,
+            library.plain_destinations(
+                [
+                    "/".join(f.get("path", []) + [f["name"]]) if f.get("path") else f["name"]
+                    for f in files
+                ],
+                row["group"],
+                row["title"],
+            ),
+        )
     if not any(ext_of(f["name"]) in VIDEO for f in files):
         raise Problem("No video files in this download")
     named = {i: f for i, f in enumerate(files) if ext_of(f["name"]) in VIDEO or episode(f["name"])}
@@ -223,11 +286,18 @@ def _save_all(job, files, places):
 
 
 def _identify(row, files):
-    """What each file is. A single video was identified with its neighbours, so that answer is the best one."""
+    """What each file is. A single video was identified with its neighbours, so that answer is the
+    best one.
+    """
     path = row.get("path") or [name for name in [row["parent"]] if name]
-    found = library.identify_files([dict(f, path=f.get("path", path)) for f in files], row["source"])
+    found = library.identify_files(
+        [dict(f, path=f.get("path", path)) for f in files], row["source"]
+    )
     found = [library.move(what, row["group"]) if row.get("group") else what for what in found]
-    return [row["what"] if "what" in row and f["name"] == row["name"] else what for f, what in zip(files, found)]
+    return [
+        row["what"] if "what" in row and f["name"] == row["name"] else what
+        for f, what in zip(files, found)
+    ]
 
 
 def _tag(row, f, copy):
@@ -244,8 +314,14 @@ def _save_one(job, f, tag, place, before):
     target = os.path.join(library.ROOT, *place)
     path = os.path.relpath(target, library.ROOT)
     from_this_job = any(other["path"] == path for other in job["saved"].values())
-    if f["size"] and not from_this_job and os.path.isfile(target) and os.path.getsize(target) == f["size"]:
-        # Looks like the same file. Only a copy Reelhaul made itself is good enough to delete the original.
+    if (
+        f["size"]
+        and not from_this_job
+        and os.path.isfile(target)
+        and os.path.getsize(target) == f["size"]
+    ):
+        # Looks like the same file. Only a copy Reelhaul made itself is good enough to delete the
+        # original.
         size, confirmed = f["size"], _saved_earlier(tag, path)
         already_there = not confirmed
     else:
@@ -266,13 +342,18 @@ def _save_one(job, f, tag, place, before):
 def _saved_earlier(tag, path):
     with lock:
         earlier = [job["saved"].get(tag) for job in jobs.values()]
-        if tag in copies and copies[tag]["path"] == path and copies[tag]["size"] == os.path.getsize(os.path.join(library.ROOT, path)):
+        if (
+            tag in copies
+            and copies[tag]["path"] == path
+            and copies[tag]["size"] == os.path.getsize(os.path.join(library.ROOT, path))
+        ):
             return True
     return any(saved and saved["path"] == path and saved["confirmed"] for saved in earlier)
 
 
 def _fetch(job, f, part, before):
-    """Download to a .part file, continuing from where it stopped. True if the size was confirmed."""
+    """Download to a .part file, continuing from where it stopped. True if the size was confirmed.
+    """
     have = _usable_bytes(part, f["size"])
     if f["size"] and have == f["size"]:
         return True
@@ -286,7 +367,10 @@ def _fetch(job, f, part, before):
         if "text/html" in (response.headers.get("Content-Type") or ""):
             raise Problem("The cloud returned a web page instead of the file")
         resumed = response.status == 206
-        if resumed and not (response.headers.get("Content-Range") or "").startswith("bytes %d-" % have):
+        if (
+            resumed
+            and not (response.headers.get("Content-Range") or "").startswith("bytes %d-" % have)
+        ):
             raise Problem("The cloud sent the wrong part of the file")
         have = have if resumed else 0
         length = int(response.headers.get("Content-Length") or 0)
@@ -358,7 +442,10 @@ def delete_from_cloud(job):
     """Delete one pulled item, after checking the saved files on the disk again."""
     row, cloud, saved = job["row"], CLOUDS[job["row"]["source"]], list(job["saved"].values())
     if job["left"]:
-        raise Problem("Kept on %s: it has other files I did not copy (%s)" % (cloud.NAME, ", ".join(job["left"][:3])))
+        raise Problem(
+            "Kept on %s: it has other files I did not copy (%s)"
+            % (cloud.NAME, ", ".join(job["left"][:3]))
+        )
     if library.problem():
         raise Problem("Kept on %s: the disk is not available" % cloud.NAME)
     if any(s["already_there"] for s in saved):

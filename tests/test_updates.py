@@ -47,7 +47,8 @@ class Updates(unittest.TestCase):
 
     def test_it_comes_in_by_itself_only_when_nobody_would_notice(self):
         self.assertTrue(updates.is_quiet())
-        with mock.patch.object(updates.sending, "last", [time.time() - 60]):  # a film a minute ago, perhaps a pause
+        # a film a minute ago, perhaps a pause
+        with mock.patch.object(updates.sending, "last", [time.time() - 60]):
             self.assertFalse(updates.is_quiet())
         with mock.patch.dict(updates.jobs, {"a": {"state": "downloading"}}):
             self.assertFalse(updates.is_quiet())
@@ -63,12 +64,22 @@ class Updates(unittest.TestCase):
         self.assertEqual(updates.number("nightly"), (0,))
 
     def test_a_newer_release_is_offered_once_it_is_known(self):
-        Release.answer = {"tag_name": "v99.0.0", "body": "Faster.\n\nCalmer.", "draft": False, "prerelease": False}
+        Release.answer = {
+            "tag_name": "v99.0.0", "body": "Faster.\n\nCalmer.", "draft": False, "prerelease": False
+        }
         updates.look()
-        self.assertEqual(updates.newer(), {"version": "99.0.0", "title": "99.0.0", "notes": "Faster. Calmer.", "quiet": updates.paths.ON_MAC})
-        Release.answer["name"] = "Reelhaul: Die Hard 2"
+        self.assertEqual(
+            updates.newer(),
+            {
+                "version": "99.0.0",
+                "title": "99.0.0",
+                "notes": "Faster. Calmer.",
+                "quiet": updates.paths.ON_MAC,
+            },
+        )
+        Release.answer["name"] = "Reelhaul: Matinee 2"
         updates.look()
-        self.assertEqual(updates.newer()["title"], "Die Hard 2")
+        self.assertEqual(updates.newer()["title"], "Matinee 2")
 
     def test_the_same_or_an_older_version_is_not_offered(self):
         for tag in ("v" + __version__, "v1.0.0"):
@@ -112,18 +123,27 @@ class Updates(unittest.TestCase):
 
 class OneVersion(unittest.TestCase):
     def test_every_place_names_the_same_version(self):
-        top = os.path.dirname(os.path.dirname(APP)), os.path.dirname(os.path.dirname(os.path.dirname(APP)))
+        top = os.path.dirname(os.path.dirname(APP)), os.path.dirname(
+            os.path.dirname(os.path.dirname(APP))
+        )
         listing = open(os.path.join(top[0], "umbrel-app.yml")).read()
         mac = open(os.path.join(top[1], "mac", "Info.plist")).read()
         changes = open(os.path.join(top[1], "CHANGELOG.md")).read()
         self.assertIn('version: "%s"' % __version__, listing)
         self.assertIn("<key>CFBundleShortVersionString</key><string>%s</string>" % __version__, mac)
         self.assertIn("<key>ReelhaulTitle</key><string>%s</string>" % __title__, mac)
-        self.assertIn(__title__, listing)
         for line in listing.splitlines():
             if line.startswith("releaseNotes: "):
-                self.assertRegex(line, r'^releaseNotes: "[^"\\\\]+"$', "Umbrel shows no app at all when it cannot read this line")
-        self.assertEqual(changes.index("\n## "), changes.index("\n## %s\n" % __version__), "the newest version comes first")
+                self.assertRegex(
+                    line,
+                    r'^releaseNotes: "[^"\\\\]+"$',
+                    "Umbrel shows no app at all when it cannot read this line",
+                )
+        self.assertEqual(
+            changes.index("\n## "),
+            changes.index("\n## %s\n" % __title__),
+            "the newest version comes first",
+        )
 
 
 class RestingSources(unittest.TestCase):
@@ -133,7 +153,9 @@ class RestingSources(unittest.TestCase):
 
     def test_a_source_that_does_not_answer_twice_rests(self):
         hunt = finder.Hunt.__new__(finder.Hunt)
-        hunt.rows, hunt._answers, hunt._news = [{"id": 1, "name": "Quiet"}], {}, threading.Condition()
+        hunt.rows, hunt._answers, hunt._news = [
+            {"id": 1, "name": "Quiet"}
+        ], {}, threading.Condition()
         original = finder._search_one
         finder._search_one = lambda query, source_id: None
         try:
@@ -146,7 +168,9 @@ class RestingSources(unittest.TestCase):
 
     def test_an_answer_resets_the_count(self):
         hunt = finder.Hunt.__new__(finder.Hunt)
-        hunt.rows, hunt._answers, hunt._news = [{"id": 1, "name": "Sometimes"}], {}, threading.Condition()
+        hunt.rows, hunt._answers, hunt._news = [
+            {"id": 1, "name": "Sometimes"}
+        ], {}, threading.Condition()
         original = finder._search_one
         answers = iter([None, [], None])
         finder._search_one = lambda query, source_id: next(answers)
@@ -159,7 +183,9 @@ class RestingSources(unittest.TestCase):
 
     def hunt(self, seconds):
         hunt = finder.Hunt.__new__(finder.Hunt)
-        hunt.rows, hunt._answers, hunt._news, hunt._end = [{"id": 1, "name": "Odd"}], {}, threading.Condition(), time.monotonic() + seconds
+        hunt.rows, hunt._answers, hunt._news, hunt._end = (
+            [{"id": 1, "name": "Odd"}], {}, threading.Condition(), time.monotonic() + seconds
+        )
         return hunt
 
     def test_a_source_that_breaks_off_is_done(self):

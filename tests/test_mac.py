@@ -14,7 +14,10 @@ import urllib.request
 from fakes import APP
 
 PROGRAM = "#!/bin/sh\necho $$ > \"%s\"\nexec /usr/bin/tail -f /dev/null \"$0\" \"$@\" 2>/dev/null\n"
-ONLY_TOOLS = "import sys, time; sys.path.insert(0, %r); from reelhaul import tools; tools.start(); print('ready', flush=True); time.sleep(60)" % APP
+ONLY_TOOLS = (
+    "import sys, time; sys.path.insert(0, %r); from reelhaul import tools; tools.start(); print('ready', flush=True); time.sleep(60)"
+    % APP
+)
 
 
 def runs(number):
@@ -32,17 +35,26 @@ class Mac(unittest.TestCase):
         self.addCleanup(box.cleanup)
         self.box = os.path.realpath(box.name)
         self.state, self.notes = os.path.join(self.box, "state"), {}
-        for switch, path in (("run", "transmission-daemon"), ("search", os.uname().machine + "/Prowlarr/Prowlarr")):
-            path, self.notes[switch] = os.path.join(self.box, "tools", path), os.path.join(self.box, switch + ".started")
+        for switch, path in (
+            ("run", "transmission-daemon"), ("search", os.uname().machine + "/Prowlarr/Prowlarr")
+        ):
+            path, self.notes[switch] = os.path.join(self.box, "tools", path), os.path.join(
+                self.box, switch + ".started"
+            )
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
                 f.write(PROGRAM % self.notes[switch])
             os.chmod(path, 0o755)
 
     def launch(self, *command):
-        env = dict(os.environ, STATE_DIR=self.state, LIBRARY_DIR=self.box, TOOLS_DIR=os.path.join(self.box, "tools"), PORT="0", NOTIFY_COMMAND="")
-        process = subprocess.Popen([sys.executable, "-B"] + list(command), env=env, text=True,
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        env = dict(
+            os.environ, STATE_DIR=self.state, LIBRARY_DIR=self.box,
+            TOOLS_DIR=os.path.join(self.box, "tools"), PORT="0", NOTIFY_COMMAND=""
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-B"] + list(command), env=env, text=True, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        )
         self.addCleanup(process.stdout.close)
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
@@ -81,8 +93,15 @@ class Mac(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(settings).st_mode), 0o600)
         with open(settings) as f:
             values = json.load(f)
-        self.assertEqual((values["rpc-bind-address"], values["rpc-authentication-required"], values["speed-limit-up-enabled"], values["speed-limit-up"]),
-                         ("127.0.0.1", True, True, 0))
+        self.assertEqual(
+            (
+                values["rpc-bind-address"],
+                values["rpc-authentication-required"],
+                values["speed-limit-up-enabled"],
+                values["speed-limit-up"],
+            ),
+            ("127.0.0.1", True, True, 0),
+        )
         self.assertTrue(values["rpc-password"])
         os.remove(os.path.join(self.state, "switch", "run"))
         self.assertTrue(self.gone(engine))
@@ -101,7 +120,10 @@ class Mac(unittest.TestCase):
         self.assertTrue(all(self.gone(number) for number in numbers))
 
     def test_a_film_in_the_making_ends_with_the_app_too(self):
-        making = "import signal, subprocess; one = subprocess.Popen(['/bin/sleep', '60']); one.send_signal(signal.SIGSTOP); open(%r, 'w').write(str(one.pid)); print('ready'" % self.notes["run"]
+        making = (
+            "import signal, subprocess; one = subprocess.Popen(['/bin/sleep', '60']); one.send_signal(signal.SIGSTOP); open(%r, 'w').write(str(one.pid)); print('ready'"
+            % self.notes["run"]
+        )
         process, _ = self.launch("-c", ONLY_TOOLS.replace("print('ready'", making))
         film = self.number("run")
         process.stdin.close()
@@ -134,10 +156,22 @@ class Mac(unittest.TestCase):
 
         def code(host):
             try:
-                return urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/api/status" % port, headers={"Host": host})).status
+                return urllib.request.urlopen(
+                    urllib.request.Request(
+                        "http://127.0.0.1:%d/api/status" % port, headers={"Host": host}
+                    )
+                ).status
             except urllib.error.HTTPError as error:
                 return error.code
-        self.assertEqual([code(host) for host in ("127.0.0.1:%d" % port, "localhost:%d" % port, "evil.test:%d" % port, "evil.test")], [200, 200, 403, 403])
+        self.assertEqual(
+            [
+                code(host)
+                for host in (
+                    "127.0.0.1:%d" % port, "localhost:%d" % port, "evil.test:%d" % port, "evil.test"
+                )
+            ],
+            [200, 200, 403, 403],
+        )
 
 
 if __name__ == "__main__":

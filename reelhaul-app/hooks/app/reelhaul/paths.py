@@ -9,7 +9,8 @@ def _default(on_umbrel, on_mac):
     return os.path.expanduser(on_mac) if ON_MAC else on_umbrel
 
 
-# On Umbrel the user picks the media folder in Umbrel's own settings. On a Mac it is Downloads, or what they chose in the app.
+# On Umbrel the user picks the media folder in Umbrel's own settings. On a Mac it is Downloads, or
+# what they chose in the app.
 LIBRARY = os.environ.get("LIBRARY_DIR") or _default("/library", "~/Downloads")
 STATE = os.environ.get("STATE_DIR") or _default("/data", "~/Library/Application Support/Reelhaul")
 # What this machine is called in a message.

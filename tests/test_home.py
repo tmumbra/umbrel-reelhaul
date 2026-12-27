@@ -62,9 +62,19 @@ class Engine:
 
     def info(self, identity, name, files):
         size = sum(len(data) for _, data in files)
-        return {"hashString": identity, "name": name, "error": 0, "status": 0 if identity in self.stopped else 4, "errorString": "", "metadataPercentComplete": 1,
-                "sizeWhenDone": size, "leftUntilDone": 0 if self.finished else size // 2, "rateDownload": 5,
-                "percentDone": 1, "files": [{"name": path, "length": len(data)} for path, data in files]}
+        return {
+            "hashString": identity,
+            "name": name,
+            "error": 0,
+            "status": 0 if identity in self.stopped else 4,
+            "errorString": "",
+            "metadataPercentComplete": 1,
+            "sizeWhenDone": size,
+            "leftUntilDone": 0 if self.finished else size // 2,
+            "rateDownload": 5,
+            "percentDone": 1,
+            "files": [{"name": path, "length": len(data)} for path, data in files],
+        }
 
 
 class LocalApp(AppTest):
@@ -89,7 +99,11 @@ class LocalApp(AppTest):
         return self.post("/api/add", {"url": MAGNET % identity, "source": "local"})
 
     def item(self, state):
-        return self.until(lambda: next((i for i in self.get("/api/status")["home"]["items"] if i["state"] == state), 0))
+        return self.until(
+            lambda: next(
+                (i for i in self.get("/api/status")["home"]["items"] if i["state"] == state), 0
+            )
+        )
 
     def on(self):
         self.assertEqual(self.post("/api/home", {"on": True})[0], 200)
@@ -106,14 +120,24 @@ class Local(LocalApp):
     def test_saves_the_film_and_forgets_the_magnet(self):
         self.on()
         self.connect("emby")
-        self.add("Some.Film.2011", ("Some.Film.2011/Some.Film.2011.mkv", EPISODE),
-                 ("Some.Film.2011/Some.Film.2011.en.srt", SUBTITLE), ("Some.Film.2011/virus.exe", b"x"))
+        self.add(
+            "Some.Film.2011",
+            ("Some.Film.2011/Some.Film.2011.mkv", EPISODE),
+            ("Some.Film.2011/Some.Film.2011.en.srt", SUBTITLE),
+            ("Some.Film.2011/virus.exe", b"x"),
+        )
         item = self.item("done")
         self.assertEqual((item["emby"], item["name"]), (True, "Some Film"))
         self.assertIn("Movies/Some Film (2011)/Some.Film.2011.mkv", item["files"])
         self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011.mkv"), EPISODE)
         self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011.en.srt"), SUBTITLE)
-        self.assertFalse([name for name in videos_in(self.library) if name.startswith("Movies") and "exe" in name])
+        self.assertFalse(
+            [
+                name
+                for name in videos_in(self.library)
+                if name.startswith("Movies") and "exe" in name
+            ]
+        )
         self.assertEqual(self.engine.torrents, {})
         self.until(lambda: not self.switched_on())
         with open(os.path.join(self.state, "home.json")) as f:
@@ -133,7 +157,11 @@ class Local(LocalApp):
         self.assertTrue(self.read(shown).endswith(b"|--|Ready|Some Film|"))
         self.post("/api/options", {"notify": False})
         self.add("Other.Film.2012", ("Other.Film.2012.mkv", EPISODE), number=2)
-        self.until(lambda: sum(item["state"] == "done" for item in self.get("/api/status")["home"]["items"]) == 2)
+        self.until(
+            lambda: sum(
+                item["state"] == "done" for item in self.get("/api/status")["home"]["items"]
+            ) == 2
+        )
         time.sleep(.5)
         self.assertEqual(self.read(shown).count(b"Ready"), 1)
 
@@ -143,7 +171,9 @@ class Local(LocalApp):
                  ("Cool.Show.S02/Cool.Show.S02E02.mkv", EPISODE))
         self.item("done")
         for number in (1, 2):
-            self.assertEqual(self.read("TV/Cool Show/Season 02/Cool.Show.S02E0%d.mkv" % number), EPISODE)
+            self.assertEqual(
+                self.read("TV/Cool Show/Season 02/Cool.Show.S02E0%d.mkv" % number), EPISODE
+            )
 
     def test_asks_when_it_is_unsure(self):
         self.on()
@@ -152,7 +182,9 @@ class Local(LocalApp):
         self.assertEqual(len(self.engine.torrents), 1)
         self.post("/api/home/answer", {"id": item["id"], "kind": "tv"})
         self.item("done")
-        self.assertEqual(self.read("TV/Odd Thing/Season 01/S01E05 - Odd Thing Episode 5.mkv"), EPISODE)
+        self.assertEqual(
+            self.read("TV/Odd Thing/Season 01/S01E05 - Odd Thing Episode 5.mkv"), EPISODE
+        )
 
     def test_never_overwrites(self):
         self.put("Movies/Some Film (2011)/Some.Film.2011.mkv", b"mine")
@@ -213,16 +245,29 @@ class Local(LocalApp):
         self.put("Movies/New (2024)/New.2024.mkv", b"a")
         self.services.emby_items = [
             {"Id": 7, "Path": "/media/disk/Movies/My Film (2020)/My.Film.2020.mkv"},
-            {"Id": 9, "SeriesId": 90, "Path": "/media/disk/TV/Other Show/Season 01/Cool.Show.S01E01.mkv"},
-            {"Id": 8, "SeriesId": 80, "Path": "/media/disk/TV/Cool Show/Season 01/Cool.Show.S01E01.mkv"}]
+            {
+                "Id": 9,
+                "SeriesId": 90,
+                "Path": "/media/disk/TV/Other Show/Season 01/Cool.Show.S01E01.mkv",
+            },
+            {
+                "Id": 8,
+                "SeriesId": 80,
+                "Path": "/media/disk/TV/Cool Show/Season 01/Cool.Show.S01E01.mkv",
+            },
+        ]
         self.services.emby_items.append(dict(self.services.emby_items[1], Id=10))
         self.connect("emby")
         key = "local:Movies/My Film (2020)/My.Film.2020.mkv"
         self.post("/api/refresh", {})
         self.until(lambda: self.files()[key]["play"] == {"id": "7", "server": "server1"})
         self.assertIsNone(self.files()["local:Movies/New (2024)/New.2024.mkv"]["play"])
-        for name, poster in ((key, "7"), ("local:TV/Cool Show/Season 01/Cool.Show.S01E01.mkv", "80")):
-            with urllib.request.urlopen(self.url + "/api/picture?" + urllib.parse.urlencode({"key": name})) as answer:
+        for name, poster in (
+            (key, "7"), ("local:TV/Cool Show/Season 01/Cool.Show.S01E01.mkv", "80")
+        ):
+            with urllib.request.urlopen(
+                self.url + "/api/picture?" + urllib.parse.urlencode({"key": name})
+            ) as answer:
                 self.assertEqual(answer.read(), PICTURE)
             self.assertEqual(self.services.posters[-1], poster)
 
@@ -234,16 +279,24 @@ class Local(LocalApp):
                 return f.read()
         self.until(lambda: os.path.exists(os.path.join(self.temp.name, "switch", "password")))
         self.assertEqual(read("switch", "vpn"), "off")
-        for provider, pasted in (("proton", "nonsense"), ("mullvad", key), ("what", key), ("other", "[Interface]\nx=1")):
-            self.assertEqual(self.post("/api/home", {"vpn": provider, "key": pasted})[0], 400, provider)
+        for provider, pasted in (
+            ("proton", "nonsense"), ("mullvad", key), ("what", key), ("other", "[Interface]\nx=1")
+        ):
+            self.assertEqual(
+                self.post("/api/home", {"vpn": provider, "key": pasted})[0], 400, provider
+            )
         self.assertEqual(read("switch", "vpn"), "off")
         code, answer = self.post("/api/home", {"vpn": "proton", "key": key})
-        self.assertEqual((code, answer["home"]["vpn"], read("switch", "vpn")), (200, "proton", "on"))
+        self.assertEqual(
+            (code, answer["home"]["vpn"], read("switch", "vpn")), (200, "proton", "on")
+        )
         self.assertNotIn(key, json.dumps(answer))
         self.assertIn("WIREGUARD_PRIVATE_KEY=" + key, read("vpn", "settings"))
         self.assertEqual(os.stat(os.path.join(self.temp.name, "vpn", "settings")).st_mode & 0o77, 0)
-        file = ("[Interface]\nPrivateKey = %s\nAddress = 10.1.2.3/32, fc00::1/128\nPostUp = rm -rf /\n"
-                "[Peer]\nPublicKey = %s\nEndpoint = 192.0.2.7:51820\n" % (key, key))
+        file = (
+            "[Interface]\nPrivateKey = %s\nAddress = 10.1.2.3/32, fc00::1/128\nPostUp = rm -rf /\n"
+            "[Peer]\nPublicKey = %s\nEndpoint = 192.0.2.7:51820\n" % (key, key)
+        )
         self.assertEqual(self.post("/api/home", {"vpn": "mullvad", "key": file})[0], 200)
         self.assertIn("WIREGUARD_ENDPOINT_IP=192.0.2.7", read("vpn", "settings"))
         self.assertNotIn("rm -rf", read("vpn", "settings"))
@@ -261,16 +314,27 @@ class Local(LocalApp):
             self.post("/api/home", {"speed": speed})
             self.until(lambda: self.engine.limits.get("speed-limit-down-enabled") is limited)
         self.assertEqual(self.engine.limits["download-queue-size"], 3)
-        self.assertEqual((self.engine.limits["speed-limit-up-enabled"], self.engine.limits["speed-limit-up"]), (True, 0))  # nothing is shared
+        # nothing is shared
+        self.assertEqual(
+            (self.engine.limits["speed-limit-up-enabled"], self.engine.limits["speed-limit-up"]),
+            (True, 0),
+        )
         self.assertEqual(self.post("/api/home", {"speed": "warp"})[0], 400)
 
     def test_subtitles_get_the_name_of_the_film(self):
         film = "Some.Film.2011.1080p.mkv"
         self.on()
-        self.add("Some.Film.2011", ("Some.Film.2011/" + film, EPISODE), ("Some.Film.2011/Subs/English.srt", SUBTITLE),
-                 ("Some.Film.2011/Subs/SDH.eng.HI.srt", SUBTITLE + b"2"))
+        self.add(
+            "Some.Film.2011",
+            ("Some.Film.2011/" + film, EPISODE),
+            ("Some.Film.2011/Subs/English.srt", SUBTITLE),
+            ("Some.Film.2011/Subs/SDH.eng.HI.srt", SUBTITLE + b"2"),
+        )
         folder = "Movies/Some Film (2011)/Some.Film.2011.1080p"
-        self.assertEqual(sorted(self.item("done")["files"]), [folder + end for end in (".en.sdh.srt", ".en.srt", ".mkv")])
+        self.assertEqual(
+            sorted(self.item("done")["files"]),
+            [folder + end for end in (".en.sdh.srt", ".en.srt", ".mkv")],
+        )
 
     def test_older_subtitles_are_repaired_once(self):
         film, folder = "Some.Film.2011.1080p.mkv", "Movies/Some Film (2011)/"
@@ -278,21 +342,43 @@ class Local(LocalApp):
         for name in names + ["mine.srt", "Spanish.srt"]:
             self.put(folder + name, name.encode())
         self.stop()
-        record = {"id": "a", "link": "", "magnet": "", "engine": "", "name": "x", "state": "done", "created": 1, "done": 1, "total": 1,
-                  "speed": 0, "error": "", "kind": "", "emby": True,
-                  "files": [{"from": "Some.Film/" + name, "path": folder + name} for name in names]}
+        record = {
+            "id": "a",
+            "link": "",
+            "magnet": "",
+            "engine": "",
+            "name": "x",
+            "state": "done",
+            "created": 1,
+            "done": 1,
+            "total": 1,
+            "speed": 0,
+            "error": "",
+            "kind": "",
+            "emby": True,
+            "files": [{"from": "Some.Film/" + name, "path": folder + name} for name in names],
+        }
         with open(os.path.join(self.state, "home.json"), "w") as f:
             json.dump({"a": record}, f)
-        expected = sorted([film, "Some.Film.2011.1080p.en.srt", "Some.Film.2011.1080p.fr.srt", "Some.Film.2011.1080p.it.srt",
-                           "mine.srt", "Spanish.srt"])
+        expected = sorted(
+            [
+                film, "Some.Film.2011.1080p.en.srt", "Some.Film.2011.1080p.fr.srt",
+                "Some.Film.2011.1080p.it.srt", "mine.srt", "Spanish.srt"
+            ]
+        )
         for _ in range(2):
             self.start()
             self.until(lambda: "English.srt" not in os.listdir(os.path.join(self.library, folder)))
-            now = sorted(name for name in os.listdir(os.path.join(self.library, folder)) if name != "ita.srt"
-                         and name != "Some.Film.2011.1080p.Italian(2).srt")
+            now = sorted(
+                name
+                for name in os.listdir(os.path.join(self.library, folder))
+                if name != "ita.srt" and name != "Some.Film.2011.1080p.Italian(2).srt"
+            )
             self.assertEqual(now, expected)
             self.assertEqual(self.read(folder + "Some.Film.2011.1080p.en.srt"), b"English.srt")
-            self.assertEqual(len(os.listdir(os.path.join(self.library, folder))), 7, "nothing may disappear")
+            self.assertEqual(
+                len(os.listdir(os.path.join(self.library, folder))), 7, "nothing may disappear"
+            )
             self.stop()
         self.start()
 

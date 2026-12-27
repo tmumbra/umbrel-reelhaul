@@ -1,4 +1,6 @@
-"""The picture of a video: made by its cloud, or its poster from Emby. The app fetches it, so the browser contacts only the app."""
+"""The picture of a video: made by its cloud, or its poster from Emby. The app fetches it, so the
+browser contacts only the app.
+"""
 from http.client import HTTPException
 
 from . import emby

@@ -51,14 +51,18 @@ def scan():
 
 # ---------- posters ----------
 def _end(path):
-    """Emby sees the disk under another path, so only its end is compared. A season needs its show too."""
+    """Emby sees the disk under another path, so only its end is compared. A season needs its show
+    too.
+    """
     parts = re.split(r"[\\/]", path.lower())
     in_season = len(parts) > 2 and re.match(r"season|specials", parts[-2])
     return "/".join(parts[-3 if in_season else -2:])
 
 
 def find(path):
-    """What Emby knows about this video: its id, the id of its poster, and the server. None if it is new to Emby."""
+    """What Emby knows about this video: its id, the id of its poster, and the server. None if it is
+    new to Emby.
+    """
     return _known.get(_end(path))
 
 
@@ -74,9 +78,19 @@ def length(path):
 def look():
     """Read Emby's list. True if something changed."""
     server = json.loads(call("GET", "/System/Info"))["Id"]
-    items = json.loads(call("GET", "/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path"))["Items"]
-    new = {_end(item["Path"]): {"id": str(item["Id"]), "poster": str(item.get("SeriesId") or item["Id"]), "server": server,
-                                "minutes": minutes(item)} for item in items if item.get("Path")}
+    items = json.loads(
+        call("GET", "/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path")
+    )["Items"]
+    new = {
+        _end(item["Path"]): {
+            "id": str(item["Id"]),
+            "poster": str(item.get("SeriesId") or item["Id"]),
+            "server": server,
+            "minutes": minutes(item),
+        }
+        for item in items
+        if item.get("Path")
+    }
     watched = _read_watched()
     if new == _known and watched == _watched:
         return False
@@ -91,7 +105,10 @@ def _read_watched():
     try:
         users = json.loads(call("GET", "/Users"))
         for user in users if isinstance(users, list) else users["Items"]:
-            path = "/Users/%s/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path&IsPlayed=true" % user["Id"]
+            path = (
+                "/Users/%s/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path&IsPlayed=true"
+                % user["Id"]
+            )
             for item in json.loads(call("GET", path))["Items"]:
                 if item.get("Path"):
                     watched.setdefault(_end(item["Path"]), []).append(str(user["Name"]))

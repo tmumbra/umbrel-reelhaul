@@ -25,17 +25,25 @@ class Errands(Search):
         return self.post("/api/search/download", {"id": offer["id"], "way": "cloud"})
 
     def errand(self, *states):
-        return self.until(lambda: next((each for each in self.get("/api/status")["errands"] if each["state"] in states), None))
+        return self.until(
+            lambda: next(
+                (each for each in self.get("/api/status")["errands"] if each["state"] in states),
+                None,
+            )
+        )
 
     def test_it_comes_home_and_leaves_nothing_there(self):
         others = set(self.services.offcloud)
         self.services.coming = (NAME, [(NAME + ".mkv", FILM)])
         self.assertEqual(self.send()[0], 200)
         errand = self.errand("done")
-        self.assertEqual((errand["title"], errand["year"], errand["text"]), ("Some Film", "2011", ""))
+        self.assertEqual(
+            (errand["title"], errand["year"], errand["text"]), ("Some Film", "2011", "")
+        )
         with open(os.path.join(self.library, SAVED), "rb") as f:
             self.assertEqual(f.read(), FILM)
-        self.assertEqual(set(self.services.offcloud), others)  # only what Reelhaul sent there is gone
+        # only what Reelhaul sent there is gone
+        self.assertEqual(set(self.services.offcloud), others)
 
     def test_what_was_there_before_stays(self):
         self.services.coming = self.services.offcloud["new"] = (NAME, [(NAME + ".mkv", FILM)])
@@ -65,7 +73,8 @@ class Errands(Search):
         self.assertEqual(code, 400)
         self.assertIn("paid plan", answer["error"])
         status = self.get("/api/status")
-        self.assertEqual((status["through"], status["errands"]), (False, []))  # no button for what it does not do
+        # no button for what it does not do
+        self.assertEqual((status["through"], status["errands"]), (False, []))
 
     def test_offcloud_gives_up(self):
         self.services.coming = (NAME, [])

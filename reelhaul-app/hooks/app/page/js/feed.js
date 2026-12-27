@@ -1,4 +1,5 @@
-// Firefox and some older browsers cannot open a film that comes in parts. This reads the list of parts and hands them over one by one.
+// Firefox and some older browsers cannot open a film that comes in parts. This reads the list of
+// parts and hands them over one by one.
 const wait = time => new Promise(done => setTimeout(done, time));
 const AHEAD = 60;  // seconds of film in the browser before it rests
 
@@ -6,19 +7,29 @@ const AHEAD = 60;  // seconds of film in the browser before it rests
 function kindOf(start) {
   const text = new TextDecoder('latin1').decode(start), at = text.indexOf('avcC');
   const hex = place => start[place].toString(16).padStart(2, '0');
-  const high = text.indexOf('hvcC') + 4, marks = high > 4 ? [2, 3, 4, 5].reduce((all, i) => all * 256 + start[high + i], 0) : 0;
-  const turned = parseInt(marks.toString(2).padStart(32, '0').split('').reverse().join(''), 2).toString(16);  // this is how the name of such a picture is written
+  const high = text.indexOf('hvcC') + 4,
+        marks = high > 4 ? [2, 3, 4, 5].reduce((all, i) => all * 256 + start[high + i], 0) : 0;
+  // this is how the name of such a picture is written
+  const turned =
+    parseInt(marks.toString(2).padStart(32, '0').split('').reverse().join(''), 2).toString(16);
   const box = name => text.indexOf(name) + 4, two = number => String(number).padStart(2, '0');
   const av1 = box('av1C'), vp9 = box('vpcC');
   const newer = av1 > 4 ? `av01.${start[av1 + 1] >> 5}.${two(start[av1 + 1] & 31)}${start[av1 + 2] & 128 ? 'H' : 'M'}.${start[av1 + 2] & 64 ? '10' : '08'}`
-    : vp9 > 4 ? `vp09.${two(start[vp9 + 4])}.${two(start[vp9 + 5])}.${two(start[vp9 + 6] >> 4)}` : '';
-  const picture = at > 0 ? `avc1.${hex(at + 5)}${hex(at + 6)}${hex(at + 7)}` : high > 4 ? `hvc1.${start[high + 1] & 31}.${turned}.${start[high + 1] & 32 ? 'H' : 'L'}${start[high + 12]}.B0` : newer;
+    : vp9 > 4           ? `vp09.${two(start[vp9 + 4])}.${two(start[vp9 + 5])}.${two(start[vp9 + 6] >> 4)}`
+                        : '';
+  const picture = at > 0 ? `avc1.${hex(at + 5)}${hex(at + 6)}${hex(at + 7)}`
+    : high > 4           ? `hvc1.${start[high + 1] & 31}.${turned}.${start[high + 1] & 32 ? 'H' : 'L'}${start[high + 12]}.B0`
+                         : newer;
   return `video/mp4; codecs="${[picture, [['mp4a', 'mp4a.40.2'], ['ec-3', 'ec-3'], ['ac-3', 'ac-3'], ['fLaC', 'flac'], ['alac', 'alac']].find(([mark]) => text.includes(mark))?.[1]].filter(Boolean).join(', ')}"`;
 }
 
-/** Plays the list at `address`. `broken` is called when this browser cannot. Answers {end, stop}: how far the film is ready. */
+/**
+ * Plays the list at `address`. `broken` is called when this browser cannot. Answers {end, stop}:
+ * how far the film is ready.
+ */
 export function feed(video, address, broken) {
-  const media = new MediaSource(), base = address.slice(0, address.lastIndexOf('/') + 1), it = {end: 0, stop: () => (stopped = true)};
+  const media = new MediaSource(), base = address.slice(0, address.lastIndexOf('/') + 1),
+        it = {end: 0, stop: () => (stopped = true)};
   let stopped = false, parts = [], whole = false;
   const load = async name => {
     const answer = await fetch(base + name, {cache: 'no-store'});
@@ -28,14 +39,16 @@ export function feed(video, address, broken) {
   const list = async () => {
     const text = await (await load('index.m3u8')).text();
     let at = 0;
-    parts = [...text.matchAll(/#EXTINF:([\d.]+),[^\n]*\n([^\n#]+)/g)].map(([, long, name]) => ({name, from: at, to: (at += Number(long))}));
+    parts = [...text.matchAll(/#EXTINF:([\d.]+),[^\n]*\n([^\n#]+)/g)]
+        .map(([, long, name]) => ({name, from: at, to: (at += Number(long))}));
     it.end = at;
     whole = text.includes('#EXT-X-ENDLIST');
   };
   const run = async () => {
     await new Promise(done => media.addEventListener('sourceopen', done, {once: true}));
     await list();
-    const start = new Uint8Array(await (await load('init.mp4')).arrayBuffer()), kind = kindOf(start);
+    const start = new Uint8Array(await (await load('init.mp4')).arrayBuffer()),
+        kind = kindOf(start);
     if (!MediaSource.isTypeSupported(kind)) throw new Error('kind');
     const buffer = media.addSourceBuffer(kind);
     const put = data => new Promise((done, fail) => {
@@ -51,7 +64,8 @@ export function feed(video, address, broken) {
       }
       const now = video.currentTime, {buffered} = video;
       let to = now;
-      for (let i = 0; i < buffered.length; i++) if (buffered.start(i) <= to + .3 && buffered.end(i) > to) to = buffered.end(i);
+      for (let i = 0; i < buffered.length; i++) if (buffered.start(i) <= to + .3
+          && buffered.end(i) > to) to = buffered.end(i);
       const next = to - now < AHEAD && parts.find(part => part.to > to + .2);
       if (next) {
         const data = await (await load(next.name)).arrayBuffer();

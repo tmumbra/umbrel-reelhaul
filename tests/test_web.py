@@ -9,7 +9,9 @@ from fakes import PICTURE, AppTest
 
 class Web(AppTest):
     def test_the_page_is_served(self):
-        for path in ("/", "/style.css", "/js/main.js", "/icon.svg", "/tab.png", "/touch.png", "/favicon.ico"):
+        for path in (
+            "/", "/style.css", "/js/main.js", "/icon.svg", "/tab.png", "/touch.png", "/favicon.ico"
+        ):
             with urllib.request.urlopen(self.url + path) as response:
                 self.assertTrue(response.read(), path)
                 self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
@@ -26,7 +28,9 @@ class Web(AppTest):
 
     def test_a_wrong_key_is_not_saved(self):
         for service in ("putio", "offcloud", "emby"):
-            code, answer = self.post("/api/connect", {"service": service, "key": "wrong", "url": self.services.url})
+            code, answer = self.post(
+                "/api/connect", {"service": service, "key": "wrong", "url": self.services.url}
+            )
             self.assertEqual(code, 400)
             self.assertIn("did not accept the key", answer["error"])
             self.assertFalse(self.get("/api/status")["services"][service]["set"])
@@ -37,7 +41,9 @@ class Web(AppTest):
         other = self.services.url.replace("127.0.0.1", "localhost")
         code, _ = self.post("/api/connect", {"service": "emby", "key": "", "url": other})
         self.assertEqual(code, 400)
-        self.assertFalse([host for host, _ in self.services.emby_keys if host.startswith("localhost")])
+        self.assertFalse(
+            [host for host, _ in self.services.emby_keys if host.startswith("localhost")]
+        )
 
     def test_keys_stay_private(self):
         self.connect()
@@ -74,7 +80,9 @@ class Web(AppTest):
         port = int(self.url.rsplit(":", 1)[1])
         rush = [socket.create_connection(("127.0.0.1", port), 5) for _ in range(60)]
         for connection in rush:
-            connection.sendall(b"GET /js/dom.js HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n" % port)
+            connection.sendall(
+                b"GET /js/dom.js HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n" % port
+            )
         for connection in rush:
             with connection:
                 self.assertTrue(connection.recv(100).startswith(b"HTTP/1"))

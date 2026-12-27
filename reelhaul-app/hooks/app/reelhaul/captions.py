@@ -1,5 +1,7 @@
-"""Missing subtitles, newest videos first. Fetched with the user's own Open Subtitles account when it is connected
-in Reelhaul, otherwise found and saved by Emby with the account the user has there."""
+"""Missing subtitles, newest videos first. Fetched with the user's own Open Subtitles account when
+it is connected
+in Reelhaul, otherwise found and saved by Emby with the account the user has there.
+"""
 import json
 import os
 import threading
@@ -28,14 +30,23 @@ def worker():
         _wake.wait(EVERY)
         _wake.clear()
         try:
-            if config["subtitles"] and (config["emby_key"] or opensubs.ready()) and time.time() > problem["until"] and not library.problem():
+            if (
+                config["subtitles"]
+                and (config["emby_key"] or opensubs.ready())
+                and time.time() > problem["until"]
+                and not library.problem()
+            ):
                 _next()
         except Exception:  # an extra may never stop the app
             traceback.print_exc()
 
 
 def choose(languages):
-    if not isinstance(languages, list) or any(code not in subtitles.LANGUAGES for code in languages) or len(languages) > 5:
+    if (
+        not isinstance(languages, list)
+        or any(code not in subtitles.LANGUAGES for code in languages)
+        or len(languages) > 5
+    ):
         raise Problem("Choose up to five languages")
     with lock:
         before, config["subtitles"] = config["subtitles"], languages
@@ -49,7 +60,9 @@ def choose(languages):
 
 
 def settled(path):
-    """True if it has every subtitle, False if there is nothing more to wait for now, and None if nobody looked yet."""
+    """True if it has every subtitle, False if there is nothing more to wait for now, and None if
+    nobody looked yet.
+    """
     looks = [_tried.get(language + " " + path, 0) for language in config["subtitles"]]
     if 0 in looks:
         return False if time.time() < problem["until"] else None
@@ -88,9 +101,16 @@ def _is_there(row, item, language):
         return True
     if not item:
         return _inside(row, language)
-    items = json.loads(emby.call("GET", "/Items?Fields=MediaStreams&Ids=" + urllib.parse.quote(item)))["Items"]
-    return any(stream.get("Type") == "Subtitle" and not stream.get("IsForced") and subtitles.code_of(stream.get("Language")) == language
-               for each in items for stream in each.get("MediaStreams") or [])
+    items = json.loads(
+        emby.call("GET", "/Items?Fields=MediaStreams&Ids=" + urllib.parse.quote(item))
+    )["Items"]
+    return any(
+        stream.get("Type") == "Subtitle"
+        and not stream.get("IsForced")
+        and subtitles.code_of(stream.get("Language")) == language
+        for each in items
+        for stream in each.get("MediaStreams") or []
+    )
 
 
 def _inside(row, language):
@@ -101,7 +121,10 @@ def _inside(row, language):
         found = watch._inspect(os.path.join(library.ROOT, row["file"]))
     except (Problem, OSError, ValueError):
         return False
-    return any(stream["language"] == language and "forced" not in stream["rest"] for stream in found["text"])
+    return any(
+        stream["language"] == language and "forced" not in stream["rest"]
+        for stream in found["text"]
+    )
 
 
 def _fetch(row, language):
@@ -118,16 +141,29 @@ def _fetch(row, language):
 def _get(row, item, language):
     """True if Emby found one that fits and saved it."""
     path = "/Items/%s/RemoteSearch/Subtitles/" % urllib.parse.quote(item)
-    offers = [offer for offer in json.loads(emby.call("GET", path + subtitles.LANGUAGES[language], timeout=60))
-              if offer.get("Id") and not offer.get("IsForced") and _fits(offer.get("Name") or "", row)]
+    offers = [
+        offer
+        for offer in json.loads(emby.call("GET", path + subtitles.LANGUAGES[language], timeout=60))
+        if offer.get("Id") and not offer.get("IsForced") and _fits(offer.get("Name") or "", row)
+    ]
     if not offers:
         return False
     words = _words(row["name"])
-    best = max(offers, key=lambda offer: (bool(offer.get("IsHashMatch")), len(words & _words(offer.get("Name") or "")), offer.get("DownloadCount") or 0))
+    best = max(
+        offers,
+        key=lambda offer: (
+            bool(offer.get("IsHashMatch")),
+            len(words & _words(offer.get("Name") or "")),
+            offer.get("DownloadCount") or 0,
+        ),
+    )
     try:
         emby.call("POST", path + urllib.parse.quote(best["Id"], safe=""), timeout=60)
     except Problem:
-        raise Problem("Emby could not download subtitles. Sign in to Open Subtitles in Emby, or wait until tomorrow.", code=429)
+        raise Problem(
+            "Emby could not download subtitles. Sign in to Open Subtitles in Emby, or wait until tomorrow.",
+            code=429,
+        )
     return True
 
 

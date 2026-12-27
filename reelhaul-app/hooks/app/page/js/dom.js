@@ -11,36 +11,48 @@ export function make(tag, className = '', ...content) {
   return element;
 }
 
-/** A large title stays on one line: a long one gets smaller letters. Only one that would become too small to read takes two lines. */
+/**
+ * A large title stays on one line: a long one gets smaller letters. Only one that would become too
+ * small to read takes two lines.
+ */
 const SMALLEST = 28;
 function fitTitle(title) {
   title.style.fontSize = '';
   title.classList.add('one-line');
-  const room = title.clientWidth, needs = title.scrollWidth, usual = parseFloat(getComputedStyle(title).fontSize);
+  const room = title.clientWidth, needs = title.scrollWidth,
+        usual = parseFloat(getComputedStyle(title).fontSize);
   if (!room || needs <= room) return;
   let size = Math.ceil(usual * room / needs);
-  do title.style.fontSize = `${size}px`; while (title.scrollWidth > room && --size >= SMALLEST);  // small letters are a little wider than large ones
+  // small letters are a little wider than large ones
+  do title.style.fontSize = `${size}px`;
+  while (title.scrollWidth > room && --size >= SMALLEST);
   if (size >= SMALLEST) return;
   title.style.fontSize = `${Math.min(SMALLEST, usual)}px`;
   title.classList.remove('one-line');
 }
+
 /** Where the words of the title end. What is behind them stays quiet up to there. */
 function shade(title) {
   const words = document.createRange();
   words.selectNodeContents(title);
-  document.documentElement.style.setProperty('--words', `${Math.round(words.getBoundingClientRect().right)}px`);
+  document.documentElement.style.setProperty(
+    '--words', `${Math.round(words.getBoundingClientRect().right)}px`
+  );
 }
 const fitting = new ResizeObserver(seen => {
   for (const {target, contentRect: {width}} of seen) {
     if (!target.isConnected) fitting.unobserve(target);
-    else if (target.fitted !== width + target.textContent) target.fitted = width + target.textContent, fitTitle(target), shade(target);
+    else if (target.fitted !== width + target.textContent) target.fitted = width
+        + target.textContent, fitTitle(target), shade(target);
   }
 });
+
 export function headline(text = '') {
   const title = make('h1', 'one-line', text);
   fitting.observe(title);
   return title;
 }
+
 /** Another text in the same large title. */
 export function retitle(title, text) {
   if (title.textContent === text) return;
@@ -69,14 +81,24 @@ export const count = (number, word) => `${number} ${number === 1 ? word : word.r
 export function ranges(numbers) {
   const found = [];
   for (const number of numbers) {
-    if (found.at(-1)?.[1] === number - 1) found.at(-1)[1] = number;
-    else found.push([number, number]);
+    if (found.at(-1)?.[1] === number - 1)
+      found.at(-1)[1] = number;
+    else
+      found.push([number, number]);
   }
-  const texts = found.flatMap(([first, last]) => (last - first > 1 ? [`${first} to ${last}`] : first === last ? [`${first}`] : [`${first}`, `${last}`]));
+  const texts = found.flatMap(
+    ([first, last]) =>
+      (last - first > 1   ? [`${first} to ${last}`]
+         : first === last ? [`${first}`]
+                          : [`${first}`, `${last}`])
+  );
   return texts.length > 1 ? `${texts.slice(0, -1).join(', ')} and ${texts.at(-1)}` : texts[0];
 }
 
-/** One choice out of a few, with a highlight that slides. `options` holds [value, label or icon, spoken name]. */
+/**
+ * One choice out of a few, with a highlight that slides. `options` holds [value, label or icon,
+ * spoken name].
+ */
 export function segmented(label, options, value, choose) {
   const bar = make('div', 'bar');
   bar.setAttribute('role', 'group');
@@ -123,7 +145,10 @@ export function checkbox(label, checked, change) {
   return box;
 }
 
-/** Thousands of posters are drawn a screenful at a time. `more` runs once, just before the end of `parent` comes into view. */
+/**
+ * Thousands of posters are drawn a screenful at a time. `more` runs once, just before the end of
+ * `parent` comes into view.
+ */
 export function onEnd(parent, more) {
   parent.querySelector(':scope > .the-end')?.remove();
   if (!more) return;

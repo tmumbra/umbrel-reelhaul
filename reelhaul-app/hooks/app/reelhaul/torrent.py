@@ -19,14 +19,20 @@ def read(data):
     content, _ = _value(data, 0, places, 0)
     start, end = places[b"info"]
     lists = content.get(b"announce-list") or []
-    trackers = [content.get(b"announce")] + [tracker for tier in lists if isinstance(tier, list) for tracker in tier]
-    texts = dict.fromkeys(t.decode("utf-8", "replace") for t in trackers if isinstance(t, bytes) and t)
+    trackers = (
+        [content.get(b"announce")]
+        + [tracker for tier in lists if isinstance(tier, list) for tracker in tier]
+    )
+    texts = dict.fromkeys(
+        t.decode("utf-8", "replace") for t in trackers if isinstance(t, bytes) and t
+    )
     name = content[b"info"][b"name"].decode("utf-8", "replace")
     return magnet(hashlib.sha1(data[start:end]).hexdigest(), name, list(texts)[:20])
 
 
 def _value(data, at, places, depth):
-    """(value, where it ends). `places` notes where each value of the outermost dictionary stands."""
+    """(value, where it ends). `places` notes where each value of the outermost dictionary stands.
+    """
     if depth > _DEEPEST:
         raise ValueError("too deep")
     kind = data[at:at + 1]

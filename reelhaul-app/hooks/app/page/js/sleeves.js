@@ -1,4 +1,5 @@
-// The pictures of the records: one painted scene for each, 16 by 9. The sleeve is the middle of the same scene with the title on it. For a record without a sleeve of its own.
+// The pictures of the records: one painted scene for each, 16 by 9. The sleeve is the middle of the
+// same scene with the title on it. For a record without a sleeve of its own.
 import {forRecord} from './scenes.js';
 const T = '#17a090', R = '#e63e25', O = '#ff8420', Y = '#ffc52e', D = '#2b150d', C = '#fdf0d3';
 const many = (n, draw) => Array.from({length: n}, (_, i) => draw(i)).join('');
@@ -7,9 +8,13 @@ const sky = (...stops) => {
   const id = 'sleeve' + made++;
   return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient><path fill="url(#${id})" d="M0-100h1600V900H0z"/>`;
 };
-const disc = (x, y, r, colors, step) => colors.map((c, i) => `<circle cx="${x}" cy="${y}" r="${r - i * step}" fill="${c}"/>`).join('');
-const waves = (y, c, high = 16, shift = 0) => `<path fill="${c}" d="M${-200 + shift} ${y}${`q50 ${-high} 100 0t100 0`.repeat(10)}V900H-200z"/>`;
-const moustache = (x, y, s, c = D, turn = 0) => `<path transform="translate(${x} ${y}) rotate(${turn}) scale(${s})" fill="${c}" d="M0-14C-22-44-70-46-98-20c-24 22-52 26-74 2 4 44 44 66 88 58C-48 34-16 22 0 4c16 18 48 30 84 36 44 8 84-14 88-58-22 24-50 20-74-2C70-46 22-44 0-14z"/>`;
+
+const disc = (x, y, r, colors, step) =>
+  colors.map((c, i) => `<circle cx="${x}" cy="${y}" r="${r - i * step}" fill="${c}"/>`).join('');
+const waves = (y, c, high = 16, shift = 0) =>
+  `<path fill="${c}" d="M${-200 + shift} ${y}${`q50 ${-high} 100 0t100 0`.repeat(10)}V900H-200z"/>`;
+const moustache = (x, y, s, c = D, turn = 0) =>
+  `<path transform="translate(${x} ${y}) rotate(${turn}) scale(${s})" fill="${c}" d="M0-14C-22-44-70-46-98-20c-24 22-52 26-74 2 4 44 44 66 88 58C-48 34-16 22 0 4c16 18 48 30 84 36 44 8 84-14 88-58-22 24-50 20-74-2C70-46 22-44 0-14z"/>`;
 
 const SCENES = {
   // a ship that sails on a pair of trousers, under a mirror ball
@@ -72,37 +77,55 @@ const SCENES = {
       ${[-226, 236].map(x => `<g transform="translate(${x}-34)"><path fill="${D}" d="M-78-8a78 78 0 0 1 156 0z"/><circle r="62" fill="#1b0d07"/><circle r="38" fill="${C}"/><circle r="24" fill="#c9a66a"/><circle r="9" fill="${D}"/></g>`).join('')}</g>
     <g fill="${C}" opacity=".5"><circle cx="668" cy="716" r="26"/><circle cx="620" cy="700" r="36"/><circle cx="560" cy="712" r="24"/><circle cx="500" cy="704" r="14"/></g>`,
 };
+
 const draw = (box, inside) => {
   const holder = document.createElement('template');
   holder.innerHTML = `<svg viewBox="${box}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${inside}</svg>`;
   return holder.content.firstElementChild;
 };
-export const number = text => [...String(text)].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 99991, 7);
+
+export const number =
+  text => [...String(text)].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 99991, 7);
 /** Which scene the record gets that came as number `n`. */
-export const sceneAt = n => Object.keys(SCENES)[n] || String(n - Object.keys(SCENES).length);  // the first ones have their own, the others a number
+// the first ones have their own, the others a number
+export const sceneAt = n => Object.keys(SCENES)[n] || String(n - Object.keys(SCENES).length);
 const inside = id => (SCENES[id] ? SCENES[id]() : forRecord(Number(id)));
 export const drawRecordScene = id => draw('0 0 1600 900', inside(id));
-/** A title in at most three lines, and how large its letters may be so that all of it fits in `room`. */
+/**
+ * A title in at most three lines, and how large its letters may be so that all of it fits in
+ * `room`.
+ */
 export function inLines(title, room, largest) {
   let lines, most = Math.max(12, title.length / 3 + 3);
   do {  // longer lines with smaller letters, rather than a title without its end
     lines = [];
     for (const word of title.split(/\s+/)) {
-      if (lines.length && (lines[lines.length - 1] + ' ' + word).length <= most) lines[lines.length - 1] += ' ' + word;
-      else lines.push(word);
+      if (lines.length && (lines[lines.length - 1] + ' ' + word).length <= most)
+        lines[lines.length - 1] += ' ' + word;
+      else
+        lines.push(word);
     }
   } while (lines.length > 3 && ++most <= 24);
   const few = lines.slice(0, 3).map(line => (line.length > 24 ? line.slice(0, 23) + '…' : line));
   if (lines.length > 3) few[2] = few[2].replace(/…?$/, '…');
-  return {lines: few, size: Math.min(largest / (few.length > 2 ? 1.25 : 1), room / (Math.max(...few.map(line => line.length)) * .58))};
+  return {
+    lines: few,
+    size: Math.min(
+      largest / (few.length > 2 ? 1.25 : 1),
+      room / (Math.max(...few.map(line => line.length)) * .58)
+    )
+  };
 }
+
 /** The sleeve: the middle of the scene, and the title above it. */
 export function drawSleeve(id, title) {
   const {lines, size} = inLines(title, 900, 82);
-  const sleeve = draw('600 -100 1000 1000', `${inside(id)}<g fill="${C}" font-family="-apple-system, system-ui, sans-serif" font-weight="800" font-size="${size}" text-anchor="middle" letter-spacing="-2">${lines.map((line, i) => `<text x="1100" y="${[14, -14, -24][lines.length - 1] + i * size * .94}"></text>`).join('')}</g>`);
+  const sleeve =
+    draw('600 -100 1000 1000', `${inside(id)}<g fill="${C}" font-family="-apple-system, system-ui, sans-serif" font-weight="800" font-size="${size}" text-anchor="middle" letter-spacing="-2">${lines.map((line, i) => `<text x="1100" y="${[14, -14, -24][lines.length - 1] + i * size * .94}"></text>`).join('')}</g>`);
   sleeve.querySelectorAll('text').forEach((text, i) => (text.textContent = lines[i]));
   return sleeve;
 }
+
 /** The record itself. The four stripes on its label show that it turns. */
 export function drawRecord() {
   const id = 'label' + made++;

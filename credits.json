@@ -1,0 +1,51 @@
+{
+  "story": [
+    "Based on a true story. The story has asked not to be named.",
+    "I am a bored middle-aged man with four kids. This was not the plan. There was no plan. There was a sofa, and things escalated.",
+    "I have driven all four of them across Europe. It is 900 kilometres, or 1,100 are-we-there-yets, which is the only unit of distance a child will accept.",
+    "All I wanted, at the end of the day, was to watch a film.",
+    "The first app said the film did not exist. I was holding the box.",
+    "The second app had it, dubbed into German, with every part played by the same man, including the horse.",
+    "The third offered me my own film back for €14.99 a month, which is roughly how kidnapping works.",
+    "The fourth needed an update. So did the television. So did the remote. I updated the remote. It is now a much newer remote, and it is no longer on speaking terms with the television.",
+    "I rang the helpline. I was number 6 in the queue. An hour later I was number 9.",
+    "By the time the film started, two of the children had moved out, and one had moved back in.",
+    "It was the wrong film.",
+    "We watched it anyway. The horse was excellent.",
+    "At this point a normal man buys a motorbike. I put it to a vote at home. There are two of us. I lost by a landslide.",
+    "So I built this. You press Play, and the film plays. We have tested it many times, mostly because we didn’t believe it either."
+  ],
+  "cast": [
+    {"job": "Written and directed by", "who": "a bored middle-aged man"},
+    {"job": "Produced by", "who": "pure irritation"},
+    {"job": "Quality control", "who": "four kids, none of them polite"},
+    {"job": "Marriage counselling", "who": "one remote, two opinions"},
+    {"job": "Locations", "who": "airports, hotels and one very tired sofa"},
+    {"job": "Stunts", "who": "everyone who ever tried hotel Wi-Fi"},
+    {"job": "Catering", "who": "cold pizza"},
+    {"job": "Motorbike", "who": "denied"},
+    {"job": "The horse", "who": "appears courtesy of himself"}
+  ],
+  "programs": [
+    {"name": "FFmpeg", "by": "the FFmpeg developers", "does": "Reads and prepares films and music", "licence": "LGPL-2.1", "text": "LGPL-2.1.txt", "link": "https://ffmpeg.org", "repo": "FFmpeg/FFmpeg", "version": "9.1", "in": ["mac", "tv"]},
+    {"name": "FFmpeg", "by": "the FFmpeg developers, built by Alpine Linux", "does": "Reads and prepares films and music", "licence": "GPL-3.0", "text": "GPL-3.0.txt", "link": "https://ffmpeg.org", "in": ["umbrel"]},
+    {"name": "Transmission", "by": "the Transmission Project", "does": "Downloads", "licence": "GPL-2.0 or GPL-3.0", "text": "Transmission.txt GPL-3.0.txt", "link": "https://transmissionbt.com", "repo": "transmission/transmission", "version": "4.1.5", "in": ["umbrel", "mac"]},
+    {"name": "Prowlarr", "by": "Team Prowlarr", "does": "Searches", "licence": "GPL-3.0", "text": "GPL-3.0.txt", "link": "https://prowlarr.com", "repo": "Prowlarr/Prowlarr", "version": "3.1.0.5799", "in": ["umbrel", "mac"]},
+    {"name": "Gluetun", "by": "Quentin McGaw", "does": "Connects the VPN", "licence": "MIT", "link": "https://github.com/qdm12/gluetun", "repo": "passteque/gluetun", "version": "3.41.3", "in": ["umbrel"]},
+    {"name": "Python", "by": "the Python Software Foundation", "does": "Runs the server", "licence": "PSF-2.0", "text": "Python.txt", "link": "https://www.python.org", "repo": "python/cpython", "version": "3.13.18", "in": ["umbrel", "mac"]},
+    {"name": "AetherEngine", "by": "Vincent Herbst", "does": "Plays the films", "licence": "LGPL-3.0 with an App Store exception", "text": "AetherEngine.txt GPL-3.0.txt", "link": "https://github.com/superuser404notfound/AetherEngine", "repo": "superuser404notfound/AetherEngine", "version": "7.86.0", "in": ["tv"]},
+    {"name": "FFmpegBuild", "by": "Vincent Herbst", "does": "Builds FFmpeg for Apple's devices", "licence": "LGPL-2.1", "text": "LGPL-2.1.txt", "link": "https://github.com/superuser404notfound/FFmpegBuild", "repo": "superuser404notfound/FFmpegBuild", "version": "4.2.2", "in": ["tv"]},
+    {"name": "dav1d", "by": "VideoLAN and the dav1d authors", "does": "Reads AV1 video", "licence": "BSD-2-Clause", "text": "dav1d.txt", "link": "https://code.videolan.org/videolan/dav1d", "in": ["mac", "tv"]},
+    {"name": "zimg", "by": "sekrit-twc", "does": "Scales the picture", "licence": "WTFPL", "text": "zimg.txt", "link": "https://github.com/sekrit-twc/zimg", "in": ["tv"]},
+    {"name": "libzvbi", "by": "the Zapping project", "does": "Reads teletext subtitles", "licence": "LGPL-2.0 or later, and MIT", "text": "libzvbi.txt LGPL-2.1.txt", "link": "https://github.com/zapping-vbi/zvbi", "in": ["tv"]},
+    {"name": "libdovi", "by": "quietvoid", "does": "Reads Dolby Vision", "licence": "MIT", "text": "libdovi.txt", "link": "https://github.com/quietvoid/dovi_tool", "in": ["tv"]},
+    {"name": "Anime4K", "by": "bloc97", "does": "Sharpens drawn films", "licence": "MIT", "text": "Anime4K.txt", "link": "https://github.com/bloc97/Anime4K", "in": ["tv"]}
+  ],
+  "sources": [
+    {"name": "Wikipedia and Wikidata", "by": "their volunteers", "does": "Posters, stories and film series", "licence": "CC BY-SA 4.0 and CC0", "link": "https://www.wikipedia.org"},
+    {"name": "TVmaze", "by": "its community", "does": "Episodes and dates of shows", "licence": "CC BY-SA 4.0", "link": "https://www.tvmaze.com"}
+  ],
+  "systems": [
+    {"name": "umbrelOS", "repo": "getumbrel/umbrel", "version": "2.1.1"}
+  ]
+}

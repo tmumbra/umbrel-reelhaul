@@ -1,58 +1,170 @@
-// Painted scenes for everything without a picture of its own: a sky, a sun, three hills and one thing. The large ones move.
+// Painted scenes for everything without a picture of its own: a sky, a sun, three hills and one
+// thing. The large ones move.
 import {make} from './dom.js';
 
 // sky top, sky bottom, three hills, sun, colour of the thing, the thing, night
-const P={
-'The Last Lighthouse':['#1d3a4f','#e39a6b','#3f6470','#27474f','#152c33','#ffd9a0','#f3e4cc','lighthouse',1],
-'Popcorn Thieves':['#7c2f2c','#f0b070','#b5523c','#843629','#4d211e','#ffe6b0','#fff3dc','popcorn',0],
-'Midnight Downtown':['#141a38','#5d4a78','#3a3560','#262546','#15162c','#f5ecd0','#0e1024','town',1],
-'Two Left Shoes':['#e0a34e','#f8e0a8','#c07a35','#8d5226','#54301a','#fffbe6','#8e3b2a','balloon',0],
-'The Quiet Volcano':['#3a1d2c','#e2673f','#7a3140','#4f2130','#2a121c','#ffc36b','#3b1a25','volcano',1],
-'Grandma Drives Fast':['#d9743f','#fbd48a','#b85a35','#7f3c28','#45231b','#fff2c4','#2f6a66','car',0],
-'A Goat Too Far':['#5f9a9b','#f4dfae','#6d8c6c','#47664f','#27402f','#fff6d6','#2b241d','goat',0],
-'Paper Moonwalk':['#1b2444','#7d6fa3','#8d86a8','#625d80','#3b3856','#f6efe2','#f3dcae','rocket',1],
-'The Slow Heist':['#3d2a22','#d99a58','#7a4a30','#53311f','#2c1a12','#ffdf9c','#1c100b','train',0],
-'Soup for Seven':['#a94f30','#f5c283','#9c5a34','#6d3b24','#3f2217','#ffe9bb','#f6efe2','bowl',0],
-'Lost Socks':['#6f8f7d','#f0e0b8','#8ba06a','#5f7848','#38492c','#fff8dc','#b8492f','socks',0],
-'North of Nowhere':['#10273a','#3f8f86','#2c5960','#1c3d46','#0e232a','#d8f3dc','#0c1e24','pines',1],
-'Harbour Street':['#2b5364','#f0b98a','#4d7a80','#315259','#1a3238','#ffe3b3','#a63f2c','boat',0],
-'Bad Neighbours Club':['#8a4a5a','#f3c19a','#935063','#643645','#3a1f2a','#fff0cc','#2a141c','town',0],
-'Cold Coffee':['#4b3427','#c99a6a','#7b5338','#553726','#2f1d14','#f8e3bd','#f6efe2','cup',0],
-'The Night Bakers':['#1a1c3a','#a5607a','#4d3a63','#332848','#1b162b','#f9e0b0','#120e20','town',1],
-'Detective Moustache':['#93692f','#f3d089','#8f6a34','#654822','#392812','#ffeebd','#2b1a10','moustache',0],
-'Sunday Dads':['#4f8a93','#f6dfae','#86a06c','#5d7a4b','#36492c','#fff8dc','#d0603a','balloon',0],
-'Harbour Webcam':['#34677c','#f3cfa0','#528892','#34606a','#1b3a42','#fff0cc','#d06038','boat',0],
-'Sunday Football':['#3c6b3c','#cfdc9a','#5c8f45','#3f6d33','#244520','#fdfbe0','#f6efe2','ball',0],
-'Jazz at Night':['#1d1740','#9a4a78','#4a2d63','#321f48','#1a102a','#ffd08a','#ffd08a','sax',1],
-'News at Noon':['#2f5f8f','#bcd8dc','#5c86a0','#3d6480','#213f55','#fff8dc','#122a3c','town',0],
-'sun':['#e9d7b4','#f0e2c2','#b3ab6c','#7f8850','#565f3b','#f6c877','#565f3b','',0]}
+const P = {
+  'The Last Lighthouse':
+    ['#1d3a4f', '#e39a6b', '#3f6470', '#27474f', '#152c33', '#ffd9a0', '#f3e4cc', 'lighthouse', 1],
+  'Popcorn Thieves':
+    ['#7c2f2c', '#f0b070', '#b5523c', '#843629', '#4d211e', '#ffe6b0', '#fff3dc', 'popcorn', 0],
+  'Midnight Downtown':
+    ['#141a38', '#5d4a78', '#3a3560', '#262546', '#15162c', '#f5ecd0', '#0e1024', 'town', 1],
+  'Two Left Shoes':
+    ['#e0a34e', '#f8e0a8', '#c07a35', '#8d5226', '#54301a', '#fffbe6', '#8e3b2a', 'balloon', 0],
+  'The Quiet Volcano':
+    ['#3a1d2c', '#e2673f', '#7a3140', '#4f2130', '#2a121c', '#ffc36b', '#3b1a25', 'volcano', 1],
+  'Grandma Drives Fast':
+    ['#d9743f', '#fbd48a', '#b85a35', '#7f3c28', '#45231b', '#fff2c4', '#2f6a66', 'car', 0],
+  'A Goat Too Far':
+    ['#5f9a9b', '#f4dfae', '#6d8c6c', '#47664f', '#27402f', '#fff6d6', '#2b241d', 'goat', 0],
+  'Paper Moonwalk':
+    ['#1b2444', '#7d6fa3', '#8d86a8', '#625d80', '#3b3856', '#f6efe2', '#f3dcae', 'rocket', 1],
+  'The Slow Heist':
+    ['#3d2a22', '#d99a58', '#7a4a30', '#53311f', '#2c1a12', '#ffdf9c', '#1c100b', 'train', 0],
+  'Soup for Seven':
+    ['#a94f30', '#f5c283', '#9c5a34', '#6d3b24', '#3f2217', '#ffe9bb', '#f6efe2', 'bowl', 0],
+  'Lost Socks':
+    ['#6f8f7d', '#f0e0b8', '#8ba06a', '#5f7848', '#38492c', '#fff8dc', '#b8492f', 'socks', 0],
+  'North of Nowhere':
+    ['#10273a', '#3f8f86', '#2c5960', '#1c3d46', '#0e232a', '#d8f3dc', '#0c1e24', 'pines', 1],
+  'Harbour Street':
+    ['#2b5364', '#f0b98a', '#4d7a80', '#315259', '#1a3238', '#ffe3b3', '#a63f2c', 'boat', 0],
+  'Bad Neighbours Club':
+    ['#8a4a5a', '#f3c19a', '#935063', '#643645', '#3a1f2a', '#fff0cc', '#2a141c', 'town', 0],
+  'Cold Coffee':
+    ['#4b3427', '#c99a6a', '#7b5338', '#553726', '#2f1d14', '#f8e3bd', '#f6efe2', 'cup', 0],
+  'The Night Bakers':
+    ['#1a1c3a', '#a5607a', '#4d3a63', '#332848', '#1b162b', '#f9e0b0', '#120e20', 'town', 1],
+  'Detective Moustache':
+    ['#93692f', '#f3d089', '#8f6a34', '#654822', '#392812', '#ffeebd', '#2b1a10', 'moustache', 0],
+  'Sunday Dads':
+    ['#4f8a93', '#f6dfae', '#86a06c', '#5d7a4b', '#36492c', '#fff8dc', '#d0603a', 'balloon', 0],
+  'Harbour Webcam':
+    ['#34677c', '#f3cfa0', '#528892', '#34606a', '#1b3a42', '#fff0cc', '#d06038', 'boat', 0],
+  'Sunday Football':
+    ['#3c6b3c', '#cfdc9a', '#5c8f45', '#3f6d33', '#244520', '#fdfbe0', '#f6efe2', 'ball', 0],
+  'Jazz at Night':
+    ['#1d1740', '#9a4a78', '#4a2d63', '#321f48', '#1a102a', '#ffd08a', '#ffd08a', 'sax', 1],
+  'News at Noon':
+    ['#2f5f8f', '#bcd8dc', '#5c86a0', '#3d6480', '#213f55', '#fff8dc', '#122a3c', 'town', 0],
+  'sun': ['#e9d7b4', '#f0e2c2', '#b3ab6c', '#7f8850', '#565f3b', '#f6c877', '#565f3b', '', 0]
+}
 // A word in the title picks its thing, so a film about a train gets the train.
-const WORDS = {lighthouse: /light|lantern|storm|sea|ocean/, popcorn: /popcorn|cinema|movie/, town: /night|midnight|city|town|street|news/, volcano: /fire|volcano|hell|burn/, car: /drive|car|fast|road/,
-  goat: /goat|mountain|far|wild/, rocket: /moon|star|space|mars|planet|comet/, train: /train|heist|west|express/, bowl: /soup|kitchen|chef|cook/, socks: /sock|lost/, pines: /north|winter|forest|wood/,
-  boat: /boat|ship|ferry|harbou?r|water/, cup: /coffee|cold/, moustache: /detective|sherlock|mystery/, ball: /ball|match|sport|football/, sax: /jazz|saxophone/, balloon: /balloon|fly|sky|up/,
-  skate: /roller|skate/, record: /record|vinyl|disc|radio|music/, van: /van|trip|holiday|travel/, cactus: /desert|cactus|texas|mexico/, whale: /whale|fish|deep|saltwater/, windmill: /wind|mill|holland/, lava: /lava|lamp/,
-  disco: /disco|dance|dancing|party/, ufo: /alien|ufo|visitor|invasion/, guitar: /guitar|rock|blues|song|band/, telly: /tv|television|channel/, phone: /phone|call|voice/, umbrella: /rain|umbrella/, bike: /bike|bicycle|ride|tour/,
-  submarine: /submarine|under/, castle: /castle|king|queen|prince|princess|knight/, mushroom: /mushroom|fairy|elf/, cone: /ice|sweet|sugar/, palm: /island|beach|summer|paradise/, tent: /camp|tent|circus/,
-  snail: /slow|snail|garden/, owl: /owl|bird|wise/, robot: /robot|machine|future/, ferris: /fair|wheel|park/, penguin: /penguin|polar|antarctic/, teapot: /tea|orchard|english/, cat: /cat|kitten/, chair: /home|house|room/,
-  kite: /kite|boy|girl|kid/, bridge: /bridge|river/, clock: /time|clock|hour|day/, snowman: /snow|christmas|snowman/};
+const WORDS = {
+  lighthouse: /light|lantern|storm|sea|ocean/,
+  popcorn: /popcorn|cinema|movie/,
+  town: /night|midnight|city|town|street|news/,
+  volcano: /fire|volcano|hell|burn/,
+  car: /drive|car|fast|road/,
+  goat: /goat|mountain|far|wild/,
+  rocket: /moon|star|space|mars|planet|comet/,
+  train: /train|heist|west|express/,
+  bowl: /soup|kitchen|chef|cook/,
+  socks: /sock|lost/,
+  pines: /north|winter|forest|wood/,
+  boat: /boat|ship|ferry|harbou?r|water/,
+  cup: /coffee|cold/,
+  moustache: /detective|sherlock|mystery/,
+  ball: /ball|match|sport|football/,
+  sax: /jazz|saxophone/,
+  balloon: /balloon|fly|sky|up/,
+  skate: /roller|skate/,
+  record: /record|vinyl|disc|radio|music/,
+  van: /van|trip|holiday|travel/,
+  cactus: /desert|cactus|texas|mexico/,
+  whale: /whale|fish|deep|saltwater/,
+  windmill: /wind|mill|holland/,
+  lava: /lava|lamp/,
+  disco: /disco|dance|dancing|party/,
+  ufo: /alien|ufo|visitor|invasion/,
+  guitar: /guitar|rock|blues|song|band/,
+  telly: /tv|television|channel/,
+  phone: /phone|call|voice/,
+  umbrella: /rain|umbrella/,
+  bike: /bike|bicycle|ride|tour/,
+  submarine: /submarine|under/,
+  castle: /castle|king|queen|prince|princess|knight/,
+  mushroom: /mushroom|fairy|elf/,
+  cone: /ice|sweet|sugar/,
+  palm: /island|beach|summer|paradise/,
+  tent: /camp|tent|circus/,
+  snail: /slow|snail|garden/,
+  owl: /owl|bird|wise/,
+  robot: /robot|machine|future/,
+  ferris: /fair|wheel|park/,
+  penguin: /penguin|polar|antarctic/,
+  teapot: /tea|orchard|english/,
+  cat: /cat|kitten/,
+  chair: /home|house|room/,
+  kite: /kite|boy|girl|kid/,
+  bridge: /bridge|river/,
+  clock: /time|clock|hour|day/,
+  snowman: /snow|christmas|snowman/
+};
 // The colour of each new thing. The first ones have theirs in the list on top.
-const INK = {skate: '#d9603f', record: '#ff8420', van: '#d9603f', cactus: '#2f6650', whale: '#2d5f78', windmill: '#f0dcb4', lava: '#e63e25', disco: '#d9e2dc', ufo: '#b9c4b0', guitar: '#c8632c', telly: '#c98a4a', phone: '#c4402f',
-  umbrella: '#c4402f', bike: '#17a090', submarine: '#c4402f', castle: '#6d5a68', mushroom: '#c4402f', cone: '#e8836a', palm: '#2f6a4f', tent: '#d9703a', snail: '#a8482f', owl: '#7a4a2c', robot: '#8fb0a8', ferris: '#fff3dc', penguin: '#22303c',
-  teapot: '#2f7a78', cat: '#1f1614', chair: '#c4602c', kite: '#e63e25', bridge: '#a8402c', clock: '#17857a', snowman: '#2b241d'};
-const num = title => [...title].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 9973, 0);
-const bright = color => [1, 3, 5].reduce((sum, at, i) => sum + parseInt(color.slice(at, at + 2), 16) * [.3, .59, .11][i], 0);
+const INK = {
+  skate: '#d9603f',
+  record: '#ff8420',
+  van: '#d9603f',
+  cactus: '#2f6650',
+  whale: '#2d5f78',
+  windmill: '#f0dcb4',
+  lava: '#e63e25',
+  disco: '#d9e2dc',
+  ufo: '#b9c4b0',
+  guitar: '#c8632c',
+  telly: '#c98a4a',
+  phone: '#c4402f',
+  umbrella: '#c4402f',
+  bike: '#17a090',
+  submarine: '#c4402f',
+  castle: '#6d5a68',
+  mushroom: '#c4402f',
+  cone: '#e8836a',
+  palm: '#2f6a4f',
+  tent: '#d9703a',
+  snail: '#a8482f',
+  owl: '#7a4a2c',
+  robot: '#8fb0a8',
+  ferris: '#fff3dc',
+  penguin: '#22303c',
+  teapot: '#2f7a78',
+  cat: '#1f1614',
+  chair: '#c4602c',
+  kite: '#e63e25',
+  bridge: '#a8402c',
+  clock: '#17857a',
+  snowman: '#2b241d'
+};
+const num =
+  title => [...title].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 9973, 0);
+const bright = color => [1, 3, 5].reduce(
+  (sum, at, i) => sum + parseInt(color.slice(at, at + 2), 16) * [.3, .59, .11][i], 0
+);
 const THINGS = [], SKIES = {};  // every thing, and the skies it stands out against: its own first
 
-/** All things that can be painted. The skies of a thing are the ones that are clearly lighter or darker than it. */
+/**
+ * All things that can be painted. The skies of a thing are the ones that are clearly lighter or
+ * darker than it.
+ */
 function things() {
   if (THINGS.length) return THINGS;
-  const own = Object.fromEntries(Object.keys(P).filter(name => P[name][7]).map(name => [P[name][7], name]).reverse());
+  const own = Object.fromEntries(
+    Object.keys(P).filter(name => P[name][7]).map(name => [P[name][7], name]).reverse()
+  );
   const skies = Object.keys(P).filter(name => name !== 'sun'), first = [];
   Object.keys(THING).filter(Boolean).forEach((thing, i) => {
-    const ink = bright(own[thing] ? P[own[thing]][6] : INK[thing]), clear = name => Math.min(Math.abs(bright(P[name][1]) - ink), Math.abs(bright(P[name][2]) - ink));
-    const often = name => first.filter(each => each === name).length, turn = skies.map((_, n) => skies[(i * 5 + n) % skies.length]).filter(name => name !== own[thing]);
-    const good = turn.sort((a, b) => (clear(b) > 34) - (clear(a) > 34) || often(a) - often(b));  // no sky is everybody's favourite
-    SKIES[thing] = [...(own[thing] ? [own[thing]] : []), ...good.filter((name, n) => n < 6 || clear(name) > 34)];
+    const ink = bright(own[thing] ? P[own[thing]][6] : INK[thing]),
+        clear = name => Math.min(Math.abs(bright(P[name][1]) - ink),
+        Math.abs(bright(P[name][2]) - ink));
+    const often = name => first.filter(each => each === name).length,
+        turn = skies.map((_, n) => skies[(i * 5 + n) % skies.length])
+        .filter(name => name !== own[thing]);
+    // no sky is everybody's favourite
+    const good = turn.sort((a, b) => (clear(b) > 34) - (clear(a) > 34) || often(a) - often(b));
+    SKIES[thing] = [...(own[thing] ? [own[thing]] : []),
+        ...good.filter((name, n) => n < 6 || clear(name) > 34)];
     first.push(SKIES[thing][0]);
     THINGS.push(thing);
   });
@@ -63,24 +175,37 @@ const given = new Map();  // title -> [thing, sky]
 const recent = [];
 const wordOf = title => {
   const words = title.toLowerCase().split(/[^\p{L}\p{N}]+/u);
-  return Object.keys(WORDS).find(name => words.some(word => new RegExp(`^(${WORDS[name].source})s?$`).test(word)));
+  return Object.keys(WORDS).find(name =>
+      words.some(word => new RegExp(`^(${WORDS[name].source})s?$`).test(word)));
 };
+
 /** Its own thing when that is free, else the next free one. */
 function pickThing(title, taken) {
   const all = things(), wish = wordOf(title);
   if (wish && !taken(wish)) return wish;
-  for (let i = 0; i < all.length; i += 1) if (!taken(all[(num(title) + i) % all.length])) return all[(num(title) + i) % all.length];
+  for (let i = 0; i < all.length; i += 1)
+    if (!taken(all[(num(title) + i) % all.length])) return all[(num(title) + i) % all.length];
   return wish || all[num(title) % all.length];
 }
 
-/** Gives all films and shows a picture. Nothing comes twice before everything was used once, and the second time it has another sky. The oldest choose first, so a new film changes no other. */
+/**
+ * Gives all films and shows a picture. Nothing comes twice before everything was used once, and
+ * the second time it has another sky. The oldest choose first, so a new film changes no other.
+ */
 export function deal(files) {
   const since = new Map();
-  for (const {title, created = ''} of files) if (!since.has(title) || created < since.get(title)) since.set(title, created);
+  for (const {title, created = ''} of files)
+    if (!since.has(title) || created < since.get(title)) since.set(title, created);
   const used = {}, all = things();
   let round = 0, left = all.length;
   given.clear();
-  for (const [title] of [...since].sort(([a, x], [b, y]) => (x < y ? -1 : x > y ? 1 : a < b ? -1 : 1))) {
+  for (const [title] of [...since].sort(
+         ([a, x], [b, y]) =>
+           (x < y     ? -1
+              : x > y ? 1
+              : a < b ? -1
+                      : 1)
+       )) {
     if (!left) [round, left] = [round + 1, all.length];
     const thing = pickThing(title, each => (used[each] || 0) > round);
     given.set(title, [thing, SKIES[thing][(used[thing] || 0) % SKIES[thing].length]]);
@@ -100,11 +225,15 @@ function sceneOf(title) {
   return given.get(title);
 }
 
-const box=(x,y,w,h,f)=>`<path fill="${f}" d="M${x} ${y}h${w}v${h}h${-w}z"/>`
+const box = (x, y, w, h, f) => `<path fill="${f}" d="M${x} ${y}h${w}v${h}h${-w}z"/>`
 const THING={'':()=>'',
 lighthouse:(k)=>`<g class="beam"><path fill="#ffe9b0" opacity=".34" d="M0-300-2200-620v460z"/><path fill="#ffe9b0" opacity=".2" d="M0-300 1600-480v290z"/></g><path fill="${k}" d="M-34 0-22-262h44L34 0z"/><path fill="#c4503a" d="M-31-60l3-60h56l3 60zM-26-170l3-60h46l3 60z"/>${box(-30,-272,60,12,'#2b241d')}${box(-17,-318,34,46,'#ffe9b0')}<path fill="#c4503a" d="M-26-318 0-350l26 32z"/>`,
 popcorn:(k)=>`${[[-60,-215,34],[-20,-250,40],[32,-240,36],[70,-212,30],[5,-212,40],[-95,-300,17],[88,-330,19],[20,-360,15]].map(([x,y,q])=>`<circle cx="${x}" cy="${y}" r="${q}" fill="${k}"/>`).join('')}<path fill="#c4402f" d="M-92-205H92L64 10H-64z"/>${[-62,-8,46].map(x=>`<path fill="${k}" d="M${x}-205h24L${x*.72+20} 10h-18z"/>`).join('')}`,
-town:(k)=>{let o='';[[-230,60,150],[-165,75,215],[-85,55,130],[-25,85,265],[65,60,180],[130,80,235],[215,55,140]].forEach(([x,w,h],i)=>{o+=box(x,-h,w,h+40,k)+(i%2?`<path fill="${k}" d="M${x-6}-${h}l${w/2+6}-46 ${w/2+6} 46z"/>`:'');for(let y=0;y<h-40;y+=36)for(let c=0;c<2;c++)if((i*7+y+c*5)%4!==1)o+=`<rect class="${(i+y+c)%5?'':'blink'}" x="${x+w*.22+c*w*.36}" y="${-h+22+y}" width="11" height="16" fill="#ffd58a"/>`});return o},
+town:(k)=>{let o='';[[-230,60,150],[-165,75,215],[-85,55,130],[-25,85,265],[65,60,180],[130,80,235],
+    [215,55,140]].forEach(([x,w,h],i)=>{o+=box(x,-h,w,h+40,k)
+    +(i%2?`<path fill="${k}" d="M${x-6}-${h}l${w/2+6}-46 ${w/2+6} 46z"/>`
+    :'');for(let y=0;y<h-40;y+=36)for(let c=0;c<2;c++)if(
+    (i*7+y+c*5)%4!==1)o+=`<rect class="${(i+y+c)%5?'':'blink'}" x="${x+w*.22+c*w*.36}" y="${-h+22+y}" width="11" height="16" fill="#ffd58a"/>`});return o},
 balloon:(k)=>`<g class="float"><path fill="${k}" d="M0-370c-100 0-128 72-112 128 14 48 62 78 84 112h56c22-34 70-64 84-112 16-56-12-128-112-128z"/><path fill="#f6efe2" d="M0-370c-42 0-52 72-46 128 6 48 24 78 32 112h28c8-34 26-64 32-112 6-56-4-128-46-128z"/><path stroke="#2b241d" stroke-width="4" d="M-24-130l6 44M24-130l-6 44"/>${box(-22,-88,44,34,'#6b4226')}</g>`,
 volcano:(k)=>`<g class="puff"><circle cx="10" cy="-318" r="38" fill="#f3b48a" opacity=".55"/><circle cx="52" cy="-368" r="54" fill="#f3b48a" opacity=".38"/><circle cx="-24" cy="-380" r="40" fill="#f3b48a" opacity=".3"/></g><path fill="${k}" d="M-330 30C-190-10-110-170-56-262H56C110-170 190-10 330 30z"/><path fill="#ff8a4a" d="M-56-262H56l14 30-22 62-16-44-20 96-24-84-22 30-24-58z"/>`,
 car:(k)=>`<g class="bump"><path fill="${k}" d="M-190-24v-52c0-22 20-30 60-34l46-62c8-10 18-14 32-14H50c16 0 26 6 34 16l44 56c46 4 72 18 72 50v40z"/><path fill="#fbe7b8" d="M-100-112l32-44c4-6 8-8 16-8h38v52zM4-164h42c8 0 14 2 18 8l34 44H4z"/><circle cx="-108" cy="-22" r="36" fill="#1e1712"/><circle cx="118" cy="-22" r="36" fill="#1e1712"/><circle cx="-108" cy="-22" r="14" fill="#f6efe2"/><circle cx="118" cy="-22" r="14" fill="#f6efe2"/></g><path stroke="#fff2c4" stroke-width="8" stroke-linecap="round" opacity=".7" d="M-250-60h-90M-240-100h-150M-250-24h-60"/>`,
@@ -152,12 +281,31 @@ bridge:(k)=>`<path fill="none" stroke="${k}" stroke-width="11" d="M-460-150Q-300
 clock:(k)=>`<path stroke="#2b241d" stroke-width="18" stroke-linecap="round" d="M-74-46l-34 58M74-46l34 58"/><path fill="none" stroke="#2b241d" stroke-width="10" d="M-34-316q34-40 68 0"/><circle cx="-76" cy="-296" r="42" fill="#d9a23c"/><circle cx="76" cy="-296" r="42" fill="#d9a23c"/><circle cy="-162" r="138" fill="${k}"/><circle cy="-162" r="108" fill="#fff6e4"/><g stroke="#2b241d" stroke-width="9" stroke-linecap="round"><path d="M0-250v10M0-84v10M-88-162h10M78-162h10"/><path stroke-width="12" d="M0-162v-60M0-162l44 28"/></g><circle cy="-162" r="11" fill="#c4503a"/>`,
 snowman:(k)=>`<path stroke="#4a2f1f" stroke-width="9" stroke-linecap="round" d="M-70-176l-86-52M70-176l86-56M-130-212l-6-34M132-216l8-34"/><circle cy="-66" r="92" fill="#fbf6ea"/><circle cy="-186" r="70" fill="#fbf6ea"/><circle cy="-280" r="52" fill="#fbf6ea"/><path fill="${k}" d="M-68-338H68v16H-68zM-42-404h84v70h-84z"/><path fill="#c4503a" d="M-42-354h84v18h-84zM-56-242H56v24H-56zM22-226h26v66H22z"/><circle cx="-18" cy="-290" r="7" fill="#1e1712"/><circle cx="18" cy="-290" r="7" fill="#1e1712"/><path fill="#ff9a3c" d="M0-280l54 14L0-262z"/><g fill="#1e1712"><circle cy="-190" r="7"/><circle cy="-160" r="7"/><circle cy="-88" r="8"/><circle cy="-54" r="8"/></g>`}
 let id = 0;
-const SIZE={poster:[600,900,300,610,1.22],card:[1600,900,800,620,1.5],big:[1920,1080,1400,560,1.12],sleeve:[1600,900,1100,640,1.42]}
-function draw(name,t,w,h){const kind=!h?'sleeve':w>1000?'big':w>h?'card':'poster',[W,H,cx,base,z]=SIZE[kind],[thing,sky]=name,[top,low,a,b,c,sun,,,night]=P[sky],ink=INK[thing]||P[Object.keys(P).find(each=>P[each][7]===thing)][6],n=num(t),g='g'+(++id)
-const y=base-H*.02,v=(n%5-2)*H*.012,r=Math.min(W,H)*(night?.105:.15),up=h?0:H*.14,sx=cx+(kind==='big'?-W*.13:(n%2?1:-1)*W*.17),sy=base-H*(kind==='big'?.31:.4)
-const hill=(f,i)=>{const p=y+i*H*.1;return `<path class="hill h${i}" fill="${f}" d="M${-W*.1} ${p}C${W*.2} ${p-H*.07+v} ${W*.38} ${p+H*.05} ${W*.6} ${p}S${W*.92} ${p-H*.055-v} ${W*1.1} ${p}V${H*1.1}H${-W*.1}z"/>`}
-let stars='';if(night)for(let i=0;i<46;i++)stars+=`<circle class="${i%6?'':'blink'}" cx="${(i*397+n*31)%W}" cy="${(i*211+n*17)%(base*.86)}" r="${W/1920*(1.3+i%3)}" fill="#fff6df" opacity="${.35+i%4*.18}"/>`
-return `<svg class="art" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${g}" x2="0" y2="1"><stop stop-color="${top}"/><stop offset=".62" stop-color="${low}"/></linearGradient></defs><path class="sky" fill="url(#${g})" d="M0 ${-up}h${W}v${H+up}H0z"/>${stars}<g class="sun"><circle cx="${sx}" cy="${sy}" r="${r*1.7}" fill="${sun}" opacity=".18"/><circle cx="${sx}" cy="${sy}" r="${r*1.3}" fill="${sun}" opacity=".28"/><circle cx="${sx}" cy="${sy}" r="${r}" fill="${sun}"/></g>${hill(a,0)}<g class="thing" transform="translate(${cx} ${base+H*.045}) scale(${z})">${THING[thing](ink)}</g>${hill(b,1)}${hill(c,2)}</svg>`}
+const SIZE = {
+  poster: [600, 900, 300, 610, 1.22],
+  card: [1600, 900, 800, 620, 1.5],
+  big: [1920, 1080, 1400, 560, 1.12],
+  sleeve: [1600, 900, 1100, 640, 1.42]
+};
+
+function draw(name, t, w, h) {
+  const kind = !h ? 'sleeve'
+    : w > 1000    ? 'big'
+    : w > h       ? 'card'
+                  : 'poster',
+        [W, H, cx, base, z] = SIZE[kind], [thing, sky] = name,
+        [top, low, a, b, c, sun, , , night] = P[sky],
+        ink = INK[thing] || P[Object.keys(P).find(each => P[each][7] === thing)][6], n = num(t),
+        g = 'g' + (++id)
+  const y = base - H * .02, v = (n % 5 - 2) * H * .012, r = Math.min(W, H) * (night ? .105 : .15),
+        up = h ? 0 : H * .14, sx = cx + (kind === 'big' ? -W * .13 : (n % 2 ? 1 : -1) * W * .17),
+        sy = base - H * (kind === 'big' ? .31 : .4)
+  const hill=(f,i)=>{const p=y+i*H*.1;return `<path class="hill h${i}" fill="${f}" d="M${-W*.1} ${p}C${W*.2} ${p-H*.07+v} ${W*.38} ${p+H*.05} ${W*.6} ${p}S${W*.92} ${p-H*.055-v} ${W*1.1} ${p}V${H*1.1}H${-W*.1}z"/>`}
+let stars='';
+  if (night)
+    for (let i = 0; i < 46; i++) stars += `<circle class="${i%6?'':'blink'}" cx="${(i*397+n*31)%W}" cy="${(i*211+n*17)%(base*.86)}" r="${W/1920*(1.3+i%3)}" fill="#fff6df" opacity="${.35+i%4*.18}"/>`
+      return `<svg class="art" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${g}" x2="0" y2="1"><stop stop-color="${top}"/><stop offset=".62" stop-color="${low}"/></linearGradient></defs><path class="sky" fill="url(#${g})" d="M0 ${-up}h${W}v${H+up}H0z"/>${stars}<g class="sun"><circle cx="${sx}" cy="${sy}" r="${r*1.7}" fill="${sun}" opacity=".18"/><circle cx="${sx}" cy="${sy}" r="${r*1.3}" fill="${sun}" opacity=".28"/><circle cx="${sx}" cy="${sy}" r="${r}" fill="${sun}"/></g>${hill(a,0)}<g class="thing" transform="translate(${cx} ${base+H*.045}) scale(${z})">${THING[thing](ink)}</g>${hill(b,1)}${hill(c,2)}</svg>`
+}
 
 /** Only for the fixed drawings in this file: of a title nothing but a number comes in. */
 export function drawing(code) {
@@ -166,28 +314,41 @@ export function drawing(code) {
   return holder.content.firstElementChild;
 }
 
-export const scene = (title, width = 600, height = 900) => drawing(draw(sceneOf(title), title, width, height));
+export const scene = (title, width = 600, height = 900) =>
+  drawing(draw(sceneOf(title), title, width, height));
 
 /** One thing by its name, for a page with nothing on it yet. */
 export const only = thing => (things(), drawing(draw([thing, SKIES[thing][0]], thing, 600, 900)));
 
-/** The inside of a scene for a record, 1600 by 900 with room for the title above it. Every number has another thing. */
+/**
+ * The inside of a scene for a record, 1600 by 900 with room for the title above it. Every number
+ * has another thing.
+ */
 export function forRecord(n) {
   const all = things(), thing = all[(n * 5 + 8) % all.length], skies = SKIES[thing];
-  return draw([thing, skies[Math.floor(n / all.length) % skies.length]], 'record ' + n, 1600, 0).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+  return draw(
+           [thing, skies[Math.floor(n / all.length) % skies.length]], 'record ' + n, 1600, 0
+  ).replace(/^<svg[^>]*>|<\/svg>$/g, '');
 }
 
 /** The sky and the hills of a scene, for what is behind a picture that is still coming. */
 export const tint = title => P[sceneOf(title)[1]];
 
 const MOVES = ['sun', 'beam', 'float', 'rock', 'bump', 'puff', 'swing', 'aurora', 'h1', 'h2'];
-const TURNS = {beam: [0, -300], rock: [0, 0]};  // the point it turns around, in its own drawing
+const TURNS = {
+  beam: [0, -300],
+  rock: [0, 0]
+};  // the point it turns around, in its own drawing
 const ROOM = 48;  // for the width of a line, and so that no edge is cut
 
-/** Splits a large scene that is on the page: what stands still is one picture, and each thing that moves is another.
- *  Then a frame only moves ready pictures. Drawing the whole scene again for every frame was too slow for a TV. */
+/**
+ * Splits a large scene that is on the page: what stands still is one picture, and each thing that
+ * moves is another. Then a frame only moves ready pictures. Drawing the whole scene again for every
+ * frame was too slow for a TV.
+ */
 export function setMoving(art) {
-  const [, , W, H] = art.getAttribute('viewBox').split(' ').map(Number), world = document.createElement('div');
+  const [, , W, H] = art.getAttribute('viewBox').split(' ').map(Number),
+                world = document.createElement('div');
   world.className = 'world' + (W > H ? '' : ' slim');
   const layers = [];
   const add = (nodes, move, thing) => {
@@ -200,19 +361,40 @@ export function setMoving(art) {
   const lights = [];
   for (const node of [...art.children]) {
     if (node.classList.contains('thing')) {
-      for (const part of [...node.children]) part.classList.contains('blink') ? lights.push({node: part, thing: node}) : add([part], moveOf(part), node);
-      if (lights.some(each => each.thing === node)) layers.push({nodes: lights.filter(each => each.thing === node).map(each => each.node), move: 'blink', thing: node});
-    } else if (node.classList.contains('blink')) lights.push({node, thing: null});
+      for (const part of [...node.children])
+        part.classList.contains('blink') ? lights.push({node: part, thing: node})
+                                         : add([part], moveOf(part), node);
+      if (lights.some(each => each.thing === node))
+        layers.push({
+          nodes: lights.filter(each => each.thing === node).map(each => each.node),
+          move: 'blink',
+          thing: node
+        });
+    } else if (node.classList.contains('blink'))
+      lights.push({node, thing: null});
     else {
-      if (node.classList.contains('sun') && lights.length) layers.push({nodes: lights.map(each => each.node), move: 'blink', thing: null});
+      if (node.classList.contains('sun') && lights.length)
+        layers.push({nodes: lights.map(each => each.node), move: 'blink', thing: null});
       add([node], moveOf(node), null);
     }
   }
-  for (const layer of layers) layer.box = layer.nodes.filter(node => node.getBBox && node.tagName !== 'defs').map(node => node.getBBox()).reduce((all, {x, y, width, height}) => [Math.min(all[0], x), Math.min(all[1], y), Math.max(all[2], x + width), Math.max(all[3], y + height)], [1e9, 1e9, -1e9, -1e9]);
+  for (const layer of layers)
+    layer.box = layer.nodes.filter(node => node.getBBox && node.tagName !== 'defs')
+                  .map(node => node.getBBox())
+                  .reduce(
+                    (all, {x, y, width, height}) =>
+                      [Math.min(all[0], x), Math.min(all[1], y), Math.max(all[2], x + width),
+                       Math.max(all[3], y + height)],
+                    [1e9, 1e9, -1e9, -1e9]
+                  );
   world.append(...layers.map(({nodes, move, thing, box}) => {
-    const [, tx = 0, ty = 0, z = 1] = thing ? thing.getAttribute('transform').match(/translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([-\d.e]+)\)/).map(Number) : [];
-    let [x, y, right, low] = [tx + box[0] * z - ROOM, ty + box[1] * z - ROOM, tx + box[2] * z + ROOM, ty + box[3] * z + ROOM];
-    if (move !== 'beam') [x, y, right, low] = [Math.max(x, -ROOM), Math.max(y, -ROOM), Math.min(right, W + ROOM), Math.min(low, H + ROOM)];
+    const [, tx = 0, ty = 0, z = 1] = thing
+        ? thing.getAttribute('transform').match(
+        /translate\(([-\d.e]+) ([-\d.e]+)\) scale\(([-\d.e]+)\)/).map(Number) : [];
+    let [x, y, right, low] = [tx + box[0] * z - ROOM, ty + box[1] * z - ROOM, tx + box[2] * z
+        + ROOM, ty + box[3] * z + ROOM];
+    if (move !== 'beam') [x, y, right, low] = [Math.max(x, -ROOM), Math.max(y, -ROOM),
+        Math.min(right, W + ROOM), Math.min(low, H + ROOM)];
     const picture = art.cloneNode(false), wide = right - x, tall = low - y;
     picture.setAttribute('viewBox', `${x} ${y} ${wide} ${tall}`);
     picture.setAttribute('preserveAspectRatio', 'none');
@@ -223,10 +405,13 @@ export function setMoving(art) {
       holder.append(...nodes);
       picture.append(holder);
     } else picture.append(...nodes);
-    Object.assign(picture.style, {left: `${x / W * 100}%`, top: `${y / H * 100}%`, width: `${wide / W * 100}%`, height: `${tall / H * 100}%`});
-    picture.style.setProperty('--s', `calc(var(--w) * ${z / W})`);  // one step in the drawing, on this screen
+    Object.assign(picture.style, {left: `${x / W * 100}%`, top: `${y / H * 100}%`,
+        width: `${wide / W * 100}%`, height: `${tall / H * 100}%`});
+    // one step in the drawing, on this screen
+    picture.style.setProperty('--s', `calc(var(--w) * ${z / W})`);
     const at = TURNS[move] || (move === 'swing' && [box[0] + (box[2] - box[0]) * .4, box[1]]);
-    if (at) picture.style.transformOrigin = `${(tx + at[0] * z - x) / wide * 100}% ${(ty + at[1] * z - y) / tall * 100}%`;
+    if (at) picture.style.transformOrigin =
+        `${(tx + at[0] * z - x) / wide * 100}% ${(ty + at[1] * z - y) / tall * 100}%`;
     return picture;
   }));
   art.replaceWith(world);

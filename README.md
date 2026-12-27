@@ -1,129 +1,143 @@
-<img src="logo.png" width="120" alt="Four stripes from the seventies around a film reel">
+<img src="logo.png" width="120" alt="The Reelhaul logo: a film reel with four stripes">
 
 # Reelhaul
 
-**Plato had shadows on a cave wall. You have Emby.**
+Reelhaul is a media server for your home. It keeps your movies, TV shows, music and audiobooks in one library, brings in what is missing, and plays everything on the screens you already have.
 
-Reelhaul manages the media on your home server or your Mac: what you have, what is missing, and what is on its way. Watch on the Mac, on any screen at home, or in Emby.
+It runs on an [Umbrel](https://umbrel.com) home server or on a Mac. Your media stays on your own disk. There is no company server behind it, no account to create, and no tracking.
 
-![Reelhaul for Mac, with example media](docs/pictures/mac-overview.png)
+![Home on another screen, with example media](docs/pictures/home-dark.jpg)
 
-## Download
+## Contents
 
-| | |
+[Features](#features) · [Install](#install) · [Using Reelhaul](#using-reelhaul) · [Privacy and security](#privacy-and-security) · [Troubleshooting](#troubleshooting) · [License](#license)
+
+## Features
+
+**Library**
+
+- Movies, TV shows, music and audiobooks in one place, together with your files on Put.io and Offcloud
+- Titles, seasons, episodes and quality are read from the file names, and every file goes into the right folder
+- Missing episodes, duplicates, watched titles and low quality are listed, each with a way to put it right
+- A calendar of what comes next, and the missing films of a series you have
+
+**Downloads**
+
+- Search the sources you choose, or paste a magnet link
+- Schedule a title that is not available yet, follow a show, or add an RSS feed
+- Quality limits for each title: no copies filmed in a cinema, and no video under 720p
+- With Emby connected, every new video is checked. If one is faulty, Reelhaul looks for another version
+- Nothing is uploaded: what you download is not shared with others
+- Optional VPN. On Umbrel, downloads stop when the VPN stops
+
+**Playback**
+
+- Plays in the Mac app and in the browser of a TV, tablet or computer at home
+- Sends a file as it is when the screen can play it, and converts it only when it cannot
+- Goes on where you stopped, on every screen, and starts the next episode
+- Subtitles in your languages, a choice of audio tracks, and clearer dialogue when you want it
+- Music with playlists, and audiobooks that remember your place
+- AirPlay and Chromecast from the Mac
+- Your own live streams, from a list you add yourself
+
+| Film page | Library |
 | --- | --- |
-| **Umbrel** | In the App Store menu, open **Community App Stores** and add `https://github.com/tmumbra/umbrel-reelhaul` |
-| **Mac** | [Apple silicon (M1 or newer)](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.dmg) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.dmg) |
+| ![A film page](docs/pictures/film.jpg) | ![The movie library](docs/pictures/movies.jpg) |
+| **Overview** | **Settings** |
+| ![The overview of the server](docs/pictures/overview.jpg) | ![Settings](docs/pictures/settings.jpg) |
 
-Both are complete, and neither needs the other. New here? Read [the guide for idiots](docs/GUIDE.md). It is short, complete, and occasionally funny.
+The pictures show example media with invented titles.
 
-## A quick look
+## Install
 
-| Umbrel | Mac |
-| --- | --- |
-| ![Overview on Umbrel](docs/pictures/umbrel-overview.png) | ![Settings on a Mac](docs/pictures/mac-settings.png) |
-| **Overview:** one line that says whether everything is well, what is downloading, and your newest titles | **Settings:** four groups. On a Mac, one folder for everything |
-| ![Downloads](docs/pictures/downloads.png) | ![Movies](docs/pictures/library.png) |
-| **Downloads:** one small field to search or paste a link. What is downloading, up next and ready, in the same rows | **Library:** posters, whole and without frames |
-| ![Dark](docs/pictures/dark.png) | ![The welcome, with three steps](docs/pictures/welcome.png) |
-| **Dark**, in the same 70s colors | **Welcome:** three short lines |
+| System | Requirements | How |
+| --- | --- | --- |
+| **Umbrel** | umbrelOS, and an external disk with a media folder | Add the community app store below |
+| **Mac, Apple silicon** | macOS 12 or newer, M1 or newer | [Reelhaul-Mac.dmg](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.dmg) |
+| **Mac, Intel** | macOS 12 or newer | [Reelhaul-Mac-Intel.dmg](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.dmg) |
 
-**Sofa mode on the Mac, and the same look on your tablet and phone at home:**
+Each version is complete, and neither needs the other. The [user guide](docs/GUIDE.md) explains every step.
 
-![Home in sofa mode](docs/pictures/sofa.png)
-
-**Music and audiobooks:**
-
-![Music](docs/pictures/music.png)
-
-**On a TV:**
-
-![The page for your other screens](docs/pictures/tv.png)
-
-<p align="center"><img src="docs/pictures/phone.png" width="260" alt="Overview on a phone">&nbsp;&nbsp;&nbsp;<img src="docs/pictures/phone-downloads.png" width="260" alt="Downloads on a phone"></p>
-
-## What it does
-
-- **One library:** movies, TV shows, music and other media in one place, next to your Put.io and Offcloud
-- **Downloads:** search the sources you choose, or paste a magnet link. Everything goes into the right folder
-- **What's on:** a page of posters with what is new and what people watch. Pick one and bring it home. Never a copy filmed in a cinema, never under 720p
-- **Ready to watch:** with Emby connected, Reelhaul checks that a new video opens and is not too short, and only then tells you. If it is faulty, it looks for another version
-- **Schedule and follow:** choose a title that is not available yet, and Reelhaul downloads it when it is. Follow a show, and every new episode downloads by itself. Each title has its own quality, and can go to Put.io or Offcloud instead
-- **Feed:** paste a feed from a site where you follow shows. What appears in it from now on downloads by itself
-- **Watch on a Mac:** press **Sofa mode**, then Play. Only the film, with subtitles when you choose them. It goes on where it stopped, the next episode follows, and AirPlay sends it to an Apple TV, or a Chromecast plays it with your phone as the remote
-- **Watch on other screens:** turn it on, and open reelhaul.local (Mac) or umbrel.local:7336 (Umbrel) on a TV, iPad or phone at home. Your streams are there too. It plays, and takes a magnet link to download at home. Settings and keys stay where they are. The Umbrel plays its own films and those on Put.io. It sends a film as it is when the screen can play it, and makes it fit when it cannot
-- **Music and audiobooks:** they play in Reelhaul, with playlists you make yourself. A book goes on where you stopped
-- **Put.io:** on the Mac, watch what is there without a download, or bring it home
-- **Streams:** paste the link of a list you have. Reelhaul comes without any, and never looks for one. When a stream stops, the next one goes on by itself. Nothing is recorded
-- **Shows by season:** search a show, see what is out, what you have and what comes next. Films that are not out yet can be scheduled
-- **Calendar, Continue watching, Complete the set:** what comes soon, what you were watching, and the missing films of a series you have
-- **Missing episodes:** see the gaps in your shows, each with a download that is ready to add
-- **Cleanup:** see duplicates, watched titles and low quality, and get a better version
-- **Subtitles:** the ones in a download come along, and Emby finds the rest in your languages
-- **No upload:** nothing you download is shared with others, not even while it downloads
-- **VPN:** optional. On Umbrel, downloads stop if it stops. On a Mac, they use the VPN of the Mac
-- **Quiet news:** a dot in the menu and a number on the tab when something is ready. On a Mac, the Dock shows it too, with the download progress
-- **Updates:** Reelhaul tells you when a new version is out. On a Mac, one press updates it
-
-## Install on Umbrel
-
-You need an external disk with a media folder. Emby on the same Umbrel, Put.io and Offcloud are optional.
+### Umbrel
 
 1. In Umbrel, open the App Store, open its menu, and choose **Community App Stores**.
 2. Add `https://github.com/tmumbra/umbrel-reelhaul`, then install **Reelhaul**.
 3. In the app's settings on Umbrel, select your media folder.
-4. Open Reelhaul and connect your accounts in **Settings**:
+4. Open Reelhaul. To download at home, turn on **Download to this Umbrel** in **Settings**, and choose your search sources.
 
-| Account | Where to find the key |
-| --- | --- |
-| Put.io | [app.put.io/oauth](https://app.put.io/oauth): create an app, click its key icon, and copy the OAuth token |
-| Offcloud | [Your account page](https://offcloud.com/#/account), under API Key |
-| Emby | Emby settings, Advanced, API Keys |
+### Mac
 
-5. To download at home, turn on **Download to this Umbrel** in **Settings**, and choose your search sources.
+1. Download the version for your Mac. If you are not sure, open the Apple menu and choose **About This Mac**: **Chip** means Apple silicon, **Processor** means Intel.
+2. Open the file and drag **Reelhaul** onto **Applications**.
+3. Open Reelhaul. The app is not notarized by Apple yet, so macOS stops it the first time. Press **Done**, open **System Settings**, **Privacy & Security**, scroll down, and press **Open Anyway**. This is needed once.
+4. Files are saved in your Downloads folder. To use another folder or disk, open **Settings** and press **Change** under **Home sweet folder**.
 
-## Install on your Mac
+If the app does not open, run this in Terminal. It names the problem in one line.
 
-It runs on macOS 12 or newer, with a download for Apple silicon (M1 or newer) and one for Intel. Not sure which? Apple menu, About This Mac: **Chip** means Apple silicon, **Processor** means Intel. Everything it needs is inside, the player too: no server, and nothing else to install.
+```bash
+/Applications/Reelhaul.app/Contents/MacOS/Reelhaul --check
+```
 
-1. Download Reelhaul for Mac, [Apple silicon](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac.dmg) or [Intel](https://github.com/tmumbra/umbrel-reelhaul/releases/latest/download/Reelhaul-Mac-Intel.dmg). Open it, and drag **Reelhaul** onto **Applications**.
-2. Open Reelhaul. It has no paid Apple certificate, so macOS stops it the first time. Press **Done**, then open **System Settings**, **Privacy & Security**, scroll down, and press **Open Anyway**. This is needed once.
-3. Everything is saved in your Downloads folder. To use another folder or disk, open **Settings** and press **Change** under **Home sweet folder**.
-4. To download, choose your search sources in **Settings**. Put.io, Offcloud and Emby are optional.
+### Accounts
 
-When a new version is out, Overview says so right after you open Reelhaul, and **Update** installs it. Keep Reelhaul in Applications, so it can update itself. **From 2.5.0 or older, download it once more by hand:** the Update button of those versions could stop halfway.
+All accounts are optional. Connect them in **Settings**.
 
-It does not open? Run `/Applications/Reelhaul.app/Contents/MacOS/Reelhaul --check` in Terminal. It says in one line what is wrong.
+| Account | What it adds | Where to find the key |
+| --- | --- | --- |
+| Put.io | Your files there. On the Mac, they also play without a download | [app.put.io/oauth](https://app.put.io/oauth): create an app, click its key icon, and copy the OAuth token |
+| Offcloud | Your files there | [Your account page](https://offcloud.com/#/account), under API Key |
+| Emby | Emby learns about every new file | Emby settings, Advanced, API Keys |
+| Open Subtitles | Subtitles in your languages | A free account |
 
-In the Reelhaul menu, **Open Magnet Links with Reelhaul** brings every magnet link you click to Reelhaul. Nothing starts until you press **Download**. Downloads run while the app is open. You can also build the app yourself with `sh mac/build.sh`.
+## Using Reelhaul
 
-## Good to know
-
-**Folders.** A movie goes into its own folder, and an episode into its show and season. If a name says too little, Reelhaul asks once. You choose the four folders in **Settings**.
-
-**Only what you use.** Put.io, Offcloud and Emby appear once you connect them. Without them, Reelhaul is a download manager.
+**Other screens.** Turn on **Watch on other screens** in **Settings**. Then open `reelhaul.local` (Mac) or `umbrel.local:7336` (Umbrel) in a browser at home. Those screens can play, and add a magnet link. They cannot see your settings or keys.
 
 **Search sources.** Reelhaul comes without any. You choose them from the list of [Prowlarr](https://prowlarr.com), which is part of the app. Download only what you have the right to.
 
-**Speed.** Scheduled means full speed from midnight to 7, and at most 3 MB per second during the day. Up to three downloads run at once. The upload limit is 0, so some people may send to you more slowly.
+**Speed.** Scheduled means full speed from midnight to 7, and at most 3 MB per second during the day. Up to three downloads run at once.
 
-**A faulty download.** It stays on your disk until you delete it. Reelhaul tries up to three versions, then leaves the choice to you.
+**Resources.** The download, search and VPN programs run only while there is work. On Umbrel, they have fixed limits for memory and processor. Work that can wait is done at night, and pauses when the server gets warm.
 
-**Resources.** The engine ([Transmission](https://transmissionbt.com)), the search and the VPN ([Gluetun](https://github.com/qdm12/gluetun)) run only while there is work. On Umbrel they have fixed limits for memory and processor.
+**Updates.** Reelhaul checks GitHub for a new version when it starts and a few times a day. You can turn that off in **Settings**. On a Mac, the app updates itself. On Umbrel, new versions come through the App Store and keep your settings.
 
-**Subtitles.** Connect a free Open Subtitles account in **Settings**, or the one you use in Emby.
+**Uninstalling.** This removes the app and its keys. Your media stays.
 
-**Updates.** Reelhaul checks GitHub when it starts, and a few times a day, for a new version, and nothing else is sent. You can turn that off in **Settings**. On Umbrel, new versions come through the App Store and keep your settings. Uninstalling removes the app and its keys, and your media stays.
+## Privacy and security
 
-## Safety and privacy
+Reelhaul has no server, no accounts and no tracking. We never see what you have or what you watch.
 
-- **Your disk:** a saved file is deleted only when you select it and confirm, and it is never overwritten. If a different file has the same name, the new one gets a number.
-- **Your clouds:** an item is deleted only when you ask. After a download, that happens only when every copied file is on your disk at its full size.
-- **Your keys:** they are stored in a private file on your Umbrel and never shown again. The file is not encrypted. Put.io and Offcloud keys travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust or a private one such as Tailscale.
-- **Watch on other screens:** it is off until you turn it on. It has no password, so everyone in your home can watch while it is on. Never open its port to the internet.
-- **Your live lists:** only you add them. Their links stay on your Mac or Umbrel.
-- **Your VPN:** with a VPN chosen, the engine and the search have no other way out. Without one, others in a download can see your home address.
-- **Who is contacted:** Put.io, Offcloud and your Emby, the sources you search, the trackers and other people of a download, and your VPN. To find missing episodes, the names of your shows go to [TVmaze](https://www.tvmaze.com). You can turn that off in **Settings**. For posters, the short stories and the kind of film on your other screens, titles go to [Wikipedia](https://www.wikipedia.org) and TVmaze. For **What's on**, Reelhaul asks Wikipedia which films are looked up most and TVmaze what is on tonight. With your own [TMDB](https://www.themoviedb.org) key, it asks TMDB instead, and the titles you search there go to TMDB. To check for a new version, Reelhaul asks GitHub twice a day. A feed you paste is read every half hour. For release dates and film series, titles go to [Wikidata](https://www.wikidata.org). The logos of your streams come from the addresses in your own list, and the picture of a live video from YouTube or Twitch. With Open Subtitles connected, the name and a fingerprint of a film go to Open Subtitles. With Watch on other screens on, devices on your home network can watch your films, and nothing else. There is no tracking.
+**Your files**
+
+- A saved file is deleted only when you select it and confirm. No file is ever overwritten.
+- An item in a cloud is deleted only when you ask, and after a download only when every file is on your disk at its full size.
+
+**Your keys**
+
+- Keys are kept in a private file on your own server and never shown again. The file is not encrypted.
+- Keys for Put.io and Offcloud travel only over HTTPS. At home, your browser reaches Umbrel over plain HTTP, so use a network you trust, or a private one such as Tailscale.
+
+**Your home network**
+
+- **Watch on other screens** is off until you turn it on. It has no password, so everyone on your home network can watch while it is on. Never open its port to the internet.
+- With a VPN chosen, downloads and searches have no other way out. Without one, others in a download can see your home address.
+
+**Who Reelhaul contacts**
+
+To do its work, Reelhaul asks other services, directly from your server:
+
+| Service | What it receives | Why |
+| --- | --- | --- |
+| [Wikipedia](https://www.wikipedia.org), [Wikidata](https://www.wikidata.org) | Titles | Posters, stories, release dates, film series, popular films |
+| [TVmaze](https://www.tvmaze.com) | Names of shows | Episode lists, posters, what is on. The search for missing episodes can be turned off |
+| [TMDB](https://www.themoviedb.org) | Titles you search in **What's on** | Only with your own key |
+| Open Subtitles | Your account, and the name and fingerprint of a film | Only when connected |
+| Put.io, Offcloud, Emby | Your key, and what you ask for | Only when connected |
+| GitHub | Nothing about you or your library | To learn about new versions |
+| Search sources, trackers, your VPN | What you search and download | Only when you use them |
+| Addresses in your feeds and stream lists | A request for the feed, stream or logo | Only the ones you add |
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Troubleshooting
 
@@ -149,11 +163,17 @@ Something else? [Open an issue](https://github.com/tmumbra/umbrel-reelhaul/issue
 
 ## More
 
-- [The guide for idiots](docs/GUIDE.md): everything, step by step
-- [Contributing](CONTRIBUTING.md): how the code is organized, tested, and released
-- [Security](SECURITY.md): how to report a security problem
+- [User guide](docs/GUIDE.md)
 - [Changelog](CHANGELOG.md)
+- [How the code is organized and tested](CONTRIBUTING.md)
+- [Third-party software and licenses](THIRD-PARTY.md)
 
-Episode lists come from [TVmaze](https://www.tvmaze.com) (CC BY-SA). This product uses the TMDB API but is not endorsed or certified by TMDB. What is on which service comes from JustWatch.
+## License
 
-[MIT license](LICENSE). Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
+Copyright 2026 tmumbra. Reelhaul is published under the [PolyForm Strict License 1.0.0](LICENSE).
+
+The source code is public so that everyone can read and check it. You may use Reelhaul for personal and other noncommercial purposes. You may not distribute it, change it, or use it commercially.
+
+Reelhaul builds on the work of others, among them FFmpeg, Transmission and Prowlarr. Their names and licenses are in [THIRD-PARTY.md](THIRD-PARTY.md) and in the app, under **Settings**, **End credits**. Episode data comes from TVmaze (CC BY-SA). This product uses the TMDB API but is not endorsed or certified by TMDB. What is on which service comes from JustWatch.
+
+Reelhaul is an independent app. It is not made by or connected with Umbrel, Apple, Emby, Put.io or Offcloud.

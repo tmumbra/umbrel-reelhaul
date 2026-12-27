@@ -67,7 +67,9 @@ class Library(AppTest):
     def test_bad_folder_names_are_refused(self):
         self.connect("putio")
         for name in ("../out", "/etc/../../x", ".hidden", "a/b/c/d/e", "TV/..", "a//b"):
-            code, _ = self.post("/api/pull", {"items": [{"key": "putio:3", "dest": name}], "delete": False})
+            code, _ = self.post(
+                "/api/pull", {"items": [{"key": "putio:3", "dest": name}], "delete": False}
+            )
             self.assertEqual(code, 400, name)
 
     def test_file_names_cannot_escape(self):

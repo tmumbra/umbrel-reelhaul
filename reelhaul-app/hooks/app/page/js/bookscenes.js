@@ -1,14 +1,18 @@
-// The wide pictures of the audiobooks, 16 by 9: in colour on a card, and in black and white across the whole screen. Only the classics have one; every other book gets a scene by its title.
+// The wide pictures of the audiobooks, 16 by 9: in colour on a card, and in black and white across
+// the whole screen. Only the classics have one; every other book gets a scene by its title.
 const T = '#17a090', R = '#e63e25', O = '#ff8420', Y = '#ffc52e', D = '#2b150d', C = '#fdf0d3';
 const many = (n, draw) => Array.from({length: n}, (_, i) => draw(i)).join('');
 const grade = (id, ...stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
 const glow = (id, c) => `<radialGradient id="${id}"><stop offset="0" stop-color="${c}" stop-opacity=".9"/><stop offset=".45" stop-color="${c}" stop-opacity=".28"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
 const sky = id => `<path fill="url(#${id})" d="M0 0h1600v900H0z"/>`;
 const stars = n => many(n, i => `<circle cx="${(i * 397 + i * i * 53) % 1600}" cy="${(i * 173 + i * i * 37) % 520}" r="${1 + (i % 3) * .8}" fill="${C}" opacity="${.35 + (i % 4) * .15}"/>`);
-const disc = (x, y, r, colors, step) => colors.map((c, i) => `<circle cx="${x}" cy="${y}" r="${r - i * step}" fill="${c}"/>`).join('');
-const waves = (y, c, high = 16, shift = 0) => `<path fill="${c}" d="M${-200 + shift} ${y}${`q50 ${-high} 100 0t100 0`.repeat(10)}V900H-200z"/>`;
+const disc = (x, y, r, colors, step) =>
+  colors.map((c, i) => `<circle cx="${x}" cy="${y}" r="${r - i * step}" fill="${c}"/>`).join('');
+const waves = (y, c, high = 16, shift = 0) =>
+  `<path fill="${c}" d="M${-200 + shift} ${y}${`q50 ${-high} 100 0t100 0`.repeat(10)}V900H-200z"/>`;
 const bat = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" fill="#0c0503" d="M-50 0C-40-22-20-26-10-10l5-16 5 9 5-9 5 16c10-16 30-12 40 10-14-7-23-3-29 10-7-9-13-6-21 14-8-20-14-23-21-14-6-13-15-17-29-10z"/>`;
-const cloud = (x, y, s, c = C, o = .85) => `<path transform="translate(${x} ${y}) scale(${s})" fill="${c}" opacity="${o}" d="M0 0h230a34 34 0 0 0-30-34 52 52 0 0 0-92-26 42 42 0 0 0-66 26A30 30 0 0 0 0 0z"/>`;
+const cloud = (x, y, s, c = C, o = .85) =>
+  `<path transform="translate(${x} ${y}) scale(${s})" fill="${c}" opacity="${o}" d="M0 0h230a34 34 0 0 0-30-34 52 52 0 0 0-92-26 42 42 0 0 0-66 26A30 30 0 0 0 0 0z"/>`;
 
 const SCENES = {
   // a ship before a sun as large as the sea
@@ -73,6 +77,7 @@ const SCENES = {
     <g transform="translate(120 690)"><g fill="#8a4a2c"><path d="M-160 60h1700v30H-160z"/>${many(14, i => `<path d="M${-130 + i * 120} 84h26v160h-26z"/>`)}</g><g fill="${D}"><path d="M420 4h96v-34h-12v-14h64v14h-12v34h30l26 40v16H420zM300-2h104v62H300zM170-2h116v62H170zM40-2h116v62H40z"/>${[60, 130, 190, 262, 320, 384, 440, 490, 556].map(x => `<circle cx="${x}" cy="60" r="15"/>`).join('')}</g><g fill="${Y}">${[56, 92, 128, 186, 222, 256, 316, 350, 384].map(x => `<path d="M${x - 8} 12h20v20h-20z"/>`).join('')}</g>${cloud(330, -58, .8, '#fff', .8)}${cloud(150, -100, 1, '#fff', .55)}</g>
     <path fill="#1f5c4e" d="M0 850c260-50 520-30 800-20s560-30 800 0v70H0z"/>`,
 };
+
 export function drawScene(id) {
   const holder = document.createElement('template');
   holder.innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${SCENES[id]}</svg>`;

@@ -9,7 +9,8 @@ from .names import PLAIN, folder_name, norm
 from .net import Problem
 from .state import config, jobs, load, lock, problems, save_config, save_videos, videos, view
 
-SHOWN = ("kind", "title", "year", "season", "episode", "extra", "ask")  # what a video is, for the page
+# what a video is, for the page
+SHOWN = ("kind", "title", "year", "season", "episode", "extra", "ask")
 
 _refreshing = threading.Lock()
 _looked = [0]  # when a screen asked for news from Put.io
@@ -48,13 +49,21 @@ def forget(source):
 
 
 def suggest_all():
-    """Identify everything in the clouds and on the disk together, so one show has one name everywhere."""
+    """Identify everything in the clouds and on the disk together, so one show has one name
+    everywhere.
+    """
     with lock:
         rows, at_home = list(videos.values()), library.found["videos"]
         whats = {}
         for source in CLOUDS:
-            mine = [(row, library.videos_of(row)) for row in rows if row["source"] == source and not _plain_kind(row)]
-            found = iter(library.identify_files([video for _, inside in mine for video in inside], source))
+            mine = [
+                (row, library.videos_of(row))
+                for row in rows
+                if row["source"] == source and not _plain_kind(row)
+            ]
+            found = iter(
+                library.identify_files([video for _, inside in mine for video in inside], source)
+            )
             whats.update({row["key"]: [next(found) for _ in inside] for row, inside in mine})
         for row in rows:
             moved = config["moved"].get(row["key"])
@@ -70,7 +79,9 @@ def suggest_all():
                 library.suggest_plain(row, _plain_kind(row))
         _note_copies(rows)
         _local[:] = [dict(video, **library.shown_as([what])) for video, what in zip(at_home, local)]
-        _local.extend(dict(row, year="", season=0, episode=0, ask="") for row in library.found["others"])
+        _local.extend(
+            dict(row, year="", season=0, episode=0, ask="") for row in library.found["others"]
+        )
         view["version"] += 1
         save_videos()
 
@@ -92,7 +103,10 @@ def move(keys, kind):
         if kind in ("movie", "tv") and any(row.get("plain") for row in rows):
             raise Problem("There is no film in it, so it can only be Music, Audiobooks or Other")
         before = config["moved"]
-        config["moved"] = dict({key: value for key, value in before.items() if key in videos}, **{row["key"]: kind for row in rows})
+        config["moved"] = dict(
+            {key: value for key, value in before.items() if key in videos},
+            **{row["key"]: kind for row in rows}
+        )
         try:
             save_config()
         except Problem:
@@ -139,7 +153,9 @@ def delete(keys):
         rows = [videos.get(key) for key in keys if not key.startswith("local:")]
         if None in rows:
             raise Problem("The list has changed. Select the items again.")
-        busy = {job["row"]["key"] for job in jobs.values() if job["state"] in ("queued", "downloading")}
+        busy = {
+            job["row"]["key"] for job in jobs.values() if job["state"] in ("queued", "downloading")
+        }
         if any(row["key"] in busy for row in rows):
             raise Problem("It is downloading right now. Remove the download first.")
     try:
@@ -156,7 +172,9 @@ def delete(keys):
 
 def _delete_from_cloud(row):
     cloud = CLOUDS[row["source"]]
-    reason = cloud.delete(row, [{"id": file_id} for file_id in [row["id"]] + row.get("subtitles", [])])
+    reason = cloud.delete(
+        row, [{"id": file_id} for file_id in [row["id"]] + row.get("subtitles", [])]
+    )
     if reason:
         raise Problem("%s did not delete %s (%s)" % (cloud.NAME, row["name"], reason))
     with lock:
@@ -168,7 +186,11 @@ def for_page():
         rows = [(str(row["created"]), _for_page(row)) for row in videos.values()]
         rows += _at_home([row for _, row in rows])
         rows.sort(key=lambda pair: pair[0], reverse=True)
-        return {"version": view["version"], "folders": library.found["folders"], "files": [row for _, row in rows]}
+        return {
+            "version": view["version"],
+            "folders": library.found["folders"],
+            "files": [row for _, row in rows],
+        }
 
 
 def at_home():
@@ -178,16 +200,28 @@ def at_home():
 
 
 def away():
-    """What can be played straight from Put.io, for whoever connected it. A film that is on the disk too counts once, as the one on the disk."""
+    """What can be played straight from Put.io, for whoever connected it. A film that is on the disk
+    too counts once, as the one on the disk.
+    """
     if not config["putio_key"]:
         return []
     with lock:
-        return [dict(row, file=row["key"]) for row in videos.values() if row["source"] == "putio" and row["ready"] and not _plain_kind(row)
-                and not row.get("have") and not row.get("copy") and row.get("kind") in ("movie", "tv", "other")]
+        return [
+            dict(row, file=row["key"])
+            for row in videos.values()
+            if row["source"] == "putio"
+            and row["ready"]
+            and not _plain_kind(row)
+            and not row.get("have")
+            and not row.get("copy")
+            and row.get("kind") in ("movie", "tv", "other")
+        ]
 
 
 def look_away():
-    """A screen shows what there is. When nobody opened Reelhaul for a while, Put.io is asked again, and the screen does not wait for it."""
+    """A screen shows what there is. When nobody opened Reelhaul for a while, Put.io is asked again,
+    and the screen does not wait for it.
+    """
     if not config["putio_key"] or time.time() - max(view["checked"], _looked[0]) < 600:
         return
     _looked[0] = time.time()
@@ -195,7 +229,9 @@ def look_away():
 
 
 def look(sure=False):
-    """Somebody opened Reelhaul on the television, or pressed "Jiggle the antenna": look on the disk and at Put.io now, and say under which number the list is."""
+    """Somebody opened Reelhaul on the television, or pressed "Jiggle the antenna": look on the disk
+    and at Put.io now, and say under which number the list is.
+    """
     if time.time() - view["checked"] > (5 if sure else 60):  # five televisions at once are one look
         _looked[0] = time.time()
         refresh("putio")
@@ -209,7 +245,10 @@ def marked():
 
 
 def _same(row):
-    return row["kind"], norm(row["title"]), row["year"], row["season"], row["episode"], norm(row["extra"])
+    return (
+        row["kind"], norm(row["title"]), row["year"], row["season"], row["episode"],
+        norm(row["extra"])
+    )
 
 
 def _at_home(in_clouds):
@@ -220,11 +259,28 @@ def _at_home(in_clouds):
     for row in marked():
         twin, known = cloud.get(_same(row)), emby.find(row["file"])
         yield row["created"], dict(
-            {name: row[name] for name in SHOWN + ("quality", "low", "worse", "watched")}, key="local:" + row["file"], source="Local", name=row["name"], parent="",
-            size=row["size"], minutes=preview.minutes(row["file"]), seen="local:" + row["file"] in seen, ready=False, videos=1, to="/".join(row["path"]), why="", have=True, copies=1, copy=False,
-            picture=bool(known or twin and twin["picture"]), picture_of="" if known or not twin else twin["key"],
-            play={"id": known["id"], "server": known["server"]} if known else None, in_cloud=bool(twin),
-            path=row["path"], path_names=row["path"])
+            {name: row[name] for name in SHOWN + ("quality", "low", "worse", "watched")},
+            key="local:" + row["file"],
+            source="Local",
+            name=row["name"],
+            parent="",
+            size=row["size"],
+            minutes=preview.minutes(row["file"]),
+            seen="local:" + row["file"] in seen,
+            ready=False,
+            videos=1,
+            to="/".join(row["path"]),
+            why="",
+            have=True,
+            copies=1,
+            copy=False,
+            picture=bool(known or twin and twin["picture"]),
+            picture_of="" if known or not twin else twin["key"],
+            play={"id": known["id"], "server": known["server"]} if known else None,
+            in_cloud=bool(twin),
+            path=row["path"],
+            path_names=row["path"],
+        )
 
 
 def _for_page(row):
@@ -232,7 +288,21 @@ def _for_page(row):
     usable = row["ready"] and inside != []
     why = row.get("why", "") if usable else "No video files" if row["ready"] else "Not ready yet"
     return dict(
-        {name: row[name] for name in SHOWN}, key=row["key"], source=CLOUDS[row["source"]].NAME, name=row["name"],
-        parent=row["parent"], size=row["size"], ready=usable, videos=len(inside or [1]), to=row["to"], why=why,
-        have=row["have"], copies=row["copies"], copy=row["copy"], picture=bool(row.get("picture")),
-        plain=bool(row.get("plain")), path=row.get("path", []), path_names=[folder_name(name) for name in row.get("path", [])])
+        {name: row[name] for name in SHOWN},
+        key=row["key"],
+        source=CLOUDS[row["source"]].NAME,
+        name=row["name"],
+        parent=row["parent"],
+        size=row["size"],
+        ready=usable,
+        videos=len(inside or [1]),
+        to=row["to"],
+        why=why,
+        have=row["have"],
+        copies=row["copies"],
+        copy=row["copy"],
+        picture=bool(row.get("picture")),
+        plain=bool(row.get("plain")),
+        path=row.get("path", []),
+        path_names=[folder_name(name) for name in row.get("path", [])],
+    )

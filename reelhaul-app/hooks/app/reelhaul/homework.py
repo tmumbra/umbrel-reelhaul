@@ -1,8 +1,12 @@
 """Learns where the tune of a series begins and ends, so one press goes over it.
 
-A film that says it itself, in its chapters, is believed at once. For the rest, Reelhaul listens to a few minutes of every episode and compares
-them, see tunes.py. An Umbrel does this at night, one episode at a time, and only while it is cool. Somebody who already watches does
-not wait for the night: then only this episode and the ones beside it are looked at, which takes about a second."""
+A film that says it itself, in its chapters, is believed at once. For the rest, Reelhaul listens to
+a few minutes of every episode and compares
+them, see tunes.py. An Umbrel does this at night, one episode at a time, and only while it is cool.
+Somebody who already watches does
+not wait for the night: then only this episode and the ones beside it are looked at, which takes
+about a second.
+"""
 import hashlib
 import os
 import re
@@ -20,7 +24,8 @@ BESIDE = 3              # episodes that one is compared with
 NIGHT = range(2, 7)     # the hours for an Umbrel
 FILE = "tunes.json"
 _REST = 4               # seconds between two episodes, so nothing ever gets warm
-_known = {}             # file -> {"at": when it was changed, "head", "tail": numbers as text, "skip": [...] or None}
+# file -> {"at": when it was changed, "head", "tail": numbers as text, "skip": [...] or None}
+_known = {}
 _ready = threading.Event()
 _turn = threading.Lock()  # one at a time
 _wanted = set()
@@ -44,10 +49,20 @@ def _changed(file):
 def chapters(said):
     """What a film says about itself: its chapters, as ffmpeg writes them down."""
     found = []
-    for begin, end, name in re.findall(r"Chapter #\d+:\d+: start (-?\d+(?:\.\d+)?), end (\d+(?:\.\d+)?)[ \t]*(?:\n\s+Metadata:\s*\n\s+title\s+: ([^\n]*))?", said):
+    for begin, end, name in re.findall(
+        r"Chapter #\d+:\d+: start (-?\d+(?:\.\d+)?), end (\d+(?:\.\d+)?)[ \t]*(?:\n\s+Metadata:\s*\n\s+title\s+: ([^\n]*))?",
+        said,
+    ):
         name = name.strip().lower()
-        what = "recap" if re.search(r"\brecap\b|previously", name) else "tune" if re.search(r"\bintro\b|\bopening\b|title sequence|main title|\bop\b", name) \
-            else "end" if re.search(r"\bcredits\b|\bending\b|\boutro\b|\bed\b", name) else ""
+        what = (
+            "recap"
+            if re.search(r"\brecap\b|previously", name)
+            else "tune"
+            if re.search(r"\bintro\b|\bopening\b|title sequence|main title|\bop\b", name)
+            else "end"
+            if re.search(r"\bcredits\b|\bending\b|\boutro\b|\bed\b", name)
+            else ""
+        )
         begin, end = max(0, float(begin)), float(end)
         if what and "opening credits" in name:
             what = "tune"
@@ -61,12 +76,29 @@ def _season(file, rows):
     mine = next((row for row in rows if row["file"] == file), None)
     if not mine:
         return []
-    same = [row for row in rows if row["file"] != file and row["season"] == mine["season"] and norm(row["title"]) == norm(mine["title"]) and row["episode"] != mine["episode"]]
-    return [row["file"] for row in sorted(same, key=lambda row: abs(row["episode"] - mine["episode"]))]
+    same = [
+        row
+        for row in rows
+        if row["file"] != file
+        and row["season"] == mine["season"]
+        and norm(row["title"]) == norm(mine["title"])
+        and row["episode"] != mine["episode"]
+    ]
+    return [
+        row["file"] for row in sorted(same, key=lambda row: abs(row["episode"] - mine["episode"]))
+    ]
 
 
 def _episodes():
-    return [row for row in catalog.at_home() if row["kind"] == "tv" and row["episode"] and not row["extra"] and not row.get("worse") and ext_of(row["file"]) in VIDEO]
+    return [
+        row
+        for row in catalog.at_home()
+        if row["kind"] == "tv"
+        and row["episode"]
+        and not row["extra"]
+        and not row.get("worse")
+        and ext_of(row["file"]) in VIDEO
+    ]
 
 
 def _pack(sound):
@@ -74,7 +106,11 @@ def _pack(sound):
 
 
 def _place(file):
-    return os.path.join(watch.STATE_DIR, "tunes", hashlib.sha256(("%s|%d" % (file, _changed(file))).encode()).hexdigest()[:20])
+    return os.path.join(
+        watch.STATE_DIR,
+        "tunes",
+        hashlib.sha256(("%s|%d" % (file, _changed(file))).encode()).hexdigest()[:20],
+    )
 
 
 def _heard(file):
@@ -94,16 +130,25 @@ def _heard(file):
         return [], [], 0
     head, tail = min(HEAD, long * .45), min(TAIL, long * .3)
     begins = round(long - tail - 3, 1)
-    first, last = tunes.listen(watch.FFMPEG, path, 0, head), tunes.listen(watch.FFMPEG, path, begins, tail)
+    first, last = tunes.listen(watch.FFMPEG, path, 0, head), tunes.listen(
+        watch.FFMPEG, path, begins, tail
+    )
     os.makedirs(os.path.dirname(place), exist_ok=True)
     with open(place + ".new", "wb") as f:
-        f.write(int(begins * 10).to_bytes(4, "little") + len(first).to_bytes(4, "little") + _pack(first) + _pack(last))
+        f.write(
+            int(begins * 10).to_bytes(4, "little")
+            + len(first).to_bytes(4, "little")
+            + _pack(first)
+            + _pack(last)
+        )
     os.replace(place + ".new", place)
     return first, last, begins
 
 
 def _best(runs):
-    """What most neighbours agree about: [(begin, end)] of one neighbour each, the longest that is confirmed, or simply the longest."""
+    """What most neighbours agree about: [(begin, end)] of one neighbour each, the longest that is
+    confirmed, or simply the longest.
+    """
     if not runs:
         return None
     def friends(run):
@@ -127,9 +172,21 @@ def learn(file, beside=None, seasons=None):
             endings += tunes.shared(tail, their_tail)[:1] if tail and their_tail else []
         opening, ending = _best(openings), _best(endings)
         if opening:
-            found.append({"what": "tune", "from": round(max(0, opening[0] / 10), 1), "to": round(opening[1] / 10 - .4, 1)})
+            found.append(
+                {
+                    "what": "tune",
+                    "from": round(max(0, opening[0] / 10), 1),
+                    "to": round(opening[1] / 10 - .4, 1),
+                }
+            )
         if ending:
-            found.append({"what": "end", "from": round(begins + ending[0] / 10, 1), "to": round(begins + ending[1] / 10, 1)})
+            found.append(
+                {
+                    "what": "end",
+                    "from": round(begins + ending[0] / 10, 1),
+                    "to": round(begins + ending[1] / 10, 1),
+                }
+            )
         with lock:
             _known[file] = {"at": _changed(file), "near": len(near), "skip": found}
             save(FILE, _known)
@@ -139,16 +196,26 @@ def learn(file, beside=None, seasons=None):
 def skip(key, said=()):
     """[{"what", "from", "to"}] for the player. What the film says itself comes first."""
     _load()
-    found = {part["what"]: part for part in (_known.get(key[6:], {}).get("skip") or [] if key.startswith("local:") else [])}
+    found = {
+        part["what"]: part
+        for part in (_known.get(key[6:], {}).get("skip") or [] if key.startswith("local:") else [])
+    }
     found.update({part["what"]: part for part in said})
     return sorted(found.values(), key=lambda part: part["from"])
 
 
 def soon(key):
-    """Somebody watches this episode now. If nobody listened to it yet, that happens quietly, a moment after the film began."""
+    """Somebody watches this episode now. If nobody listened to it yet, that happens quietly, a
+    moment after the film began.
+    """
     _load()
     file = key[6:]
-    if not key.startswith("local:") or not watch.ready() or file in _wanted or _known.get(file, {}).get("at") == _changed(file):
+    if (
+        not key.startswith("local:")
+        or not watch.ready()
+        or file in _wanted
+        or _known.get(file, {}).get("at") == _changed(file)
+    ):
         return
     rows = _episodes()
     near = _season(file, rows)[:BESIDE - 1]
@@ -169,7 +236,9 @@ def soon(key):
 
 
 def _next():
-    """The next episode nobody listened to: the newest first. A season grows, so one that had fewer neighbours is looked at again."""
+    """The next episode nobody listened to: the newest first. A season grows, so one that had fewer
+    neighbours is looked at again.
+    """
     rows = sorted(_episodes(), key=lambda row: str(row["created"]), reverse=True)
     for row in rows:
         near = len(_season(row["file"], rows)[:BESIDE])
@@ -200,7 +269,13 @@ def worker():
     while True:
         pause = 600
         try:
-            if watch.ready() and not library.problem() and (paths.ON_MAC or time.localtime().tm_hour in NIGHT) and calm.rested() and not watch.busy():
+            if (
+                watch.ready()
+                and not library.problem()
+                and (paths.ON_MAC or time.localtime().tm_hour in NIGHT)
+                and calm.rested()
+                and not watch.busy()
+            ):
                 file, rows = _next()
                 if file:
                     pause = _REST

@@ -1,6 +1,7 @@
 """Tells the user when a newer Reelhaul is out.
 
-Right after the start, and every six hours, it reads the latest release of the public project on GitHub. Nothing about the user is sent:
+Right after the start, and every six hours, it reads the latest release of the public project on
+GitHub. Nothing about the user is sent:
 the request carries no key, no name and no list of files. The user can turn this off in Settings.
 """
 import json
@@ -13,9 +14,12 @@ from . import __version__, errands, home, paths, remote, sending, watch
 from .net import NO_ANSWER, Problem, open_file
 from .state import config, jobs
 
-LATEST = os.environ.get("UPDATES_URL", "https://api.github.com/repos/tmumbra/umbrel-reelhaul/releases/latest")
+LATEST = os.environ.get(
+    "UPDATES_URL", "https://api.github.com/repos/tmumbra/umbrel-reelhaul/releases/latest"
+)
 PAGE = os.environ.get("UPDATES_PAGE", "https://github.com/tmumbra/umbrel-reelhaul/releases/latest")
-FIRST_LOOK = float(os.environ.get("UPDATES_FIRST_SECONDS", "3"))  # after a start, so the page comes first
+# after a start, so the page comes first
+FIRST_LOOK = float(os.environ.get("UPDATES_FIRST_SECONDS", "3"))
 EVERY = float(os.environ.get("UPDATES_EVERY_SECONDS", str(6 * 3600)))
 _CALM = 900  # seconds without a film or a song for anybody
 AGAIN = 300  # seconds until the next try when GitHub did not answer
@@ -38,13 +42,23 @@ def newer():
 
 
 def is_quiet():
-    """Whether Reelhaul can close for a moment without anybody noticing: nobody watches or listens, and nothing is on its way."""
-    return not (time.time() - sending.last[0] < _CALM or watch._open or remote.now() or any(job["state"] in ("queued", "downloading") for job in jobs.values())
-                or any(item["state"] in home.ACTIVE for item in home.home.values()) or any(errand["state"] in errands.GOING for errand in errands.for_page()))
+    """Whether Reelhaul can close for a moment without anybody noticing: nobody watches or listens,
+    and nothing is on its way.
+    """
+    return not (
+        time.time() - sending.last[0] < _CALM
+        or watch._open
+        or remote.now()
+        or any(job["state"] in ("queued", "downloading") for job in jobs.values())
+        or any(item["state"] in home.ACTIVE for item in home.home.values())
+        or any(errand["state"] in errands.GOING for errand in errands.for_page())
+    )
 
 
 def _latest():
-    """GitHub answers this only so many times an hour for one address. After that, the page of the newest release tells its number too."""
+    """GitHub answers this only so many times an hour for one address. After that, the page of the
+    newest release tells its number too.
+    """
     try:
         with open_file(LATEST) as answer:
             return json.loads(answer.read(1 << 20))

@@ -44,6 +44,9 @@ export function confirmDelete(what, where, yes, more = '') {
     await attempt(yes);
     byId('dialog').close();
   });
-  ask(`Delete ${what}?`, make('p', 'dim', `Gone from ${where} for good. No bin, no time machine.${more}`), make('div', 'pair', no, go));
+  ask(
+    `Delete ${what}?`, make('p', 'dim', `Gone from ${where} for good. No bin, no time machine.${more}`),
+    make('div', 'pair', no, go)
+  );
   no.focus();
 }

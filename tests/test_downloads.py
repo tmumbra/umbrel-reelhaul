@@ -49,18 +49,27 @@ class PullOnly(AppTest):
         _, answer = self.post("/api/pull", {"items": [{"key": "putio:3"}], "delete": False})
         self.until(lambda: self.get("/api/status")["jobs"][0]["error"])
         self.services.down = False
-        self.assertEqual(self.until(lambda: self.finished(answer["jobs"][0]["id"]))["state"], "done")
+        self.assertEqual(
+            self.until(lambda: self.finished(answer["jobs"][0]["id"]))["state"], "done"
+        )
 
     def test_subtitles_go_beside_their_own_movie(self):
         self.services.offcloud = {"two": ("Two films", [
             ("First.Film.2001.mkv", EPISODE), ("Second.Film.2002.mkv", EPISODE + b"2"),
             ("Second.Film.2002.en.srt", SUBTITLE)])}
-        self.services.putio = {f["id"]: f for f in (
-            putio_file(31, "Film 1.mkv", EPISODE), putio_file(32, "Film 10.srt", SUBTITLE, 0, "TEXT"))}
+        self.services.putio = {
+            f["id"]: f
+            for f in (
+                putio_file(31, "Film 1.mkv", EPISODE),
+                putio_file(32, "Film 10.srt", SUBTITLE, 0, "TEXT"),
+            )
+        }
         self.connect("offcloud", "putio")
         self.pull("offcloud:two")
         self.assertEqual(self.read("Movies/Second Film (2002)/Second.Film.2002.en.srt"), SUBTITLE)
-        self.assertEqual(len(self.pull("putio:31")["files"]), 1, "Film 10.srt belongs to another film")
+        self.assertEqual(
+            len(self.pull("putio:31")["files"]), 1, "Film 10.srt belongs to another film"
+        )
 
     def test_the_same_video_cannot_be_queued_twice(self):
         self.connect("putio")
@@ -93,7 +102,9 @@ class PullOnly(AppTest):
             self.assertIn("could not save", answer["error"])
         finally:
             os.chmod(self.state, 0o700)
-        self.assertEqual(self.pull("putio:3")["state"], "done", "the app must keep working afterwards")
+        self.assertEqual(
+            self.pull("putio:3")["state"], "done", "the app must keep working afterwards"
+        )
 
     @unittest.skipIf(os.geteuid() == 0, "root can write anywhere")
     def test_try_again_does_not_start_when_the_app_cannot_remember_it(self):
@@ -113,7 +124,11 @@ class PullOnly(AppTest):
         self.connect()
         calls = len(self.services.calls)
         time.sleep(3)
-        self.assertEqual([call for call in self.services.calls[calls:] if "/releases/latest" not in str(call)], [])  # it may only ask for a newer Reelhaul
+        # it may only ask for a newer Reelhaul
+        self.assertEqual(
+            [call for call in self.services.calls[calls:] if "/releases/latest" not in str(call)],
+            [],
+        )
         self.assertEqual(videos_in(self.library), [])
 
     def test_a_restart_remembers_and_repeats_nothing(self):
@@ -134,7 +149,9 @@ class PullAndDelete(AppTest):
         self.connect("putio")
         job = self.pull("putio:3", delete=True)
         self.assertTrue(job["gone"])
-        self.assertEqual(self.services.deleted, [("3", 1)], "it must be on the disk before the delete")
+        self.assertEqual(
+            self.services.deleted, [("3", 1)], "it must be on the disk before the delete"
+        )
         self.assertEqual(self.read("TV/Cool Show/Season 02/Cool.Show.S02E03.mkv"), EPISODE)
         self.assertNotIn("putio:3", self.files())
 
@@ -154,7 +171,9 @@ class PullAndDelete(AppTest):
     def test_two_files_with_one_name_are_both_saved(self):
         one, two = os.urandom(5000), os.urandom(5000)
         for paths in (("Disc1/movie.mkv", "Disc2/movie.mkv"), ("movie.mkv", "movie.mkv")):
-            self.services.offcloud = {"discs": ("Discs.%d" % len(paths[0]), list(zip(paths, (one, two))))}
+            self.services.offcloud = {
+                "discs": ("Discs.%d" % len(paths[0]), list(zip(paths, (one, two))))
+            }
             self.connect("offcloud")
             job = self.pull("offcloud:discs", delete=True, dest="Discs %d" % len(paths[0]))
             self.assertTrue(job["gone"])
@@ -182,7 +201,9 @@ class PullAndDelete(AppTest):
         for code, state in ((400, "done"), (503, "error")):
             self.services.not_listed["dir"] = (code, {"url": link})
             self.connect("offcloud")
-            self.assertEqual(self.pull("offcloud:dir", delete=True, dest="Code %d" % code)["state"], state)
+            self.assertEqual(
+                self.pull("offcloud:dir", delete=True, dest="Code %d" % code)["state"], state
+            )
             self.assertEqual(self.services.deleted, [])
 
     def test_a_video_without_a_link_stays(self):
@@ -212,7 +233,8 @@ class PullAndDelete(AppTest):
         path = os.path.join(self.state, "jobs.json")
         with open(path) as f:
             jobs = json.load(f)
-        jobs[job["id"]].update(state="downloading", gone=False)  # as if the power went out right there
+        # as if the power went out right there
+        jobs[job["id"]].update(state="downloading", gone=False)
         with open(path, "w") as f:
             json.dump(jobs, f)
         self.start()
@@ -280,7 +302,9 @@ class DiskTrouble(unittest.TestCase):
         self.assertEqual(downloads._usable_bytes(self.part, 1000), 0)
 
     def test_a_failed_move_leaves_no_empty_file(self):
-        for error, expected in ((OSError(errno.EIO, "I/O error"), OSError), (OSError(errno.EXDEV, "link"), Problem)):
+        for error, expected in (
+            (OSError(errno.EIO, "I/O error"), OSError), (OSError(errno.EXDEV, "link"), Problem)
+        ):
             with mock.patch("os.replace", side_effect=error), self.assertRaises(expected):
                 library.place(self.part, os.path.join(self.folder, "Film.mkv"))
             self.assertEqual(os.listdir(self.folder), ["x.part"])

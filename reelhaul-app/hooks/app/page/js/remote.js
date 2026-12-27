@@ -8,7 +8,8 @@ import {store} from './store.js';
 export const clock = seconds => {
   const all = Math.max(0, Math.floor(seconds || 0));
   const [hours, minutes, rest] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
-  return (hours ? `${hours}:${String(minutes).padStart(2, '0')}` : minutes) + ':' + String(rest).padStart(2, '0');
+  return (hours ? `${hours}:${String(minutes).padStart(2, '0')}` : minutes) + ':'
+      + String(rest).padStart(2, '0');
 };
 
 /** A thin line to slide on. `slide` is called while it moves, and `set` when it is let go. */
@@ -50,16 +51,27 @@ export function remoteCard() {
     element.setAttribute('aria-label', label);
     return element;
   };
-  const at = () => Math.min(now.duration || 1e9, now.at + (now.paused || now.state !== 'playing' ? 0 : (Date.now() - since) / 1000));
-  const title = make('b'), said = make('p', 'dim'), passed = make('span', 'dim'), left = make('span', 'dim');
-  const line = slider('Place in the film', part => ((now.at = part * now.duration), (since = Date.now()), order('seek', now.at)), part => (passed.textContent = clock(part * now.duration)));
+  const at = () => Math.min(
+    now.duration || 1e9,
+    now.at + (now.paused || now.state !== 'playing' ? 0 : (Date.now() - since) / 1000)
+  );
+  const title = make('b'), said = make('p', 'dim'), passed = make('span', 'dim'),
+        left = make('span', 'dim');
+  const line = slider(
+    'Place in the film',
+    part => ((now.at = part * now.duration), (since = Date.now()), order('seek', now.at)),
+    part => (passed.textContent = clock(part * now.duration))
+  );
   const play = press('pause', 'Pause', () => {
     order(now.paused ? 'play' : 'pause');
   });
   const sound = slider('Volume', part => order('volume', part));
   sound.classList.add('sound');
   const stop = press('close', 'Stop', () => order('stop').then(() => show(null)));
-  const move = make('div', 'moves', press('back10', '10 seconds back', () => jump(-10)), play, press('ahead10', '10 seconds ahead', () => jump(10)));
+  const move = make(
+    'div', 'moves', press('back10', '10 seconds back', () => jump(-10)), play,
+    press('ahead10', '10 seconds ahead', () => jump(10))
+  );
   const jump = by => {
     now.at = Math.max(0, at() + by);
     since = Date.now();
@@ -89,7 +101,10 @@ export function remoteCard() {
     const file = store.files.find(each => each.key === now.key);
     if (drawn !== now.title + now.key + !file) {
       drawn = now.title + now.key + !file;
-      card.replaceChildren(cover('mini', file?.title || now.title, file ? [file] : [], file), make('div', 'grow', title, said), move, sound, stop, place);
+      card.replaceChildren(
+        cover('mini', file?.title || now.title, file ? [file] : [], file),
+        make('div', 'grow', title, said), move, sound, stop, place
+      );
     }
     title.textContent = now.title;
     said.textContent = now.said || (now.where === 'cast' ? `On ${now.screen}` : 'On the Mac');

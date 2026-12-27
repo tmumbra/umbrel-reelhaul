@@ -29,8 +29,18 @@ class Plan(unittest.TestCase):
         self.now = time.time()
 
     def plan(self, answer, last=(1, 2), created=0, **more):
-        wish = dict(schedule._wish("Some Show", "tv", ""), last=list(last), created=self.now - created, **more)
-        with mock.patch.object(titles, "show", side_effect=answer if isinstance(answer, Exception) else None, return_value=answer):
+        wish = dict(
+            schedule._wish("Some Show", "tv", ""),
+            last=list(last),
+            created=self.now - created,
+            **more
+        )
+        with mock.patch.object(
+            titles,
+            "show",
+            side_effect=answer if isinstance(answer, Exception) else None,
+            return_value=answer,
+        ):
             plan = schedule._plan(wish)
         return plan, plan["next"] - time.time()
 
@@ -52,8 +62,12 @@ class Plan(unittest.TestCase):
         premiere = self.now + 30 * DAY
         self.assertEqual(self.plan(show((1, 3, 1000), (2, 1, premiere)))[0]["date"], premiere)
         aired = self.now - 20 * DAY  # it came while the show was followed, and is not found yet
-        self.assertEqual(self.plan(show((1, 3, aired), (2, 1, premiere)), created=60 * DAY)[0]["date"], aired)
-        self.assertEqual(self.plan(show((1, 3, 1000), (2, 1, self.now - 60)), created=60 * DAY)[0]["pace"], HOUR)
+        self.assertEqual(
+            self.plan(show((1, 3, aired), (2, 1, premiere)), created=60 * DAY)[0]["date"], aired
+        )
+        self.assertEqual(
+            self.plan(show((1, 3, 1000), (2, 1, self.now - 60)), created=60 * DAY)[0]["pace"], HOUR
+        )
 
     def test_once_a_day_when_nobody_knows(self):
         self.assertEqual(self.plan(show((1, 1, 1)))[0]["pace"], DAY)
@@ -67,8 +81,14 @@ class Plan(unittest.TestCase):
     def test_chosen_episodes(self):
         later = self.now + 9 * DAY
         self.assertEqual(self.plan(show((1, 5, later)), only=[[1, 5]])[0]["date"], later)
-        self.assertEqual(self.plan(show((1, 5, self.now - DAY), (1, 6, later)), only=[[1, 5], [1, 6]])[0]["pace"], HOUR)
-        self.assertEqual(self.plan(show((1, 5, 1000)), only=[[1, 5]])[0]["pace"], HOUR)  # just asked for
+        self.assertEqual(
+            self.plan(
+                show((1, 5, self.now - DAY), (1, 6, later)), only=[[1, 5], [1, 6]]
+            )[0]["pace"],
+            HOUR,
+        )
+        # just asked for
+        self.assertEqual(self.plan(show((1, 5, 1000)), only=[[1, 5]])[0]["pace"], HOUR)
 
 
 class Undo(AppTest):
@@ -84,7 +104,10 @@ class Undo(AppTest):
             with open(path, "w") as f:
                 json.dump(saved, f)
             self.start()
-        self.assertEqual(self.post("/api/schedule", {"title": "Some Show", "kind": "tv", "quality": "720p"})[0], 200)
+        self.assertEqual(
+            self.post("/api/schedule", {"title": "Some Show", "kind": "tv", "quality": "720p"})[0],
+            200,
+        )
         before = self.get("/api/status")["schedule"]
         self.post("/api/schedule/remove", {"id": before[0]["id"]})
         self.assertEqual(self.get("/api/status")["schedule"], [])
@@ -98,7 +121,9 @@ class Undo(AppTest):
         self.stop()
         self.start()
         days = self.until(lambda: self.post("/api/calendar", {})[1]["result"])
-        self.assertEqual([(day["title"], day["what"]) for day in days], [("Some Show", "Season 2, Episode 1")])
+        self.assertEqual(
+            [(day["title"], day["what"]) for day in days], [("Some Show", "Season 2, Episode 1")]
+        )
 
 
 if __name__ == "__main__":

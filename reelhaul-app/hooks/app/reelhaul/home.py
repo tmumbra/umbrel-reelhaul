@@ -9,16 +9,20 @@ import urllib.parse
 import uuid
 
 from . import arrivals, catalog, downloads, emby, engine, library, news, paths, worth
-from .names import (AUDIO, BOOKS, KNOWN_JUNK, PLAIN, PROGRAMS, READ, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
-                    title_of, plain_kind)
+from .names import (
+    KNOWN_JUNK, PLAIN, PROGRAMS, SUBTITLES, VIDEO, episode, ext_of, is_sample, season_of, stem,
+    title_of, plain_kind
+)
 from .net import Problem
 from .state import config, home, load, lock, save, save_home
 
 ACTIVE = ("waiting", "downloading")
 CHECK_EVERY = float(os.environ.get("HOME_SECONDS", "2"))
-QUIET = float(os.environ.get("HOME_QUIET_SECONDS", "600"))  # without a byte for this long, nobody shares it
+# without a byte for this long, nobody shares it
+QUIET = float(os.environ.get("HOME_QUIET_SECONDS", "600"))
 DAY_LIMIT = 3000  # kilobytes a second, so films keep playing smoothly
-ENGINE_LIBRARY = os.environ.get("ENGINE_LIBRARY", library.ROOT)  # the same folder, as the engine sees it
+# the same folder, as the engine sees it
+ENGINE_LIBRARY = os.environ.get("ENGINE_LIBRARY", library.ROOT)
 _READ_NAME = re.compile(r"(?i)\b(?:m4b|audio ?books?|unabridged)\b")
 _BOOK_NAME = re.compile(r"(?i)\b(?:epub|mobi|azw3|pdf|cbz|cbr|e-?books?|comics?|magazine)\b")
 _MUSIC_NAME = re.compile(r"(?i)\b(?:flac|mp3|320 ?kbps|discography|album|soundtrack|ost)\b")
@@ -43,7 +47,10 @@ def _read(link):
     found = _IDENTITY.match(link)
     if not found:
         raise Problem("Paste a link that starts with magnet")
-    return found[1].lower(), (dict(urllib.parse.parse_qsl(link.partition("?")[2])).get("dn") or "New download")[:300]
+    return (
+        found[1].lower(),
+        (dict(urllib.parse.parse_qsl(link.partition("?")[2])).get("dn") or "New download")[:300],
+    )
 
 
 def guess(name):
@@ -56,22 +63,36 @@ def guess(name):
 
 
 def kind_of(name, what):
-    return _READ_NAME.search(name) and "books" or _MUSIC_NAME.search(name) and "music" or _BOOK_NAME.search(name) and "other" or what["kind"]
+    return (
+        _READ_NAME.search(name) and "books"
+        or _MUSIC_NAME.search(name) and "music"
+        or _BOOK_NAME.search(name) and "other"
+        or what["kind"]
+    )
 
 
 def preview(link):
     """What a magnet seems to be, before anything is downloaded."""
     name = _read(link)[1]
     what = guess(name)
-    details = ["Season %d" % what["season"] if what["season"] else "", "Episode %d" % what["episode"] if what["episode"] else "",
-               what["year"], (QUALITY_LINES.search(name) or [""])[0].lower()]
+    details = [
+        "Season %d" % what["season"] if what["season"] else "",
+        "Episode %d" % what["episode"] if what["episode"] else "",
+        what["year"],
+        (QUALITY_LINES.search(name) or [""])[0].lower(),
+    ]
     kind = kind_of(name, what)
-    return {"title": title_of(name) if kind in PLAIN else what["title"],
-            "details": ", ".join(filter(None, details if kind in ("movie", "tv") else [])), "kind": kind}
+    return {
+        "title": title_of(name) if kind in PLAIN else what["title"],
+        "details": ", ".join(filter(None, details if kind in ("movie", "tv") else [])),
+        "kind": kind,
+    }
 
 
 def add(link, kind="", tried=(), wanted=None):
-    """`kind` is the user's choice, or empty to let Reelhaul find out what it is. `tried` holds faulty versions of it."""
+    """`kind` is the user's choice, or empty to let Reelhaul find out what it is. `tried` holds
+    faulty versions of it.
+    """
     link = str(link or "").strip()
     if kind not in ("", "movie", "tv", *PLAIN):
         raise Problem("Unknown media type")
@@ -89,9 +110,25 @@ def add(link, kind="", tried=(), wanted=None):
     with lock:
         if any(item["magnet"] == identity and item["state"] != "done" for item in home.values()):
             raise Already("Already in your downloads")
-        item = {"id": uuid.uuid4().hex, "link": link, "magnet": identity, "engine": "", "name": name,
-                "state": "waiting", "created": time.time(), "done": 0, "total": 0, "speed": 0, "error": "",
-                "kind": "", "chosen": kind, "files": [], "emby": False, "tried": list(tried), "wanted": wanted}
+        item = {
+            "id": uuid.uuid4().hex,
+            "link": link,
+            "magnet": identity,
+            "engine": "",
+            "name": name,
+            "state": "waiting",
+            "created": time.time(),
+            "done": 0,
+            "total": 0,
+            "speed": 0,
+            "error": "",
+            "kind": "",
+            "chosen": kind,
+            "files": [],
+            "emby": False,
+            "tried": list(tried),
+            "wanted": wanted,
+        }
         home[item["id"]] = item
         _save_or_undo(lambda: home.pop(item["id"]))
     _wake.set()
@@ -171,14 +208,29 @@ def _save_or_undo(undo):
 def for_page():
     with lock:
         newest = sorted(home.values(), key=lambda item: -item["created"])
-        return [dict({k: item[k] for k in ("id", "state", "done", "total", "speed", "error", "emby")},
-                     quiet=item["state"] in ACTIVE and time.time() - _moved.get(item["id"], time.time()) > QUIET, name=title_of(item["name"]), folder=_shown_folder(item), **_shown_as(item), files=[done["path"] for done in item["files"]]) for item in newest[:50]]
+        return [
+            dict(
+                {k: item[k] for k in ("id", "state", "done", "total", "speed", "error", "emby")},
+                quiet=item["state"] in ACTIVE and time.time() - _moved.get(
+                    item["id"], time.time()
+                ) > QUIET,
+                name=title_of(item["name"]),
+                folder=_shown_folder(item),
+                **_shown_as(item),
+                files=[done["path"] for done in item["files"]],
+            )
+            for item in newest[:50]
+        ]
 
 
 def _shown_as(item):
     """What its poster is looked for with."""
     what = guess(item["name"])
-    return {"kind": item.get("chosen") or item["kind"] or kind_of(item["name"], what), "title": what["title"], "year": what["year"]}
+    return {
+        "kind": item.get("chosen") or item["kind"] or kind_of(item["name"], what),
+        "title": what["title"],
+        "year": what["year"],
+    }
 
 
 def _shown_folder(item):
@@ -193,7 +245,9 @@ def _shown_folder(item):
 
 
 def waiting_for_engine():
-    """True if the engine should answer but has not for a while. With a VPN, the VPN is usually the reason."""
+    """True if the engine should answer but has not for a while. With a VPN, the VPN is usually the
+    reason.
+    """
     return bool(_silent_since[0]) and time.time() - _silent_since[0] > 45
 
 
@@ -230,7 +284,9 @@ def _step():
     known = engine.downloads()
     _measure(sum(torrent["rateDownload"] for torrent in known.values()))
     wanted = {item["engine"] for item in items}
-    waiting = {item["engine"] for item in home.values() if item["state"] in ("paused", "asking", "error")}
+    waiting = {
+        item["engine"] for item in home.values() if item["state"] in ("paused", "asking", "error")
+    }
     for identity in known:
         if identity not in wanted | waiting:
             engine.remove(identity)  # the user removed it
@@ -258,8 +314,16 @@ def _is_stuck(item):
 def _take_another(item):
     """Looks for the next best version by itself, and lets this one go."""
     from . import schedule
-    wanted, tried = item["wanted"], [each for each in [*item.get("tried", ()), item["magnet"]] if each]
-    if not config["sources"] or len(tried) > 3 or not schedule.add_other(wanted["title"], wanted["kind"], wanted["year"], wanted["episodes"], tried):
+    wanted, tried = item["wanted"], [
+        each for each in [*item.get("tried", ()), item["magnet"]] if each
+    ]
+    if (
+        not config["sources"]
+        or len(tried) > 3
+        or not schedule.add_other(
+            wanted["title"], wanted["kind"], wanted["year"], wanted["episodes"], tried
+        )
+    ):
         item["wanted"] = None  # a person should look
         return False
     remove(item["id"])
@@ -271,7 +335,13 @@ def _measure(rate):
     """Remember how fast this house really is: the best steady speed of the last two weeks."""
     _steady[0] += (rate - _steady[0]) * .1  # one lucky second is not a speed
     known = load("pace.json")
-    if _steady[0] > 100_000 and (_steady[0] > known.get("home", 0) * 1.05 or time.time() - known.get("when", 0) > 14 * 86400):
+    if (
+        _steady[0] > 100_000
+        and (
+            _steady[0] > known.get("home", 0) * 1.05
+            or time.time() - known.get("when", 0) > 14 * 86400
+        )
+    ):
         save("pace.json", dict(known, home=round(_steady[0]), when=time.time()))
 
 
@@ -299,7 +369,9 @@ def _follow(item, torrent):
     if not torrent:
         folder = _folder(item)
         os.makedirs(folder, exist_ok=True)
-        identity = engine.add(item["link"], os.path.join(ENGINE_LIBRARY, os.path.relpath(folder, library.ROOT)))
+        identity = engine.add(
+            item["link"], os.path.join(ENGINE_LIBRARY, os.path.relpath(folder, library.ROOT))
+        )
         with lock:
             item.update(engine=identity)
             save_home()
@@ -307,7 +379,8 @@ def _follow(item, torrent):
     if torrent["error"] == 3:  # trouble on this side. A silent tracker is not a reason to stop
         raise Problem(torrent["errorString"] or "The download stopped")
     total = torrent["sizeWhenDone"]
-    if torrent["rateDownload"] or torrent["status"] != 4 or item["id"] not in _moved:  # 4: it is trying. In line behind others does not count
+    # 4: it is trying. In line behind others does not count
+    if torrent["rateDownload"] or torrent["status"] != 4 or item["id"] not in _moved:
         _moved[item["id"]] = time.time()
     item.update(done=total - torrent["leftUntilDone"], total=total, speed=torrent["rateDownload"],
                 state="downloading" if torrent["rateDownload"] or item["done"] else "waiting")
@@ -339,12 +412,24 @@ def _finish(item, torrent):
             item.update(state="asking", speed=0)
             save_home()
         return
-    whats = _identify(videos, torrent["name"], {what["ask"]: item["kind"] for what in whats.values() if what["ask"]})
+    whats = _identify(
+        videos,
+        torrent["name"],
+        {what["ask"]: item["kind"] for what in whats.values() if what["ask"]},
+    )
     if kind:
-        whats = {name: dict(what, kind=kind, season=what["season"] or int(kind == "tv")) for name, what in whats.items()}
+        whats = {
+            name: dict(what, kind=kind, season=what["season"] or int(kind == "tv"))
+            for name, what in whats.items()
+        }
     base = os.path.realpath(_folder(item))
-    files = [{"name": os.path.basename(name), "path": name.split("/")[:-1]} for name, _ in videos + others]
-    places = places or library.destinations(files, dict(enumerate(whats[name] for name, _ in videos)))
+    files = [
+        {"name": os.path.basename(name), "path": name.split("/")[:-1]}
+        for name, _ in videos + others
+    ]
+    places = (
+        places or library.destinations(files, dict(enumerate(whats[name] for name, _ in videos)))
+    )
     for (name, size), place in zip(videos + others, places):
         path = os.path.realpath(os.path.join(base, name))
         if not path.startswith(base + os.sep):
@@ -362,23 +447,35 @@ def _finish(item, torrent):
     os.sync()
     shutil.rmtree(base, ignore_errors=True)
     engine.remove(torrent["hashString"])  # only now, with every video in its place
-    told = bool(config["emby_key"]) and emby.scan()  # before the lock: Emby may take its time, and no screen waits for that
+    # before the lock: Emby may take its time, and no screen waits for that
+    told = bool(config["emby_key"]) and emby.scan()
     with lock:
         item.update(state="done", speed=0, link="", emby=told)
         save_home()
     library.read()
     catalog.suggest_all()
-    arrivals.add(item["id"], item["name"], [file["path"] for file in item["files"]], item["magnet"], item.get("tried", ()))
+    arrivals.add(
+        item["id"],
+        item["name"],
+        [file["path"] for file in item["files"]],
+        item["magnet"],
+        item.get("tried", ()),
+    )
 
 
 def _identify(videos, download_name, answers=None):
     """What each video is, by its name inside the download."""
-    files = [{"name": name.split("/")[-1], "path": name.split("/")[:-1] or [stem(download_name)]} for name, _ in videos]
+    files = [
+        {"name": name.split("/")[-1], "path": name.split("/")[:-1] or [stem(download_name)]}
+        for name, _ in videos
+    ]
     return dict(zip([name for name, _ in videos], library.identify_files(files, "home", answers)))
 
 
 def _kind(item, files):
-    """The user's choice. Without one, one of PLAIN for a download without a film, or else an empty text."""
+    """The user's choice. Without one, one of PLAIN for a download without a film, or else an empty
+    text.
+    """
     chosen, kinds = item.get("chosen", ""), {ext_of(f["name"]) for f in files}
     if kinds & VIDEO:
         return chosen
@@ -386,7 +483,9 @@ def _kind(item, files):
 
 
 def _plain(files):
-    """Everything that may be saved as music or other media: no programs, and not only texts and pictures around them."""
+    """Everything that may be saved as music or other media: no programs, and not only texts and
+    pictures around them.
+    """
     safe = [(f["name"], f["length"]) for f in files if ext_of(f["name"]) not in PROGRAMS]
     programs = len(safe) < len(files)
     return [] if programs and all(ext_of(name) in KNOWN_JUNK for name, _ in safe) else safe

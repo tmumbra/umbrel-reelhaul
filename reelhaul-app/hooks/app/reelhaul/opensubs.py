@@ -1,7 +1,10 @@
-"""Subtitles from Open Subtitles, with the free account of the user. Saved beside the video, as Film.en.srt.
+"""Subtitles from Open Subtitles, with the free account of the user. Saved beside the video, as
+Film.en.srt.
 
-The account needs three things: a key from its own page of API consumers, the user name and the password.
-They are kept in the settings of this app, readable only by the user, and sent only to Open Subtitles.
+The account needs three things: a key from its own page of API consumers, the user name and the
+password.
+They are kept in the settings of this app, readable only by the user, and sent only to Open
+Subtitles.
 """
 import json
 import os
@@ -24,7 +27,11 @@ _DAY = 20 * 3600  # a sign-in lasts a day
 
 def for_page():
     account = config.get("opensubtitles") or {}
-    return {"set": bool(account.get("key")), "username": account.get("username", ""), "left": _session.get("left")}
+    return {
+        "set": bool(account.get("key")),
+        "username": account.get("username", ""),
+        "left": _session.get("left"),
+    }
 
 
 def connect(key, username, password):
@@ -52,7 +59,9 @@ def ready():
 
 
 def fetch(row, language, path):
-    """Find subtitles in `language` for a video of the library and save them beside it. True if it worked."""
+    """Find subtitles in `language` for a video of the library and save them beside it. True if it
+    worked.
+    """
     found = _search(row, language, path)
     if not found:
         return False
@@ -79,26 +88,50 @@ def _search(row, language, path):
         pass
     numbers = episode(row["name"])
     if row.get("kind") == "tv" and (row.get("season") or numbers):
-        asked.update(type="episode", query=row.get("title") or numbers[0],
-                     season_number=row.get("season") or numbers[1], episode_number=row.get("episode") or numbers[2])
+        asked.update(
+            type="episode",
+            query=row.get("title") or numbers[0],
+            season_number=row.get("season") or numbers[1],
+            episode_number=row.get("episode") or numbers[2],
+        )
     else:
         asked.update(type="movie", query=row.get("title") or stem(row["name"]))
         if row.get("year"):
             asked["year"] = row["year"]
-    found = _call("GET", "/subtitles?" + urllib.parse.urlencode(sorted((k, str(v).lower()) for k, v in asked.items())))
+    found = _call(
+        "GET",
+        "/subtitles?" + urllib.parse.urlencode(
+            sorted((k, str(v).lower()) for k, v in asked.items())
+        ),
+    )
     offers = []
     for each in found.get("data") or []:
         about = each.get("attributes") or {}
         files = about.get("files") or []
-        if about.get("language") != language or not files or about.get("foreign_parts_only") or about.get("ai_translated"):
+        if (
+            about.get("language") != language
+            or not files
+            or about.get("foreign_parts_only")
+            or about.get("ai_translated")
+        ):
             continue
-        offers.append(((bool(about.get("moviehash_match")), not about.get("machine_translated"), not about.get("hearing_impaired"),
-                        about.get("download_count") or 0), files[0]))
+        offers.append(
+            (
+                (
+                    bool(about.get("moviehash_match")),
+                    not about.get("machine_translated"),
+                    not about.get("hearing_impaired"),
+                    about.get("download_count") or 0,
+                ),
+                files[0],
+            )
+        )
     return max(offers, key=lambda offer: offer[0])[1] if offers else None
 
 
 def _hash(path):
-    """Open Subtitles' own fingerprint of a video: its size, and the first and last 64 KB added up."""
+    """Open Subtitles' own fingerprint of a video: its size, and the first and last 64 KB added up.
+    """
     size, block = os.path.getsize(path), 65536
     if size < block * 2:
         raise OSError("too small")
@@ -112,12 +145,23 @@ def _hash(path):
 
 
 def _sign_in(account):
-    answer = _call("POST", "/login", {"username": account["username"], "password": account["password"]}, key=account["key"])
+    answer = _call(
+        "POST",
+        "/login",
+        {"username": account["username"], "password": account["password"]},
+        key=account["key"],
+    )
     if not answer.get("token"):
         raise Problem("Open Subtitles did not accept this. Check the user name and password.")
     base = answer.get("base_url") or ""
-    _session.update(token=answer["token"], at=time.time(), left=(answer.get("user") or {}).get("remaining_downloads"),
-                    base="https://%s/api/v1" % base if base and "/" not in base and base.endswith("opensubtitles.com") else "")
+    _session.update(
+        token=answer["token"],
+        at=time.time(),
+        left=(answer.get("user") or {}).get("remaining_downloads"),
+        base="https://%s/api/v1" % base if base and "/" not in base and base.endswith(
+            "opensubtitles.com"
+        ) else "",
+    )
 
 
 def _call(method, path, body=None, signed=False, key=None):
@@ -129,8 +173,16 @@ def _call(method, path, body=None, signed=False, key=None):
         _sign_in(account)
     base = _session["base"] if signed and _session["base"] else API
     need_https(base)
-    request = urllib.request.Request(base + path, method=method, headers={
-        "Api-Key": key, "User-Agent": _AGENT, "Accept": "application/json", "Content-Type": "application/json"})
+    request = urllib.request.Request(
+        base + path,
+        method=method,
+        headers={
+            "Api-Key": key,
+            "User-Agent": _AGENT,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        },
+    )
     if signed:
         request.add_header("Authorization", "Bearer " + _session["token"])
     if body is not None:
@@ -141,9 +193,14 @@ def _call(method, path, body=None, signed=False, key=None):
     except urllib.error.HTTPError as error:
         if error.code == 401 or error.code == 403:
             _session.update(token="", at=0)
-            raise Problem("Open Subtitles did not accept this. Check the key, user name and password.", code=error.code)
+            raise Problem(
+                "Open Subtitles did not accept this. Check the key, user name and password.",
+                code=error.code,
+            )
         if error.code in (406, 429):
-            raise Problem("Open Subtitles allows no more downloads today. Tomorrow, then.", code=429)
+            raise Problem(
+                "Open Subtitles allows no more downloads today. Tomorrow, then.", code=429
+            )
         raise Problem("Open Subtitles is not answering right now", code=error.code)
     except (*NO_ANSWER, ValueError):
         raise Problem("Open Subtitles cannot be reached right now", temporary=True)

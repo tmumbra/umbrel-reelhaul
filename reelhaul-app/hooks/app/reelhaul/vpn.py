@@ -8,8 +8,15 @@ import socket
 
 from .net import Problem
 
-NAMES = {"": "No VPN", "proton": "Proton VPN", "mullvad": "Mullvad", "airvpn": "AirVPN", "nord": "NordVPN",
-         "surfshark": "Surfshark", "other": "Other"}
+NAMES = {
+    "": "No VPN",
+    "proton": "Proton VPN",
+    "mullvad": "Mullvad",
+    "airvpn": "AirVPN",
+    "nord": "NordVPN",
+    "surfshark": "Surfshark",
+    "other": "Other",
+}
 # These work with a key alone. The others also need the rest of the WireGuard file.
 _KEY_ONLY = {"proton": {"VPN_SERVICE_PROVIDER": "protonvpn", "PORT_FORWARD_ONLY": "on"},
              "nord": {"VPN_SERVICE_PROVIDER": "nordvpn"}}
@@ -28,8 +35,10 @@ def settings(provider, pasted):
     if "[interface]" in pasted.lower():
         return dict(_ALWAYS, **_from_file(pasted))
     if provider not in _KEY_ONLY:
-        raise Problem("%s needs the whole WireGuard file. Open it, copy everything, and paste it here."
-                      % (NAMES[provider] if provider != "other" else "This VPN"))
+        raise Problem(
+            "%s needs the whole WireGuard file. Open it, copy everything, and paste it here."
+            % (NAMES[provider] if provider != "other" else "This VPN")
+        )
     return dict(_ALWAYS, WIREGUARD_PRIVATE_KEY=_key(pasted), **_KEY_ONLY[provider])
 
 
@@ -43,7 +52,9 @@ def _key(text):
 
 
 def _from_file(text):
-    """Read the few lines that matter. Nothing else in the file is used, so it cannot change anything else."""
+    """Read the few lines that matter. Nothing else in the file is used, so it cannot change
+    anything else.
+    """
     parts, part = {"interface": {}, "peer": {}}, None
     for line in text.splitlines():
         line = line.split("#")[0].strip()
@@ -56,12 +67,18 @@ def _from_file(text):
     try:
         addresses = [str(ipaddress.ip_interface(a.strip())) for a in mine["address"].split(",")]
         host, _, port = server["endpoint"].rpartition(":")
-        found = {"VPN_SERVICE_PROVIDER": "custom", "WIREGUARD_PRIVATE_KEY": _key(mine["privatekey"]),
-                 "WIREGUARD_PUBLIC_KEY": _key(server["publickey"]),
-                 "WIREGUARD_ADDRESSES": ",".join(a for a in addresses if ":" not in a),
-                 "WIREGUARD_ENDPOINT_IP": _address(host.strip("[]")), "WIREGUARD_ENDPOINT_PORT": str(int(port))}
+        found = {
+            "VPN_SERVICE_PROVIDER": "custom",
+            "WIREGUARD_PRIVATE_KEY": _key(mine["privatekey"]),
+            "WIREGUARD_PUBLIC_KEY": _key(server["publickey"]),
+            "WIREGUARD_ADDRESSES": ",".join(a for a in addresses if ":" not in a),
+            "WIREGUARD_ENDPOINT_IP": _address(host.strip("[]")),
+            "WIREGUARD_ENDPOINT_PORT": str(int(port)),
+        }
     except (KeyError, ValueError):
-        raise Problem("Something is missing in that WireGuard file. Copy all of it and paste it again.")
+        raise Problem(
+            "Something is missing in that WireGuard file. Copy all of it and paste it again."
+        )
     if server.get("presharedkey"):
         found["WIREGUARD_PRESHARED_KEY"] = _key(server["presharedkey"])
     return found

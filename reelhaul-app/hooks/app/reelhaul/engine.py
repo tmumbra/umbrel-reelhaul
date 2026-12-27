@@ -13,8 +13,10 @@ URL = os.environ.get("ENGINE_URL", "http://reelhaul-app_vpn_1:9091/transmission/
 SWITCH_DIR = os.environ.get("SWITCH_DIR", "/switch")  # read by engine.sh and vpn.sh
 VPN_DIR = os.environ.get("VPN_DIR", "/vpn")  # read by vpn.sh only, because it holds the VPN key
 AT_ONCE = 3
-FIELDS = ["hashString", "name", "percentDone", "leftUntilDone", "sizeWhenDone", "rateDownload", "error",
-          "errorString", "status", "metadataPercentComplete", "files"]
+FIELDS = [
+    "hashString", "name", "percentDone", "leftUntilDone", "sizeWhenDone", "rateDownload", "error",
+    "errorString", "status", "metadataPercentComplete", "files"
+]
 
 _session = ""
 _password = secrets.token_hex(24)  # new each time the app starts
@@ -33,7 +35,7 @@ def prepare(vpn_settings):
 def _write(name, text):
     os.makedirs(SWITCH_DIR, exist_ok=True)
     path = os.path.join(SWITCH_DIR, name)
-    with open(path + ".new", "w") as f:
+    with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(text)
     os.replace(path + ".new", path)
 
@@ -44,7 +46,9 @@ def password():
 
 
 def switch(on, name="run"):
-    """Start or stop the engine, or with "search" the search helper. Each runs while its file exists."""
+    """Start or stop the engine, or with "search" the search helper. Each runs while its file
+    exists.
+    """
     path = os.path.join(SWITCH_DIR, name)
     if on and not os.path.exists(path):
         _write(name, "")
@@ -56,18 +60,29 @@ def call(method, **arguments):
     global _session
     body = json.dumps({"method": method, "arguments": arguments}).encode()
     for _ in range(2):
-        request = urllib.request.Request(URL, body, {"X-Transmission-Session-Id": _session,
-                                                     "Content-Type": "application/json", "Authorization": "Basic " +
-                                                     base64.b64encode(("reelhaul:" + _password).encode()).decode()})
+        request = urllib.request.Request(
+            URL,
+            body,
+            {
+                "X-Transmission-Session-Id": _session,
+                "Content-Type": "application/json",
+                "Authorization": "Basic " + base64.b64encode(
+                    ("reelhaul:" + _password).encode()
+                ).decode(),
+            },
+        )
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
                 answer = json.load(response)
         except urllib.error.HTTPError as error:
             with error:
-                if error.code == 409:  # it wants its own session number back, then accepts the same request
+                # it wants its own session number back, then accepts the same request
+                if error.code == 409:
                     _session = error.headers.get("X-Transmission-Session-Id") or ""
                     continue
-                raise Problem("The download engine answered with error %d" % error.code, temporary=True)
+                raise Problem(
+                    "The download engine answered with error %d" % error.code, temporary=True
+                )
         except (*NO_ANSWER, ValueError):
             raise Problem("The download engine is starting", temporary=True)
         if answer.get("result") != "success":

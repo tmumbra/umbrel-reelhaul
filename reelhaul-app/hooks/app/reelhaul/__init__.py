@@ -1,4 +1,5 @@
-"""Reelhaul saves chosen Put.io and Offcloud videos to a media disk, downloads magnets at home, and tells Emby.
+"""Reelhaul saves chosen Put.io and Offcloud videos to a media disk, downloads magnets at home, and
+tells Emby.
 
 Safety rules, on purpose:
   * downloads only what the user picked or scheduled, or another version of it if that one is faulty
@@ -11,5 +12,5 @@ Safety rules, on purpose:
   * cloud keys travel only over https, and never go to a file link or through a redirect
 """
 
-__version__ = "3.5.0"  # for programs: updates, Umbrel and macOS compare numbers
+__version__ = "3.6.0"  # for programs: updates, Umbrel and macOS compare numbers
 __title__ = "Die Hard 1"  # for people. Every version has a name of its own

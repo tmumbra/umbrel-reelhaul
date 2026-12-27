@@ -1,4 +1,5 @@
-// What a search found: one tile for each movie or show. Its other versions, seasons and episodes open in a window.
+// What a search found: one tile for each movie or show. Its other versions, seasons and episodes
+// open in a window.
 import {send} from './api.js';
 import {button, byId, count, make, readable} from './dom.js';
 import {ask, attempt} from './notice.js';
@@ -11,15 +12,21 @@ import {turnOn} from './turnon.js';
 
 const added = new Set();  // versions that were downloaded, so their buttons keep saying it
 
-/** The results of one search. `show` is called again when another source answers: what is there stays in its place, and new titles follow.
- * A show opens its own page; `back` brings the results back from there. */
+/**
+ * The results of one search. `show` is called again when another source answers: what is there
+ * stays in its place, and new titles follow. A show opens its own page; `back` brings the results
+ * back from there.
+ */
 export function resultsCard(query, back = () => {}) {
   const total = make('span', 'dim');
   const tiles = make('div', 'tiles');
   const said = make('p', 'dim');
   const later = make('div', 'later');
   const known = new Map();  // title -> {now, tile}
-  const card = make('section', 'card results', make('div', 'top', make('h2', '', 'Look what the cat dragged in'), total), tiles, said, later);
+  const card = make(
+    'section', 'card results',
+    make('div', 'top', make('h2', '', 'Look what the cat dragged in'), total), tiles, said, later
+  );
   const show = ({titles, silent, busy, resting = []}) => {
     const fresh = new Set();
     for (const title of titles) {
@@ -39,9 +46,12 @@ export function resultsCard(query, back = () => {}) {
       known.delete(id);
     }
     total.textContent = known.size ? count(known.size, 'title') : '';
-    const texts = [!known.size && !busy.length && `Nothing found for “${query}”. Try fewer words, or check the spelling. We won’t tell`, busy.length && `Still digging in ${busy.join(', ')}`,
+    const texts = [!known.size && !busy.length
+        && `Nothing found for “${query}”. Try fewer words, or check the spelling. We won’t tell`,
+        busy.length && `Still digging in ${busy.join(', ')}`,
       silent.length && `${silent.join(', ')} did not come to the phone`,
-      resting.length && `${resting.join(', ')} ${resting.length > 1 ? 'are' : 'is'} skipped for half an hour, because ${resting.length > 1 ? 'they' : 'it'} did not answer twice`].filter(Boolean);
+      resting.length && `${resting.join(', ')} ${resting.length > 1 ? 'are' : 'is'} skipped for half an hour, because ${resting.length > 1 ? 'they' : 'it'} did not answer twice`]
+          .filter(Boolean);
     said.textContent = texts.join('. ');
     said.hidden = !texts.length;
     later.replaceChildren(make('p', 'dim', 'Not out yet? Reelhaul waits, so you don’t have to'),
@@ -58,23 +68,59 @@ function titleTile(title, back) {
   const press = () => (kind === 'tv' ? openShow(title, back) : openTitle(title));
   const open = button('title', cover('poster', name, [], {kind, title: name, year}), press);
   open.title = name;
-  open.append(make('b', '', name), make('span', 'dim', (single ? [year, ...about(versions[0])] : [year, kind === 'tv' ? 'TV show' : `${parts.length} versions`]).filter(Boolean).join(', ')),
-    make('span', 'dim', single ? have ? `On ${here()}` : label || count(versions.length, 'version') : kind === 'tv' ? 'Binge responsibly' : 'Same film, different outfits'));
-  return make('div', 'tile', open, single ? get(versions[0], name) : button('', kind === 'tv' ? 'Pick seasons' : 'Pick a version', press));
+  open.append(
+    make('b', '', name),
+    make(
+      'span', 'dim',
+      (single ? [year, ...about(versions[0])]
+              : [year, kind === 'tv' ? 'TV show' : `${parts.length} versions`])
+        .filter(Boolean)
+        .join(', ')
+    ),
+    make(
+      'span', 'dim',
+      single            ? have ? `On ${here()}` : label || count(versions.length, 'version')
+                   : kind === 'tv' ? 'Binge responsibly'
+                        : 'Same film, different outfits'
+    )
+  );
+  return make(
+    'div', 'tile', open,
+    single ? get(versions[0], name)
+           : button('', kind === 'tv' ? 'Pick seasons' : 'Pick a version', press)
+  );
 }
 
 /** Everything that can be downloaded of one title. */
 function openTitle({title, year, parts}) {
   const single = parts.length === 1;
-  const lines = single ? parts[0].versions.map(version => versionLine(version, title)) : parts.map(part => partLine(part, title));
-  ask(title, make('p', 'dim', [year, single && parts[0].label, single ? count(lines.length, 'version') : `${parts.length} seasons and episodes`].filter(Boolean).join(', ')),
-    make('div', 'versions', ...lines), make('div', 'pair', trailerLink(title, year), button('', 'Close', () => byId('dialog').close())));
+  const lines = single ? parts[0].versions.map(version => versionLine(version, title))
+                       : parts.map(part => partLine(part, title));
+  ask(
+    title,
+    make(
+      'p', 'dim',
+      [
+        year, single && parts[0].label,
+        single ? count(lines.length, 'version') : `${parts.length} seasons and episodes`
+      ].filter(Boolean)
+        .join(', ')
+    ),
+    make('div', 'versions', ...lines),
+    make('div', 'pair', trailerLink(title, year), button('', 'Close', () => byId('dialog').close()))
+  );
 }
 
-const about = ({quality, size, filmed}) => [quality, readable(size), filmed && 'filmed in a cinema'];
-const words = (name, details) => make('div', 'grow', make('b', '', name), make('p', 'dim', details.filter(Boolean).join(', ')));
+const about =
+  ({quality, size, filmed}) => [quality, readable(size), filmed && 'filmed in a cinema'];
+const words = (name, details) =>
+  make('div', 'grow', make('b', '', name), make('p', 'dim', details.filter(Boolean).join(', ')));
 
-const versionLine = (version, name) => make('div', 'result', words(about(version).filter(Boolean).join(', '), [`${version.seeds} sharing`, version.source]), make('div', 'pair', get(version, name)));
+const versionLine = (version, name) => make(
+  'div', 'result',
+  words(about(version).filter(Boolean).join(', '), [`${version.seeds} sharing`, version.source]),
+  make('div', 'pair', get(version, name))
+);
 
 /** A season or an episode. The best version comes first, and the others are one press away. */
 function partLine({label, have, versions}, name) {
@@ -87,7 +133,8 @@ function partLine({label, have, versions}, name) {
   const inside = make('div', 'inside');
   inside.hidden = true;
   const opener = button('', 'More versions', () => {
-    if (!inside.children.length) inside.append(...others.map(version => versionLine(version, name)));
+    if (!inside.children.length) inside.append(
+        ...others.map(version => versionLine(version, name)));
     inside.hidden = !inside.hidden;
     opener.textContent = inside.hidden ? 'More versions' : 'Fewer versions';
     opener.setAttribute('aria-expanded', !inside.hidden);

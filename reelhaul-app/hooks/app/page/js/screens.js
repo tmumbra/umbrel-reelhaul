@@ -5,7 +5,7 @@ import {code} from './qr.js';
 import {store} from './store.js';
 
 /** On an Umbrel the page knows best how this home calls it. */
-export function shareLink() {
+function shareLink() {
   const {share, mac} = store.status;
   if (mac || !share.port) return share;
   const name = `${location.hostname}:${share.port}`;

@@ -1,7 +1,9 @@
-// The covers of the audiobooks: flat pictures in the four colours. For a book without a cover of its own.
+// The covers of the audiobooks: flat pictures in the four colours. For a book without a cover of
+// its own.
 import {inLines, number} from './sleeves.js';
 const T = '#17a090', R = '#e63e25', O = '#ff8420', Y = '#ffc52e', D = '#2b150d', C = '#fdf0d3';
-const rings = (x, y, from, wide, colors) => colors.map((c, i) => `<circle cx="${x}" cy="${y}" r="${from - i * wide}" fill="${c}"/>`).join('');
+const rings = (x, y, from, wide, colors) =>
+  colors.map((c, i) => `<circle cx="${x}" cy="${y}" r="${from - i * wide}" fill="${c}"/>`).join('');
 const COVERS = {
   alice: [T, C, `${rings(100, 214, 128, 17, [Y, O, R, D])}
     <path fill="${C}" d="M78 158C62 118 62 84 74 82S94 112 94 150zM122 158C138 118 138 84 126 82S106 112 106 150z"/><path fill="#f2a58c" d="M81 146C72 120 71 98 76 96S88 120 90 146zM119 146C128 120 129 98 124 96S112 120 110 146z"/>
@@ -24,15 +26,18 @@ const COVERS = {
     <path fill="none" stroke="${D}" stroke-width="2" d="M76 145l14 24M124 145l-14 24"/><path fill="${D}" d="M87 168h26v13H87z"/>
     <path fill="${T}" d="M0 186c26-16 50-16 74-4s70 10 126-12v30H0z"/><path fill="${C}" d="M12 128h34a9 9 0 0 0-9-9 13 13 0 0 0-24 0 9 9 0 0 0-1 9zM152 84h38a9 9 0 0 0-9-9 14 14 0 0 0-25-1 10 10 0 0 0-4 10z"/>`],
 };
+
 /** One cover. The title stands in one or two lines on top. */
 /** Any other book: rings like an old record label, and the title. */
 export function plainCover(title) {
-  const n = number(title) % 4, ground = [D, '#0f625e', '#8f2a18', '#7a4524'][n], {lines, size} = inLines(title, 180, 24);
+  const n = number(title) % 4, ground = [D, '#0f625e', '#8f2a18', '#7a4524'][n],
+        {lines, size} = inLines(title, 180, 24);
   const holder = document.createElement('template');
   holder.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true"><path fill="${ground}" d="M0 0h200v200H0z"/>${rings(100, 200, 98, 15, [T, R, O, Y, C])}<g fill="${C}" font-family="-apple-system, system-ui, sans-serif" font-weight="800" font-size="${size}" text-anchor="middle" letter-spacing="-.3">${lines.map((line, i) => `<text x="100" y="${[46, 36, 28][lines.length - 1] + i * size * 1.05}"></text>`).join('')}</g></svg>`;
   holder.content.querySelectorAll('text').forEach((text, i) => (text.textContent = lines[i]));
   return holder.content.firstElementChild;
 }
+
 export function drawCover(id, lines) {
   const [ground, ink, picture] = COVERS[id], size = lines.length > 1 ? 18 : 22;
   const holder = document.createElement('template');

@@ -15,23 +15,23 @@ permissions:
   - GPU
 category: media
 name: Reelhaul
-version: "3.5.0"
-tagline: Plato had shadows on a cave wall. You have Emby.
+version: "3.6.0"
+tagline: Your movies, shows, music and audiobooks, on every screen at home
 description: >-
-  Reelhaul manages the media on your home server. Movies, TV shows, music and other media are in one place, next to what you keep on Put.io and Offcloud.
+  Reelhaul is a media server for your home. It keeps your movies, TV shows, music and audiobooks in one library, next to your files on Put.io and Offcloud, and plays them on the screens you already have.
 
 
-  Search the sources you choose or paste a magnet link. Reelhaul downloads it, sorts it into the right folder, and tells Emby. If something is not available yet, schedule it.
+  Search the sources you choose or paste a magnet link. Reelhaul downloads it and puts it into the right folder. If a title is not available yet, schedule it. Missing episodes, duplicates and low quality are listed for you.
 
 
-  It also finds missing episodes, duplicates, watched titles and low quality. Nothing is deleted unless you select it and confirm.
+  Your media stays on your own disk. Reelhaul has no server of its own and no tracking. Nothing is deleted unless you select it and confirm.
 
 
   After installing, open this app's settings on Umbrel and select your Media folder.
 
 
-  Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: "Still Die Hard 1. New: What's on, a page full of posters where you pick a film and bring it home. Never a copy filmed in a cinema, never under 720p. What came last comes first, a series sits together, and nothing shows twice. Jiggle the antenna looks for new films at once. Your keys and settings stay."
+  Free for noncommercial use. Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
+releaseNotes: "The moving background picture fills the whole screen and is chosen from the film itself. Continue watching comes first, and titles can be taken out of it. A new setting makes dialogue clearer. Settings now lists the software Reelhaul builds on. One damaged disc image no longer stops Reelhaul from finding new films. New license: PolyForm Strict 1.0.0."
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []

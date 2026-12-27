@@ -7,7 +7,9 @@ class Clouds(AppTest):
     def test_lists_videos_from_every_page_without_junk(self):
         self.connect()
         files = self.files()
-        self.assertEqual({k for k in files if k.startswith("putio")}, {"putio:1", "putio:3", "putio:5"})
+        self.assertEqual(
+            {k for k in files if k.startswith("putio")}, {"putio:1", "putio:3", "putio:5"}
+        )
         self.assertEqual(files["offcloud:season"]["videos"], 2)
 
     def test_the_folders_of_a_video_are_known(self):
@@ -32,7 +34,9 @@ class Clouds(AppTest):
         self.connect("putio", "offcloud")
         self.post("/api/add", {"url": "magnet:?xt=1", "source": "putio"})
         self.post("/api/add", {"url": "https://example.com/x", "source": "offcloud"})
-        self.assertEqual(self.services.links, [("putio", "magnet:?xt=1"), ("offcloud", "https://example.com/x")])
+        self.assertEqual(
+            self.services.links, [("putio", "magnet:?xt=1"), ("offcloud", "https://example.com/x")]
+        )
 
     def test_the_old_list_stays_when_a_cloud_fails(self):
         self.connect("putio")

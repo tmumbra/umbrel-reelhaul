@@ -1,4 +1,5 @@
-"""What happens after a download: is it good, who is told, and what if it is not. And the posters."""
+"""What happens after a download: is it good, who is told, and what if it is not. And the posters.
+"""
 import os
 import sys
 import time
@@ -13,8 +14,12 @@ FILM, OTHER_FILM = "Movies/Some Film (2011)/Some.Film.2011.1080p.mkv", "Movies/S
 
 
 def in_emby(number, path, minutes=100, opens=True):
-    return {"Id": "e%d" % number, "Path": "/data/" + path, "RunTimeTicks": int(minutes * 600_000_000) if opens else None,
-            "MediaStreams": [{"Type": "Video"}, {"Type": "Audio"}] if opens else []}
+    return {
+        "Id": "e%d" % number,
+        "Path": "/data/" + path,
+        "RunTimeTicks": int(minutes * 600_000_000) if opens else None,
+        "MediaStreams": [{"Type": "Video"}, {"Type": "Audio"}] if opens else [],
+    }
 
 
 class Ready(Search):
@@ -39,7 +44,10 @@ class Ready(Search):
     def test_a_good_film_is_ready_to_watch(self):
         self.film()
         film, = self.arrived("ready")
-        self.assertEqual((film["title"], film["year"], film["kind"], film["text"], film["told"]), ("Some Film", "2011", "movie", "Ready to watch", False))
+        self.assertEqual(
+            (film["title"], film["year"], film["kind"], film["text"], film["told"]),
+            ("Some Film", "2011", "movie", "Ready to watch", False),
+        )
         self.post("/api/seen", {})
         self.assertTrue(self.arrived("ready")[0]["told"])
         with open(os.path.join(self.state, "arrived.json")) as f:
@@ -88,16 +96,24 @@ class Ready(Search):
 
     def test_another_version_is_found_but_never_the_same(self):
         self.choose("alpha")
-        self.finder.results = [result(1, "Some.Film.2011.1080p"), result(2, "Some.Film.2011.1080p.GOOD", seeders=10)]
+        self.finder.results = [
+            result(1, "Some.Film.2011.1080p"), result(2, "Some.Film.2011.1080p.GOOD", seeders=10)
+        ]
         for number, name in ((1, "Some.Film.2011.1080p"), (2, "Some.Film.2011.1080p.GOOD")):
-            self.engine.contents["%040x" % number] = (name, ((name + ".mkv", EPISODE + b"x" * number),))
+            self.engine.contents["%040x" % number] = (
+                name, ((name + ".mkv", EPISODE + b"x" * number),)
+            )
         self.services.emby_items = [in_emby(1, FILM, opens=False), in_emby(2, OTHER_FILM)]
         self.connect("emby")
         found, = self.find("Some Film 2011", *self.finder.results)
         self.post("/api/search/download", {"id": found["parts"][0]["versions"][0]["id"]})
         good, = self.arrived("ready")
         self.assertEqual(good["file"], OTHER_FILM)
-        bad = self.until(lambda: [each for each in self.arrived("bad") if "A good version is ready" in each["text"]])[0]
+        bad = self.until(
+            lambda: [
+                each for each in self.arrived("bad") if "A good version is ready" in each["text"]
+            ]
+        )[0]
         self.assertEqual(bad["file"], FILM)
         self.assertEqual(self.read(FILM), EPISODE + b"x")
         self.assertEqual(self.get("/api/status")["schedule"], [])
@@ -113,10 +129,18 @@ class Ready(Search):
 
     def test_only_the_faulty_episode_is_replaced(self):
         self.choose("alpha")
-        paths = ["TV/Cool Show/Season 01/Cool.Show.S01E0%d.1080p.mkv" % number for number in (1, 2, 3)]
-        self.services.emby_items = [in_emby(number, path, minutes) for number, path, minutes in zip((1, 2, 3), paths, (45, 4, 44))]
+        paths = [
+            "TV/Cool Show/Season 01/Cool.Show.S01E0%d.1080p.mkv" % number for number in (1, 2, 3)
+        ]
+        self.services.emby_items = [
+            in_emby(number, path, minutes)
+            for number, path, minutes in zip((1, 2, 3), paths, (45, 4, 44))
+        ]
         self.connect("emby")
-        self.add("Cool.Show.S01.1080p", *[("Cool.Show.S01.1080p/" + path.rpartition("/")[2], EPISODE) for path in paths])
+        self.add(
+            "Cool.Show.S01.1080p",
+            *[("Cool.Show.S01.1080p/" + path.rpartition("/")[2], EPISODE) for path in paths]
+        )
         show, = self.arrived("bad")
         self.assertEqual((show["title"], show["file"]), ("Cool Show", paths[1]))
         self.assertEqual(self.get("/api/status")["schedule"][0]["only"], [[1, 2]])
@@ -124,50 +148,95 @@ class Ready(Search):
     # ---------- posters ----------
     def poster(self, **wanted):
         try:
-            with urllib.request.urlopen(self.url + "/api/poster?" + urllib.parse.urlencode(wanted)) as response:
+            with urllib.request.urlopen(
+                self.url + "/api/poster?" + urllib.parse.urlencode(wanted)
+            ) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
             error.close()
 
     def page(self, title, about, picture=True):
-        return dict({"title": title, "description": about}, **({"thumbnail": {"source": self.services.url + "/picture/show"}} if picture else {}))
+        return dict(
+            {"title": title, "description": about},
+            **({"thumbnail": {"source": self.services.url + "/picture/show"}} if picture else {})
+        )
 
     def test_posters_come_from_the_right_page(self):
-        self.services.pages = [self.page("Some Film", "2011 film by somebody"), self.page("Cool City", "City in somewhere"), self.page("Old Film", "1950 film")]
+        self.services.pages = [
+            self.page("Some Film", "2011 film by somebody"),
+            self.page("Cool City", "City in somewhere"),
+            self.page("Old Film", "1950 film"),
+        ]
         self.services.leads = {"S0me Film": "Some Film"}
         self.services.shows = {"Cool Show": []}
         self.assertEqual(self.poster(kind="movie", title="Some Film", year="2011"), PICTURE)
         self.assertEqual(self.poster(kind="movie", title="S0me Film", year="2011"), PICTURE)
         self.assertEqual(self.poster(kind="tv", title="Cool Show"), PICTURE)
-        for wanted in ({"kind": "movie", "title": "Cool City", "year": "2011"}, {"kind": "movie", "title": "Old Film", "year": "2020"},
-                       {"kind": "tv", "title": "Cool"}, {"kind": "music", "title": "Some Film"}, {"kind": "movie"}, {}):
+        for wanted in (
+            {"kind": "movie", "title": "Cool City", "year": "2011"},
+            {"kind": "movie", "title": "Old Film", "year": "2020"},
+            {"kind": "tv", "title": "Cool"},
+            {"kind": "music", "title": "Some Film"},
+            {"kind": "movie"},
+            {},
+        ):
             self.assertIsNone(self.poster(**wanted), wanted)
 
     def test_a_file_name_without_the_signs_of_the_title_finds_its_poster(self):
-        self.services.pages = [self.page("Carry-Me", "2024 film by somebody"), self.page("The Ring: Part One", "2001 film"), self.page("Lost Years (TV series)", "Television series (2024)"),
-                               self.page("Carry On and On", "2024 film"), self.page("Ring", "1999 film")]
-        for wanted in ({"kind": "movie", "title": "Carry Me", "year": "2024"}, {"kind": "movie", "title": "The Ring Part One", "year": "2001"}, {"kind": "tv", "title": "Lost Years", "year": "2024"}):
+        self.services.pages = [
+            self.page("Carry-Me", "2024 film by somebody"),
+            self.page("The Ring: Part One", "2001 film"),
+            self.page("Lost Years (TV series)", "Television series (2024)"),
+            self.page("Carry On and On", "2024 film"),
+            self.page("Ring", "1999 film"),
+        ]
+        for wanted in (
+            {"kind": "movie", "title": "Carry Me", "year": "2024"},
+            {"kind": "movie", "title": "The Ring Part One", "year": "2001"},
+            {"kind": "tv", "title": "Lost Years", "year": "2024"},
+        ):
             self.assertEqual(self.poster(**wanted), PICTURE, wanted)
-        for wanted in ({"kind": "movie", "title": "Carry Me", "year": "2010"}, {"kind": "movie", "title": "Carry", "year": "2024"}, {"kind": "tv", "title": "The Ring Part One"}):
+        for wanted in (
+            {"kind": "movie", "title": "Carry Me", "year": "2010"},
+            {"kind": "movie", "title": "Carry", "year": "2024"},
+            {"kind": "tv", "title": "The Ring Part One"},
+        ):
             self.assertIsNone(self.poster(**wanted), wanted)
 
     def test_a_page_that_does_not_exist_is_no_film(self):
-        """Wikipedia answers for "Some Film (2011 film)" too, with a page that is missing. The real one comes after it."""
-        self.services.pages = [{"title": "Some Film (2011 film)", "missing": ""}, dict(self.page("Some Film", "2011 film"), extract="Somebody does something.")]
+        """Wikipedia answers for "Some Film (2011 film)" too, with a page that is missing. The real
+        one comes after it.
+        """
+        self.services.pages = [
+            {"title": "Some Film (2011 film)", "missing": ""},
+            dict(self.page("Some Film", "2011 film"), extract="Somebody does something."),
+        ]
         sys.path.insert(0, APP)
         from reelhaul import net, posters
-        before, posters.WIKIPEDIA, net.ALLOW_HTTP = (posters.WIKIPEDIA, net.ALLOW_HTTP), self.services.url + "/wikipedia", True
+        before, posters.WIKIPEDIA, net.ALLOW_HTTP = (
+            (posters.WIKIPEDIA, net.ALLOW_HTTP), self.services.url + "/wikipedia", True
+        )
         try:
             posters._look_up([("Some Film", "2011")])
-            self.assertEqual(posters._stories["Some Film", "2011"]["story"], "Somebody does something.")
+            self.assertEqual(
+                posters._stories["Some Film", "2011"]["story"], "Somebody does something."
+            )
         finally:
             posters.WIKIPEDIA, net.ALLOW_HTTP = before
             posters._stories.clear()
 
     def test_one_question_is_enough_for_a_whole_search(self):
         self.choose("alpha")
-        self.services.pages = [self.page(name, "2011 film") for name in ("Some Film", "Other Film", "Third Film")]
-        self.find("Film", *[result(i, name + ".2011.1080p") for i, name in enumerate(("Some.Film", "Other.Film", "Third.Film"), 1)])
+        self.services.pages = [
+            self.page(name, "2011 film") for name in ("Some Film", "Other Film", "Third Film")
+        ]
+        self.find(
+            "Film",
+            *[
+                result(i, name + ".2011.1080p")
+                for i, name in enumerate(("Some.Film", "Other.Film", "Third.Film"), 1)
+            ]
+        )
         for name in ("Some Film", "Other Film", "Third Film", "Some Film"):
             self.assertEqual(self.poster(kind="movie", title=name, year="2011"), PICTURE)
         self.assertEqual(len(self.services.questions), 1)
@@ -190,7 +259,9 @@ class Ready(Search):
 
 
 def load_tests(loader, _, __):
-    return unittest.TestSuite(Ready(name) for name in loader.getTestCaseNames(Ready) if name not in dir(Search))
+    return unittest.TestSuite(
+        Ready(name) for name in loader.getTestCaseNames(Ready) if name not in dir(Search)
+    )
 
 
 if __name__ == "__main__":

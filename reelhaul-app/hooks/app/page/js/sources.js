@@ -16,7 +16,9 @@ function languageOf(code) {
 
 /** `done` runs after the choice is saved. */
 export async function chooseSources(done = () => {}) {
-  const said = make('p', 'dim said', 'Fetching the list. The first time takes a minute. The kettle is over there');
+  const said = make(
+    'p', 'dim said', 'Fetching the list. The first time takes a minute. The kettle is over there'
+  );
   const dialog = ask('Where shall we dig?', said);
   try {
     const list = await send('sources');
@@ -30,18 +32,23 @@ export async function chooseSources(done = () => {}) {
 function showList(list, done) {
   const picked = new Set(Object.keys(store.status.search.sources));
   let all = false;
-  const rows = [...list].sort((a, b) => picked.has(b.id) - picked.has(a.id) || a.account - b.account || a.name.localeCompare(b.name, 'en', {numeric: true})).map(source => {
+  const rows = [...list].sort((a, b) => picked.has(b.id) - picked.has(a.id)
+      || a.account - b.account || a.name.localeCompare(b.name, 'en', {numeric: true}))
+      .map(source => {
     const box = checkbox(source.name, picked.has(source.id), on => {
       picked[on ? 'add' : 'delete'](source.id);
       label();
     });
     box.disabled = source.account;
-    const row = make('label', source.account ? 'source off' : 'source', box, make('span', 'grow', source.name),
+    const row = make('label', source.account ? 'source off' : 'source', box,
+        make('span', 'grow', source.name),
       make('span', 'dim', source.account ? 'Account needed' : languageOf(source.language)));
     return {row, name: source.name.toLowerCase(), account: source.account};
   });
   const filter = make('input', 'field');
-  Object.assign(filter, {type: 'search', placeholder: 'Filter by name', autocomplete: 'off', spellcheck: false});
+  Object.assign(
+    filter, {type: 'search', placeholder: 'Filter by name', autocomplete: 'off', spellcheck: false}
+  );
   filter.setAttribute('aria-label', 'Filter sources by name');
   const show = () => {
     const name = filter.value.trim().toLowerCase();
@@ -49,7 +56,8 @@ function showList(list, done) {
     total.textContent = count(rows.filter(each => !each.row.hidden).length, 'source');
   };
   const total = make('span', 'dim');
-  const advanced = make('div', 'source all', make('b', '', 'Show all sources'), make('span', 'grow'), total, toggle('Show all sources', all, on => {
+  const advanced = make('div', 'source all', make('b', '', 'Show all sources'),
+      make('span', 'grow'), total, toggle('Show all sources', all, on => {
     all = on;
     show();
   }));
@@ -76,6 +84,13 @@ function showList(list, done) {
     save.textContent = picked.size ? `Use ${count(picked.size, 'source')}` : 'Save';
   };
   label();
-  ask('Where shall we dig?', make('p', 'dim', 'You decide where it searches. Two or three are plenty. Bring home only what you have the right to'),
-    filter, advanced, make('div', 'folder-list', ...rows.map(each => each.row)), said, make('div', 'pair', no, save));
+  ask(
+    'Where shall we dig?',
+    make(
+      'p', 'dim',
+      'You decide where it searches. Two or three are plenty. Bring home only what you have the right to'
+    ),
+    filter, advanced, make('div', 'folder-list', ...rows.map(each => each.row)), said,
+    make('div', 'pair', no, save)
+  );
 }

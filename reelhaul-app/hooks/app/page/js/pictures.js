@@ -4,27 +4,35 @@ import {make} from './dom.js';
 import {store} from './store.js';
 
 const AGAIN = 4, LATER = 30000;  // a poster that is not there yet is asked for a few more times
-const TRIES = 6;      // how many episodes to try until one has a good picture
-const SIDE = 24;      // a small copy is enough to see how dark a picture is
-const LIT = 40;       // a point brighter than this, of 255, is not black
-const ENOUGH = 0.1;   // the part of a picture that must not be black
+const TRIES = 6;                 // how many episodes to try until one has a good picture
+const SIDE = 24;                 // a small copy is enough to see how dark a picture is
+const LIT = 40;                  // a point brighter than this, of 255, is not black
+const ENOUGH = 0.1;              // the part of a picture that must not be black
 const canvas = make('canvas');
 canvas.width = canvas.height = SIDE;
 const copy = canvas.getContext('2d', {willReadFrequently: true});
 
-/** A sunset made from the title, with a real picture over it if there is a good one. `wanted` is a title whose poster can be looked for. */
+/**
+ * A sunset made from the title, with a real picture over it if there is a good one. `wanted` is a
+ * title whose poster can be looked for.
+ */
 export function cover(className, title, files = [], wanted = null) {
   const element = make('span', 'cover ' + className, scene(title));
-  const addresses = files.filter(file => file.picture).slice(0, TRIES).map(file => 'api/picture?' + new URLSearchParams({key: file.picture_of || file.key}));
+  const addresses =
+    files.filter(file => file.picture)
+      .slice(0, TRIES)
+      .map(file => 'api/picture?' + new URLSearchParams({key: file.picture_of || file.key}));
   if (['movie', 'tv'].includes(wanted?.kind)) {
     addresses.unshift(posterOf(wanted));
     element.classList.add('tall');
   }
-  if (addresses.length) element.append(picture(addresses, element.classList.contains('tall') ? AGAIN : 0));
+  if (addresses.length)
+    element.append(picture(addresses, element.classList.contains('tall') ? AGAIN : 0));
   return element;
 }
 
-export const posterOf = ({kind, title, year}) => 'api/poster?' + new URLSearchParams({kind, title, year: year || ''});
+export const posterOf = ({kind, title, year}) =>
+  'api/poster?' + new URLSearchParams({kind, title, year: year || ''});
 
 /** Shows the first good picture. If there is none, the sunset behind it stays. */
 function picture(addresses, again = 0) {
@@ -34,7 +42,8 @@ function picture(addresses, again = 0) {
     const place = box();
     image.remove();
     // the server may still be looking for it
-    if (again) setTimeout(() => place?.isConnected && place.append(picture([first], again - 1)), LATER);
+    if (again) setTimeout(() => place?.isConnected && place.append(picture([first], again - 1)),
+        LATER);
   };
   image.alt = '';
   image.loading = 'lazy';
@@ -74,10 +83,21 @@ export function bare(title, addresses) {
   return image;
 }
 
-/** The same title as wide as the screen, or a scene of one episode. `poster` is the last try, and fills the place too. A painting when there is none. */
+/**
+ * The same title as wide as the screen, or a scene of one episode. `poster` is the last try, and
+ * fills the place too. A painting when there is none.
+ */
 export function wide(className, title, file = null, poster = false) {
-  const element = make('span', className, scene(title, 960, 540)), one = file || store.files.find(each => each.title === title && each.videos > 0 && ['Local', 'Put.io'].includes(each.source));
-  if (one) element.append(picture([...(file ? ['still'] : []), 'wide', ...(poster ? ['poster'] : [])].map(what => 'api/art?' + new URLSearchParams({key: one.key, what})).concat(poster && ['movie', 'tv'].includes(one.kind) ? posterOf(one) : [])));
+  const element = make('span', className, scene(title, 960, 540)),
+        one = file || store.files.find(each => each.title === title && each.videos > 0 && [
+          'Local', 'Put.io'
+        ].includes(each.source));
+  if (one)
+    element.append(
+      picture([...(file ? ['still'] : []), 'wide', ...(poster ? ['poster'] : [])]
+                .map(what => 'api/art?' + new URLSearchParams({key: one.key, what}))
+                .concat(poster && ['movie', 'tv'].includes(one.kind) ? posterOf(one) : []))
+    );
   return element;
 }
 

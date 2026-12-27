@@ -1,5 +1,7 @@
-// A page with nothing on it yet is one large hologram: lines of foil over the whole page, with a scene in them that moves and answers the mouse.
-// The screen draws everything itself, thirty times a second and only while somebody looks. The Apple TV has the same scenes: tv/drawings.py takes them from here.
+// A page with nothing on it yet is one large hologram: lines of foil over the whole page, with a
+// scene in them that moves and answers the mouse.
+// The screen draws everything itself, thirty times a second and only while somebody looks. The
+// Apple TV has the same scenes: tv/drawings.py takes them from here.
 const HEAD = `precision highp float;
 uniform vec2 size, mouse, words; uniform float t, born, fade, night, call, near; uniform sampler2D signs; uniform vec3 foil[6];
 const float PI = 3.14159265;
@@ -14,11 +16,12 @@ float rim(float d){return exp(-d*d/16.);}
 float sign_(vec2 p,float n){if(abs(p.x)>.5||abs(p.y)>.5)return 0.;return texture2D(signs,vec2((n+.5+p.x*.96)/16.,.5+p.y*.96)).r;}
 vec3 col(float x){x=fract(x)*6.;float f=fract(x);f=f*f*(3.-2.*f);int i=int(floor(x));vec3 a,b;for(int k=0;k<6;k++){if(k==i)a=foil[k];if(k==i+1||(i==5&&k==0))b=foil[k];}return mix(a,b,f);}
 `;
-// Every scene gives the light in x and the relief in y. All places are those of a screen of 1920 wide.
+// Every scene gives the light in x and the relief in y. All places are those of a screen of 1920
+// wide.
 const SCENES = {
   // the film is about to begin, and one seat is waiting for you
   home: `
-vec2 scene(vec2 s){vec2 c=vec2(1400.,high*.385),q=s-c;float d=box(q,vec2(390.,232.),20.),flick=.93+.07*sin(t*7.)*sin(t*3.1);
+vec2 scene(vec2 s){vec2 c=vec2(1445.,high*.385),q=s-c;float d=box(q,vec2(368.,220.),20.),flick=.93+.07*sin(t*7.)*sin(t*3.1);
 float e=.34*exp(-max(d,0.)/190.)*(.8+.2*sin(atan(q.y,q.x)*22.+t*.5))*flick,h=0.;
 float on=inside(d),a=fract(atan(q.x,-q.y)/(2.*PI)+1.),sweep=fract(t*.8),r=length(q);
 float turn_=smoothstep(0.,.3,sweep),pic=mix(mix(.86,.5,turn_),.86,step(a,sweep))+.25*exp(-abs(a-sweep)*90.)*smoothstep(0.,.05,sweep)*smoothstep(1.,.95,sweep);
@@ -26,8 +29,8 @@ pic*=1.-.75*rim(r-178.)-.75*rim(r-158.)-.5*rim(q.x)-.5*rim(q.y);
 float count=floor(t*.8);pic*=1.-.92*mix(sign_(q/250.,mod(count+4.,5.)),sign_(q/250.,mod(count,5.)),smoothstep(0.,.2,sweep));
 e=mix(e,pic*flick*(1.+.3*call),on);h=on*.4*(1.-r/450.)+rim(d)*.6;e+=rim(d)*.4;
 for(int i=0;i<3;i++){float n=float(i),w=176.+n*34.,y=high-196.+n*78.,x=s.x+w*.5*mod(n,2.)+n*37.,id=floor(x/w),mid=(id+.5)*w-w*.5*mod(n,2.)-n*37.;
- float lit=exp(-abs(mid-1400.)/620.),yours=(1.-smoothstep(w*.42,w*.6,abs(mouse.x-mid)))*(1.-smoothstep(60.,110.,abs(mouse.y-y-44.)))*near;
- if(i==1&&abs(mid-1400.)<w*.5)yours=max(yours,.62+.38*sin(t*2.)+call);
+ float lit=exp(-abs(mid-1445.)/620.),yours=(1.-smoothstep(w*.42,w*.6,abs(mouse.x-mid)))*(1.-smoothstep(60.,110.,abs(mouse.y-y-44.)))*near;
+ if(i==1&&abs(mid-1445.)<w*.5)yours=max(yours,.62+.38*sin(t*2.)+call);
  vec2 p=vec2(s.x-mid,s.y-y-110.-3.*sin(t*.9+id*1.7+n)+16.*yours);float b=box(p,vec2(w*.43,118.),46.),f=inside(b);
  e=mix(e,.07+.05*sin(p.x*.32)*f+.5*yours,f)+rim(b)*(.12+.62*lit)*smoothstep(40.,-110.,p.y);h=mix(h,-.3+.5*yours+(1.-abs(p.x)/w)*.6,f);}
 return vec2(e,h);}`,
@@ -36,8 +39,8 @@ return vec2(e,h);}`,
 float corn(vec2 p,float n){float m=0.;for(int k=0;k<4;k++){float a=float(k)*1.57+n,r=k==3?0.:.44;vec2 q=p-vec2(cos(a*1.33),sin(a*1.33))*r;m=max(m,sqrt(max(0.,.36-dot(q,q)))*1.66);}return m;}
 vec2 scene(vec2 s){float e=0.,h=0.,top=high-350.;vec2 c=vec2(1400.,top);
 e+=.2*exp(-length((s-c)*vec2(1.,.8))/330.);
-for(int i=0;i<24;i++){float n=float(i),r=hash(n+3.),T=4.4+3.*hash(n+11.),f=fract(t/T+r),x=mix(-1300.,460.,hash(n+floor(t/T+r)*7.+5.));
- vec2 p=vec2(1400.+(r-.5)*230.+x*f,top+20.-(430.+430.*hash(n+23.))*4.*f*(1.-f)+620.*f*f);
+for(int i=0;i<12;i++){float n=float(i),r=n/12.,T=7.2,f=fract(t/T+r),k0=floor(t/T+r)*12.-n,x=mix(-1240.,430.,fract(k0*.618+.2));  // one after the other, and the next one always flies somewhere else, so they do not stick together
+ vec2 p=vec2(1400.+(r-.5)*230.+x*f,top+20.-(430.+430.*fract(k0*.414+.5))*4.*f*(1.-f)+620.*f*f);
  vec2 away=p-mouse;p+=normalize(away+.01)*150.*exp(-dot(away,away)/26000.)*near;
  float z=30.+28.*hash(n+31.),m=corn(turn(f*7.*(r-.4)+n)*(s-p)/z,n)*smoothstep(0.,.06,f)*smoothstep(1.,.9,f);
  if(m>0.){e=mix(e,.2+.62*m*m,min(1.,m*5.));h=mix(h,m*1.4-.3,min(1.,m*5.));}}
@@ -116,9 +119,11 @@ for(int i=0;i<2;i++){float g1=i==0?-1.:1.;vec2 p=q-vec2(118.*g1,-128.);float r=l
 float beak=max(abs(q.x)*1.5+q.y+52.-46.,-(q.y+112.));e=mix(e,.72,inside(beak));
 vec2 b=s-vec2(1420.+5.*sin(t*.5),high-150.+4.*sin(t*1.1));float side=abs(b.x)/330.,yb=b.y+34.*sin(side*PI)*(1.-side*.4)-side*20.,page=max(abs(b.x)-330.,abs(yb)-96.),pg=inside(page);
 float text=step(.42,fract(yb/19.))*step(.08,side)*step(side,.9)*step(hash2(vec2(floor(b.x/26.),floor(yb/19.))),.82);e=mix(e,.74-.26*text-.3*exp(-abs(b.x)/22.),pg)+rim(page)*.4;h=mix(h,sin(side*PI)*.9,pg);
-for(int i=0;i<20;i++){float n=float(i),T=9.+6.*hash(n+2.),f1=fract(t/T+hash(n+8.));vec2 p=vec2(1420.+(hash(n+4.)-.5)*420.+(hash(n+6.)*-1.75+.38)*900.*f1*f1+36.*sin(f1*9.+n),high-190.-(high-60.)*f1*(.55+.5*hash(n+9.)));
- vec2 w=p-mouse;p+=normalize(w+.01)*90.*exp(-dot(w,w)/22000.)*near;float z=62.+58.*hash(n+12.);
- float m=sign_(turn(sin(t*.5+n)*.5)*(s-p)/z,5.+mod(n,11.))*smoothstep(0.,.1,f1)*smoothstep(1.,.75,f1)*smoothstep(.95,1.3,length((q+vec2(0.,115.))/vec2(262.,150.)));e=mix(e,.86,m);h=mix(h,.8,m);}
+// the letters rise from the two corners of the book, one behind the other: on the right to the moon, on the left into the night. They never touch each other, the owl or the words
+for(int i=0;i<8;i++){float n=float(i),g2=i<4?1.:-1.,k0=mod(n,4.),run=t/22.+k0/4.+(i<4?0.:.125),f1=fract(run),bend=f1*f1;
+ vec2 p=g2>0.?vec2(1756.+34.*bend+9.*sin(f1*7.+t*.3),mix(high-268.,high*.24+168.,f1)):vec2(1086.-250.*bend+9.*sin(f1*7.+t*.27),mix(high-268.,max(high*.24+168.,words.y+130.),f1));
+ vec2 w=p-mouse;p+=normalize(w+.01)*26.*exp(-dot(w,w)/22000.)*near;float z=54.+18.*f1;
+ float m=sign_(turn(sin(t*.4+n*2.)*.2)*(s-p)/z,(i<4?5.+mod(floor(run)*4.-k0,6.):11.+mod((floor(run)*4.-k0)*2.,5.)))*smoothstep(0.,.14,f1)*smoothstep(1.,.80,f1);e=mix(e,.86,m);h=mix(h,.8,m);}
 return vec2(e,h);}`,
   // the ball is on, the floor is empty
   playlist: `
@@ -147,16 +152,27 @@ float quiet=(1.-smoothstep(words.x-40.,words.x+300.,s.x))*(1.-smoothstep(words.y
 much*=(.74+.32*line)*fade*born;much=clamp(much,0.,.82);
 if(night<.5)c=mix(c,c*.74,smoothstep(.2,.9,e));
 float g=hash2(gl_FragCoord.xy)-.5;much=max(0.,much+g*.006);gl_FragColor=vec4(c*much,much);}`;
-const FOIL = {day: [[42, 140, 128], [140, 142, 84], [214, 146, 48], [214, 104, 54], [188, 78, 72], [126, 88, 124]], night: [[74, 190, 174], [172, 206, 164], [252, 208, 128], [252, 156, 88], [232, 112, 92], [158, 126, 156]]};
+const FOIL = {
+  day:
+    [[42, 140, 128], [140, 142, 84], [214, 146, 48], [214, 104, 54], [188, 78, 72], [126, 88, 124]],
+  night: [
+    [74, 190, 174], [172, 206, 164], [252, 208, 128], [252, 156, 88], [232, 112, 92],
+    [158, 126, 156]
+  ]
+};
 const SIGNS = [...'54321', ...'aBcdEghkMRs'];
 
 const known = {}, still = matchMedia('(prefers-reduced-motion:reduce)');
-let gl, canvas, quiet, now = null, next = null, text = null, words = [900, 460], running = false, born = 0, fade = 1, clock = 0, last = 0, mouse = [960, 540], aim = [960, 540, -1e9], near = 0, call = 0, called = 0;
+let gl, canvas, quiet, now = null, next = null, text = null, words = [900, 460], running = false,
+                       born = 0, fade = 1, clock = 0, last = 0, mouse = [960, 540],
+                       aim = [960, 540, -1e9], near = 0, call = 0, called = 0;
 
 function program(name) {
   if (known[name]) return known[name];
   const made = gl.createProgram(), at = {};
-  for (const [type, code] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'], [gl.FRAGMENT_SHADER, HEAD + SCENES[name] + TAIL]]) {
+  for (const [type, code] of [
+         [gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'],
+         [gl.FRAGMENT_SHADER, HEAD + SCENES[name] + TAIL]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, code);
     gl.compileShader(shader);
@@ -164,11 +180,16 @@ function program(name) {
   }
   gl.bindAttribLocation(made, 0, 'a');
   gl.linkProgram(made);
-  for (const each of ['size', 'mouse', 'words', 't', 'born', 'fade', 'night', 'call', 'near', 'signs', 'foil']) at[each] = gl.getUniformLocation(made, each);
+  for (const each of
+         ['size', 'mouse', 'words', 't', 'born', 'fade', 'night', 'call', 'near', 'signs', 'foil'])
+    at[each] = gl.getUniformLocation(made, each);
   return (known[name] = {made, at});
 }
 
-/** From a place in the window to one on a screen of 1920 wide. The scene stays on the right when the window is narrow. */
+/**
+ * From a place in the window to one on a screen of 1920 wide. The scene stays on the right when
+ * the window is narrow.
+ */
 function placed(x, y) {
   const k = Math.max(innerWidth / 1920, innerHeight / 1300);
   return [x / k + 1920 - innerWidth / k, y / k];
@@ -186,13 +207,17 @@ function paint(time) {
   if (next !== now) {
     fade = now ? Math.max(0, fade - step / .2) : 0;
     if (!fade) [now, born, fade] = [next, still.matches ? 1 : 0, 1];
-  } else born = Math.min(1, born + step / .6);
-  if (!still.matches) clock += step * (.6 + .15 * call);  // calm, and only a little livelier when somebody comes near the button
+  } else
+    born = Math.min(1, born + step / .6);
+  // calm, and only a little livelier when somebody comes near the button
+  if (!still.matches) clock += step * (.6 + .15 * call);
   near += ((time - aim[2] < 5000 ? 1 : 0) - near) * soft(1.1);
   mouse = mouse.map((each, i) => each + (aim[i] - each) * soft(.5));
   call += (called - call) * soft(called ? .7 : 1.2);
-  if (text?.isConnected) words = placed(text.getBoundingClientRect().right, text.getBoundingClientRect().bottom);
-  const sharp = Math.min(1.5, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * sharp), h = Math.round(canvas.clientHeight * sharp);
+  if (text?.isConnected)
+    words = placed(text.getBoundingClientRect().right, text.getBoundingClientRect().bottom);
+  const sharp = Math.min(1.5, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * sharp),
+        h = Math.round(canvas.clientHeight * sharp);
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, {width: w, height: h});
   gl.viewport(0, 0, w, h);
   gl.clear(gl.COLOR_BUFFER_BIT);
@@ -203,18 +228,30 @@ function paint(time) {
   gl.uniform2f(at.mouse, ...mouse);
   gl.uniform2f(at.words, ...words);
   gl.uniform3fv(at.foil, FOIL[night ? 'night' : 'day'].flat().map(each => each / 255));
-  for (const [name, value] of Object.entries({t: clock, born: born * born * (3 - 2 * born), fade: fade * fade, night: night ? 1 : 0, call, near})) gl.uniform1f(at[name], value);
+  for (const [name, value] of Object.entries({
+         t: clock,
+         born: born * born * (3 - 2 * born),
+         fade: fade * fade,
+         night: night ? 1 : 0,
+         call,
+         near
+       }))
+    gl.uniform1f(at[name], value);
   gl.uniform1i(at.signs, 0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
-/** This empty page comes alive, or none does. `words` is the element with the words: behind it stays quiet. */
+/**
+ * This empty page comes alive, or none does. `words` is the element with the words: behind it
+ * stays quiet.
+ */
 export function awake(name, element) {
   next = gl && SCENES[name] ? name : null;
   text = element || text;
   called = 0;
   if (next && !running) running = true, requestAnimationFrame(paint);
 }
+
 /** Somebody is about to press the button, and the whole scene notices. */
 export const beckon = on => (called = on ? 1 : 0);
 
@@ -224,14 +261,24 @@ function setUp() {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const sheet = Object.assign(document.createElement('canvas'), {width: 2048, height: 128}), pen = sheet.getContext('2d');
-  Object.assign(pen, {font: '800 116px -apple-system, system-ui, sans-serif', textAlign: 'center', textBaseline: 'middle', fillStyle: '#fff'});
+  const sheet = Object.assign(document.createElement('canvas'), {width: 2048, height: 128}),
+        pen = sheet.getContext('2d');
+  Object.assign(pen, {
+    font: '800 116px -apple-system, system-ui, sans-serif',
+    textAlign: 'center',
+    textBaseline: 'middle',
+    fillStyle: '#fff'
+  });
   SIGNS.forEach((each, i) => pen.fillText(each, i * 128 + 64, 68));
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
-  for (const [name, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+  for (const [name, value] of [
+         [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+         [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]])
+    gl.texParameteri(gl.TEXTURE_2D, name, value);
 }
+
 /** `rest` says when nobody looks: a film runs, or the wheel turns. */
 export function startAlive(element, rest) {
   canvas = element;
@@ -241,5 +288,9 @@ export function startAlive(element, rest) {
   setUp();
   canvas.addEventListener('webglcontextlost', event => event.preventDefault());
   canvas.addEventListener('webglcontextrestored', setUp);
-  for (const kind of ['pointermove', 'pointerdown']) addEventListener(kind, event => (aim = [...placed(event.clientX, event.clientY), performance.now()]), {passive: true});
+  for (const kind of ['pointermove', 'pointerdown'])
+    addEventListener(
+      kind, event => (aim = [...placed(event.clientX, event.clientY), performance.now()]),
+      {passive: true}
+    );
 }

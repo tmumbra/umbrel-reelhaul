@@ -31,10 +31,14 @@ class Manage(HomeTest):
 
     def test_one_episode_leaves_the_others_alone(self):
         season = "TV/Cool Show/Season 01/"
-        for name in ("Cool.S01E01.mkv", "Cool.S01E01.en.srt", "Cool.S01E02.mkv", "Cool.S01E02.en.srt"):
+        for name in (
+            "Cool.S01E01.mkv", "Cool.S01E01.en.srt", "Cool.S01E02.mkv", "Cool.S01E02.en.srt"
+        ):
             self.put(season + name, b"a")
         self.assertEqual(self.delete("local:" + season + "Cool.S01E01.mkv")[0], 200)
-        self.assertEqual(self.on_disk(), [season + "Cool.S01E02.en.srt", season + "Cool.S01E02.mkv"])
+        self.assertEqual(
+            self.on_disk(), [season + "Cool.S01E02.en.srt", season + "Cool.S01E02.mkv"]
+        )
         self.delete("local:" + season + "Cool.S01E02.mkv")
         self.assertEqual(os.listdir(os.path.join(self.library, "TV")), [])
 
@@ -42,7 +46,9 @@ class Manage(HomeTest):
         for name in ("Film.mkv", "Film 2.mkv", "Film 2.en.srt", "Film 3.en.srt", "Film.en.srt"):
             self.put("Movies/" + name, b"a")
         self.delete("local:Movies/Film.mkv")
-        self.assertEqual(self.on_disk(), ["Movies/Film 2.en.srt", "Movies/Film 2.mkv", "Movies/Film 3.en.srt"])
+        self.assertEqual(
+            self.on_disk(), ["Movies/Film 2.en.srt", "Movies/Film 2.mkv", "Movies/Film 3.en.srt"]
+        )
 
     def test_own_folders_and_their_pictures_stay(self):
         self.put("Holiday/beach.mp4", b"a")
@@ -58,7 +64,10 @@ class Manage(HomeTest):
                 f.write(b"a")
         self.put("Movies/notes.txt", b"a")
         self.put("Movies/Film.mkv", b"a")
-        for path in ("../secret.mkv", "Movies/notes.txt", "Movies", "", "Movies/../../secret.mkv", "/etc/hosts"):
+        for path in (
+            "../secret.mkv", "Movies/notes.txt", "Movies", "", "Movies/../../secret.mkv",
+            "/etc/hosts"
+        ):
             self.assertEqual(self.delete("local:Movies/Film.mkv", "local:" + path)[0], 400, path)
         os.symlink(outside, os.path.join(self.library, "Movies", "link"))
         self.assertEqual(self.delete("local:Movies/link/a.mkv")[0], 400)
@@ -93,31 +102,67 @@ class Manage(HomeTest):
         self.assertEqual(files["putio:1"]["to"], "Films/My Film (2020)")
         self.assertEqual(files["putio:3"]["to"], "Media/Series/Cool Show/Season 02")
         self.assertTrue(files["putio:5"]["have"])
-        self.assertEqual(self.pull("putio:3")["files"], ["Media/Series/Cool Show/Season 02/Cool.Show.S02E03.mkv"])
+        self.assertEqual(
+            self.pull("putio:3")["files"], ["Media/Series/Cool Show/Season 02/Cool.Show.S02E03.mkv"]
+        )
         self.stop()
         self.start()
-        self.assertEqual(self.get("/api/status")["folders"],
-                         {"movie": "Films", "tv": "Media/Series", "music": "Music", "books": "Audiobooks", "other": "Other"})
+        self.assertEqual(
+            self.get("/api/status")["folders"],
+            {
+                "movie": "Films",
+                "tv": "Media/Series",
+                "music": "Music",
+                "books": "Audiobooks",
+                "other": "Other",
+            },
+        )
 
     def test_bad_folders_are_refused(self):
         bad = [("movie", "../x"), ("music", "TV/Songs"), ("comics", "Comics")]
-        if sys.platform != "darwin":  # a Mac may save into the main folder itself, and kinds may share one there
+        # a Mac may save into the main folder itself, and kinds may share one there
+        if sys.platform != "darwin":
             bad += [("movie", ""), ("movie", "TV")]
         for kind, folder in bad:
-            self.assertEqual(self.post("/api/folder", {"kind": kind, "folder": folder})[0], 400, folder)
+            self.assertEqual(
+                self.post("/api/folder", {"kind": kind, "folder": folder})[0], 400, folder
+            )
 
     def test_books_and_music_get_their_own_folders(self):
         self.on()
         self.add("Some Book", ("Some Book/Some Book.epub", b"book"), ("Some Book/setup.exe", b"x"))
         self.item("done")
-        self.add("Some Album FLAC", ("Some Album/CD1/01 One.flac", b"1"), ("Some Album/CD2/01 Two.flac", b"2"), number=2)
+        self.add(
+            "Some Album FLAC",
+            ("Some Album/CD1/01 One.flac", b"1"),
+            ("Some Album/CD2/01 Two.flac", b"2"),
+            number=2,
+        )
         self.add("Single", ("Story.pdf", b"pdf"), number=3)
-        self.until(lambda: len([i for i in self.get("/api/status")["home"]["items"] if i["state"] == "done"]) == 3)
-        self.assertEqual(self.on_disk(), ["Music/Some Album/CD1/01 One.flac", "Music/Some Album/CD2/01 Two.flac",
-                                          "Other/Some Book/Some Book.epub", "Other/Story.pdf"])
+        self.until(
+            lambda: len(
+                [i for i in self.get("/api/status")["home"]["items"] if i["state"] == "done"]
+            ) == 3
+        )
+        self.assertEqual(
+            self.on_disk(),
+            [
+                "Music/Some Album/CD1/01 One.flac",
+                "Music/Some Album/CD2/01 Two.flac",
+                "Other/Some Book/Some Book.epub",
+                "Other/Story.pdf",
+            ],
+        )
         shown = {(f["kind"], f["title"], f["extra"]) for f in self.files().values()}
-        self.assertEqual(shown, {("music", "Some Album", "01 One"), ("music", "Some Album", "01 Two"),
-                                 ("other", "Some Book", "Some Book.epub"), ("other", "Story", "Story.pdf")})
+        self.assertEqual(
+            shown,
+            {
+                ("music", "Some Album", "01 One"),
+                ("music", "Some Album", "01 Two"),
+                ("other", "Some Book", "Some Book.epub"),
+                ("other", "Story", "Story.pdf"),
+            },
+        )
         self.delete("local:Other/Some Book/Some Book.epub")
         self.assertEqual(os.listdir(os.path.join(self.library, "Other")), ["Story.pdf"])
 
@@ -132,21 +177,35 @@ class Manage(HomeTest):
         identity = "%040x" % 7
         self.engine.contents[identity] = ("Live Concert", [("Live Concert.mkv", EPISODE)])
         link = "magnet:?xt=urn:btih:%s&dn=Live.Concert" % identity
-        self.assertEqual(self.post("/api/add", {"url": link, "source": "local", "kind": "music"})[0], 200)
+        self.assertEqual(
+            self.post("/api/add", {"url": link, "source": "local", "kind": "music"})[0], 200
+        )
         self.item("done")
         self.assertEqual(self.on_disk(), ["Music/Live Concert/Live Concert.mkv"])
-        self.assertEqual(self.post("/api/add", {"url": link, "source": "local", "kind": "what"})[0], 400)
+        self.assertEqual(
+            self.post("/api/add", {"url": link, "source": "local", "kind": "what"})[0], 400
+        )
 
     def test_a_magnet_is_explained_before_it_starts(self):
         link = "magnet:?xt=urn:btih:%040x&dn=" % 1
         for name, title, details, kind in (
-                ("Old.Example.Show.S01E05.1080p.WEB", "Old Example Show", "Season 1, Episode 5, 1080p", "tv"),
-                ("Cool.Show.S02.720p", "Cool Show", "Season 2, 720p", "tv"),
-                ("Metropolis.1927.2160p", "Metropolis", "1927, 2160p", "movie"),
-                ("Some+Writer+-+Some+Book+epub", "Some Writer - Some Book epub", "", "other"),
-                ("Some+Band+Best+Album+FLAC", "Some Band Best Album FLAC", "", "music")):
+            (
+                "Old.Example.Show.S01E05.1080p.WEB",
+                "Old Example Show",
+                "Season 1, Episode 5, 1080p",
+                "tv",
+            ),
+            ("Cool.Show.S02.720p", "Cool Show", "Season 2, 720p", "tv"),
+            ("Metropolis.1927.2160p", "Metropolis", "1927, 2160p", "movie"),
+            ("Some+Writer+-+Some+Book+epub", "Some Writer - Some Book epub", "", "other"),
+            ("Some+Band+Best+Album+FLAC", "Some Band Best Album FLAC", "", "music"),
+        ):
             code, answer = self.post("/api/preview", {"url": link + name})
-            self.assertEqual((code, answer.get("result")), (200, {"title": title, "details": details, "kind": kind}), answer)
+            self.assertEqual(
+                (code, answer.get("result")),
+                (200, {"title": title, "details": details, "kind": kind}),
+                answer,
+            )
         self.assertEqual(self.post("/api/preview", {"url": "http://example.com"})[0], 400)
 
     def test_finished_downloads_clear_themselves(self):

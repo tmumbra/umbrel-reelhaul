@@ -1,4 +1,5 @@
-// What the screen says while a film loads. Forty lines, at most five words and 28 letters each, and no names of brands or real people.
+// What the screen says while a film loads. Forty lines, at most five words and 28 letters each, and
+// no names of brands or real people.
 // EVERY RELEASE GETS FORTY NEW ONES: replace the lines below, nothing else has to change.
 const LINES = `
 Rewinding with a pencil
@@ -48,7 +49,10 @@ try {
   said = JSON.parse(localStorage.getItem('said')) || [];
 } catch {}
 
-/** Another line, at random. None comes back before all the others had their turn, also after the page was closed. */
+/**
+ * Another line, at random. None comes back before all the others had their turn, also after the
+ * page was closed.
+ */
 export function line() {
   let left = LINES.filter(each => !said.includes(each));
   if (!left.length) {

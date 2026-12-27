@@ -1,14 +1,16 @@
 """What kind of film everything is, for the rows on the pages, and where the face is on its poster.
 
-A film is looked up once, slowly and one after the other, and then never again. The face is found by an Apple TV or a Mac
-that shows the poster: this machine only remembers three numbers, so it never gets warm from it."""
+A film is looked up once, slowly and one after the other, and then never again. The face is found by
+an Apple TV or a Mac
+that shows the poster: this machine only remembers three numbers, so it never gets warm from it.
+"""
 import os
 import re
 import threading
 import time
 import traceback
 
-from . import casting, catalog, posters, stage
+from . import catalog, posters, stage
 from .net import Problem
 from .state import load, lock, save
 
@@ -16,7 +18,8 @@ FILE = "taste.json"
 EVERY = float(os.environ.get("TASTE_SECONDS", "8"))  # between two titles
 _AGAIN = 6 * 3600   # until a title nobody knew is asked for again
 _MOST = 20000
-_EYE = .45           # older screens sent this width when there was no face, only a place where the eye goes first
+# older screens sent this width when there was no face, only a place where the eye goes first
+_EYE = .45
 KINDS = {  # the first word that fits is enough
     "Action": r"action|adventure|superhero|martial|spy|espionage|heist|war|western|disaster|swashbuckler|thriller",
     "Comedy": r"comed(?:y|ies)|sitcom|parody|satir\w*|spoof|mockumentary|slapstick",
@@ -47,8 +50,12 @@ def kinds_of(words):
 
 
 def _said(story):
-    """"... is a 1988 American action film directed by": what stands right before the word film is its kind."""
-    found = re.search(r"(?i)\b(?:is|was) an? ([^.]{0,160}?)\b(?:film|movie|special|short)\b", story or "")
+    """"... is a 1988 American action film directed by": what stands right before the word film is
+    its kind.
+    """
+    found = re.search(
+        r"(?i)\b(?:is|was) an? ([^.]{0,160}?)\b(?:film|movie|special|short)\b", story or ""
+    )
     return found[1] if found else ""
 
 
@@ -57,7 +64,10 @@ def _titles():
     found = {}
     for row in catalog.at_home() + catalog.away():
         if row["kind"] in ("movie", "tv") and not row.get("extra") and row.get("title"):
-            found.setdefault(name_of(row["kind"], row["title"], row.get("year")), row.get("key") or "local:" + row["file"])
+            found.setdefault(
+                name_of(row["kind"], row["title"], row.get("year")),
+                row.get("key") or "local:" + row["file"],
+            )
     return found
 
 
@@ -71,7 +81,10 @@ def _next():
         if time.time() < posters._quiet[0]:
             return False  # Wikipedia asked for a pause
         told = stage.about(key)
-        kinds = kinds_of(", ".join(told["genres"])) or (kinds_of(_said(told["story"])) if name.startswith("movie:") else [])
+        kinds = (
+            kinds_of(", ".join(told["genres"]))
+            or (kinds_of(_said(told["story"])) if name.startswith("movie:") else [])
+        )
         if not kinds and time.time() < posters._quiet[0]:
             return False  # it was not nobody who knew: nobody could be asked
         _keep(name, kinds=kinds, at=int(time.time()))
@@ -100,21 +113,34 @@ def worker():
 
 
 def for_screens():
-    """{"kinds": {"movie:Some Film:1982": ["Action"]}, "faces": {the same name: [middle, from the top, width]}}"""
+    """{"kinds": {"movie:Some Film:1982": ["Action"]}, "faces": {the same name: [middle, from the
+    top, width]}}
+    """
     _load()
     with lock:
-        return {"kinds": {name: each["kinds"] for name, each in _known.items() if each.get("kinds")},
-                "faces": {name: each["face"] for name, each in _known.items() if each.get("face") and each["face"][2] != _EYE}}
+        return {
+            "kinds": {name: each["kinds"] for name, each in _known.items() if each.get("kinds")},
+            "faces": {
+                name: each["face"]
+                for name, each in _known.items()
+                if each.get("face") and each["face"][2] != _EYE
+            },
+        }
 
 
 def face(body):
     """A screen found the face on a poster. All parts of the picture, from 0 to 1."""
     kind, title, at = body.get("kind"), body.get("title"), body.get("face")
-    fine = kind in ("movie", "tv") and isinstance(title, str) and 0 < len(title) <= 200 and isinstance(at, list) and len(at) == 3 \
-        and all(type(each) in (int, float) and 0 <= each <= 1 for each in at) and at[2] >= .05
+    fine = (
+        kind in ("movie", "tv")
+        and isinstance(title, str)
+        and 0 < len(title) <= 200
+        and isinstance(at, list)
+        and len(at) == 3
+        and all(type(each) in (int, float) and 0 <= each <= 1 for each in at)
+        and at[2] >= .05
+    )
     name = name_of(kind, title, body.get("year")) if fine else ""
     if not fine or name not in _titles():
         raise Problem("Bad request")
     _keep(name, face=[round(each, 3) for each in at])
-    if at[2] != _EYE:
-        casting.found_on_poster(name)

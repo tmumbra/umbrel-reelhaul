@@ -4,8 +4,10 @@ const svg = (box, inside, className) => {
   place.innerHTML = `<svg viewBox="${box}" class="${className}" aria-hidden="true" preserveAspectRatio="xMidYMid slice">${inside}</svg>`;
   return place.firstChild;
 };
+
 const reelAt = (x, y, r) => `<path class="s2" fill-rule="evenodd" d="${[[x, y, r], ...[0, 1, 2, 3, 4].map(i => [x + r * .585 * Math.cos((i * .4 - .5) * Math.PI), y + r * .585 * Math.sin((i * .4 - .5) * Math.PI), r * .245])].map(([a, b, q]) => `M${a - q} ${b}a${q} ${q} 0 1 0 ${2 * q} 0a${q} ${q} 0 1 0 ${-2 * q} 0z`).join('')}"/>`;
-const stripes = (d, w = 16) => d.map((path, i) => `<path class="b${i + 1}" fill="none" stroke-width="${w}" d="${path}"/>`).join('');
+const stripes = (d, w = 16) =>
+  d.map((path, i) => `<path class="b${i + 1}" fill="none" stroke-width="${w}" d="${path}"/>`).join('');
 const CORNERS = {
   // a periscope on a little submarine, in waves of four colors
   overview: `<path class="s3" d="M160 114H254A54 54 0 0 1 308 168V260H258V174a10 10 0 0 0-10-10H160z"/><rect class="s2" x="246" y="196" width="74" height="18" rx="8"/>
@@ -45,12 +47,28 @@ const CORNERS = {
     <path class="b2" d="M148 214h286" stroke-width="7"/><path class="b3" d="M148 222h286" stroke-width="7"/><rect class="s3" x="194" y="238" width="194" height="60" rx="30"/>
     ${[226, 356].map(x => `<circle class="s1" cx="${x}" cy="268" r="20"/><circle class="s3" cx="${x}" cy="268" r="8"/>`).join('')}<path class="s2" d="M196 376l14-40h162l14 40z"/></g>`,
 };
-/** Every picture has the same frame, 390 by 240: where it starts (left, top) and how large it is drawn.
-    So each one begins at the same spot and runs out of the window on the right and at the bottom. */
-const FRAME = {overview: [101, 98, 1], live: [80, 96, .9], other: [90, 113, .95], movie: [82, 48, .9], tv: [78, 90, .8], music: [112, 63, .92], books: [92, 108, .86]};
+
+/**
+   Every picture has the same frame, 390 by 240: where it starts (left, top) and how large it is
+   drawn. So each one begins at the same spot and runs out of the window on the right and at the
+   bottom.
+ */
+const FRAME = {
+  overview: [101, 98, 1],
+  live: [80, 96, .9],
+  other: [90, 113, .95],
+  movie: [82, 48, .9],
+  tv: [78, 90, .8],
+  music: [112, 63, .92],
+  books: [92, 108, .86]
+};
+
 const frame = ([left, top, size]) => [left - 90 / size, top, 390 / size, 240 / size].join(' ');
 
-/** The soft picture at the end of the page. The page keeps a free place for it and it moves along with the page, so it never jumps. */
+/**
+ * The soft picture at the end of the page. The page keeps a free place for it and it moves along
+ * with the page, so it never jumps.
+ */
 export function corner(page) {
   const kind = CORNERS[page] ? page : 'none';
   if (document.body.dataset.corner === kind) return;

@@ -14,7 +14,8 @@ import {KINDS, here, store} from './store.js';
 
 const isMagnet = text => /^magnet:\?/i.test(text.trim());
 let asked = '';  // the link that is being read, or the title that is being searched
-let last = null;  // the last search and its results, so they are still there after a look at another page
+// the last search and its results, so they are still there after a look at another page
+let last = null;
 
 export function showDownload() {
   const field = make('input', 'field');
@@ -26,8 +27,10 @@ export function showDownload() {
   field.autocomplete = 'off';
   field.spellcheck = false;
   field.oninput = () => read(field.value);
-  field.onfocus = () => send('search/wake').catch(() => {});  // the search is ready when the title is typed
-  const form = make('form', 'finder', make('label', 'find', icon('search'), field));  // Return searches
+  // the search is ready when the title is typed
+  field.onfocus = () => send('search/wake').catch(() => {});
+  // Return searches
+  const form = make('form', 'finder', make('label', 'find', icon('search'), field));
   form.onsubmit = event => {
     event.preventDefault();
     search(field.value.trim());
@@ -36,17 +39,23 @@ export function showDownload() {
   found.id = 'found';
   const said = make('p', 'dim', busyText(store.status) || `Everything is saved on ${here()}`);
   said.id = 'busy';
-  byId('content').replaceChildren(make('div', 'head', make('h1', '', 'Downloads'), said),
-    form, found, downloadsCard(true), scheduleCard(), arrivedCard());
+  byId('content').replaceChildren(
+    make('div', 'head', make('h1', '', 'Downloads'), said), form, found, downloadsCard(true),
+    scheduleCard(), arrivedCard()
+  );
   drawSchedule(store.status);
   if (last && !last.done) {
     field.value = last.query;
     found.append(last.card);
   }
-  if (matchMedia('(min-width: 721px)').matches) field.focus({preventScroll: true});  // a phone would open its keyboard
+  // a phone would open its keyboard
+  if (matchMedia('(min-width: 721px)').matches) field.focus({preventScroll: true});
 }
 
-/** Something was added: the search makes room, so the downloads are what the user sees. One press brings the results back. */
+/**
+ * Something was added: the search makes room, so the downloads are what the user sees. One press
+ * brings the results back.
+ */
 addEventListener('added', ({detail: {text, more}}) => {
   if (byId('dialog').open) byId('dialog').close();
   const found = byId('found');
@@ -58,7 +67,8 @@ addEventListener('added', ({detail: {text, more}}) => {
   });
   if (last) last.done = true;
   byId('get').value = '';
-  found.replaceChildren(make('section', 'added', icon('check'), make('p', 'grow', text), ...(more ? [again(...more)] : []),
+  found.replaceChildren(make('section', 'added', icon('check'), make('p', 'grow', text),
+      ...(more ? [again(...more)] : []),
     ...(last ? [again('Back to results', () => found.replaceChildren(last.card))] : [])));
   scrollTo({top: 0, behavior: 'smooth'});
 });
@@ -93,7 +103,9 @@ async function search(query) {
   const {sources} = store.status.search;
   if (!Object.keys(sources).length) {
     const choose = button('main', 'Choose sources', () => chooseSources(() => search(query)));
-    byId('found').replaceChildren(make('section', 'card wait', make('b', '', 'Where should Reelhaul search?'), choose));
+    byId('found').replaceChildren(
+      make('section', 'card wait', make('b', '', 'Where should Reelhaul search?'), choose)
+    );
     return;
   }
   asked = query;
@@ -101,7 +113,11 @@ async function search(query) {
   let result, draw;
   const said = make('p', 'dim', `Searching ${Object.values(sources).join(', ')}`);
   byId('found').replaceChildren(make('section', 'card wait', make('b', '', query), said));
-  const patience = setTimeout(() => (said.textContent = 'Still searching. The first one is always slow, like the first pancake'), 8000);
+  const patience = setTimeout(
+    () =>
+      (said.textContent = 'Still searching. The first one is always slow, like the first pancake'),
+    8000
+  );
   try {
     const coming = comingFilm(query);  // a film that is not out yet comes first, with its date
     result = await send('search', {query});
@@ -120,8 +136,11 @@ async function search(query) {
       show(result);
     }
   } catch (error) {
-    if (result?.busy.length && draw) draw({...result, busy: [], silent: [...result.silent, ...result.busy]});  // what was found stays, and nobody keeps digging
-    else if (asked === query && !last) byId('found')?.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
+    // what was found stays, and nobody keeps digging
+    if (result?.busy.length && draw)
+      draw({...result, busy: [], silent: [...result.silent, ...result.busy]});
+    else if (asked === query && !last)
+      byId('found')?.replaceChildren(make('section', 'card wait', make('p', 'bad', error.message)));
   } finally {
     clearTimeout(patience);
   }
@@ -147,7 +166,8 @@ function offer(link, {title, details, kind: guess}) {
     byId('found').replaceChildren();
     byId('get').focus();
   });
-  const choice = segmented('Type', Object.entries(KINDS).map(([value, {one}]) => [value, one]), kind, value => {
+  const choice = segmented('Type', Object.entries(KINDS).map(([value, {one}]) => [value, one]),
+      kind, value => {
     kind = value;
     draw();
   });
@@ -157,11 +177,19 @@ function offer(link, {title, details, kind: guess}) {
     choice.hidden = false;
     change.remove();
   });
-  byId('found').replaceChildren(make('section', 'card offer', picture,
-    make('div', 'grow', make('b', '', title), ...(details ? [make('p', 'dim', details)] : []), saves), change, choice, go));
+  byId('found').replaceChildren(make(
+    'section', 'card offer', picture,
+    make(
+      'div', 'grow', make('b', '', title), ...(details ? [make('p', 'dim', details)] : []), saves
+    ),
+    change, choice, go
+  ));
 }
 
-/** Shows a magnet link that comes from another page or from the Mac. The user still presses Download. */
+/**
+ * Shows a magnet link that comes from another page or from the Mac. The user still presses
+ * Download.
+ */
 export function openMagnet(text) {
   if (!isMagnet(text)) return;
   if (byId('dialog').open) byId('dialog').close();

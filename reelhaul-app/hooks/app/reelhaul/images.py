@@ -1,7 +1,9 @@
 """A DVD or a Blu-ray that was copied into one file (.iso).
 
-The disc has its own list of files, and this reads it: UDF, which every Blu-ray and nearly every DVD has, and the
-older ISO 9660. It finds out where the film lies inside the image. Nothing is unpacked and nothing is written.
+The disc has its own list of files, and this reads it: UDF, which every Blu-ray and nearly every DVD
+has, and the
+older ISO 9660. It finds out where the film lies inside the image. Nothing is unpacked and nothing
+is written.
 """
 import functools
 import os
@@ -18,7 +20,9 @@ class Unreadable(ValueError):
 
 
 def film(path):
-    """The longest film on this disc: ([(where it begins, how long)], {files that describe it}). None when there is no film."""
+    """The longest film on this disc: ([(where it begins, how long)], {files that describe it}).
+    None when there is no film.
+    """
     try:
         if path.startswith(("http://", "https://")):
             return _film(path, 0, 0)
@@ -33,7 +37,7 @@ def _film(path, size, changed):
     reader = _Reader(path)
     try:
         return _longest(_files(reader), reader)
-    except (Unreadable, struct.error, IndexError, RecursionError):
+    except (Unreadable, struct.error, IndexError, KeyError, RecursionError):
         return None
     finally:
         reader.close()
@@ -51,9 +55,16 @@ def _longest(files, reader):
             titles[name] = [name]
     if not titles:
         return None
-    long = {title: sum(length for name in names for _, length in files[name]) for title, names in titles.items()}
+    long = {
+        title: sum(length for name in names for _, length in files[name])
+        for title, names in titles.items()
+    }
     best = max(sorted(long), key=long.get)
-    begin = best + "_0.IFO" if "VIDEO_TS" in best else best.replace("/STREAM/", "/CLIPINF/").replace(".M2TS", ".CLPI")
+    begin = (
+        best + "_0.IFO"
+        if "VIDEO_TS" in best
+        else best.replace("/STREAM/", "/CLIPINF/").replace(".M2TS", ".CLPI")
+    )
     says = b"".join(reader.at(*piece) for piece in files.get(begin, [])[:1] if piece[1] < 5_000_000)
     return _joined(piece for name in sorted(titles[best]) for piece in files[name]), says
 
@@ -72,7 +83,7 @@ def _joined(pieces):
 def _files(reader):
     try:
         found = _udf(reader)
-    except (Unreadable, struct.error, IndexError):
+    except (Unreadable, struct.error, IndexError, KeyError):
         found = {}
     return found or _iso9660(reader)
 
@@ -83,7 +94,8 @@ class _Reader:
     def __init__(self, path):
         self.path = path
         self.file = None if path.startswith(("http://", "https://")) else open(path, "rb")
-        self.near, self.nearby = 0, b""  # the list of files lies close together, so it is read in larger bites
+        # the list of files lies close together, so it is read in larger bites
+        self.near, self.nearby = 0, b""
 
     def at(self, begin, length):
         if not self.near <= begin <= begin + length <= self.near + len(self.nearby):
@@ -99,7 +111,9 @@ class _Reader:
             self.file.seek(begin)
             data = self.file.read(most)
         else:
-            asked = urllib.request.Request(self.path, headers={"Range": "bytes=%d-%d" % (begin, begin + most - 1)})
+            asked = urllib.request.Request(
+                self.path, headers={"Range": "bytes=%d-%d" % (begin, begin + most - 1)}
+            )
             with urllib.request.urlopen(asked, timeout=20) as answer:
                 if answer.status != 206:
                     raise Unreadable("no pieces here")
@@ -119,7 +133,10 @@ def _iso9660(reader):
     if first[1:6] != b"CD001":
         raise Unreadable("not a disc")
     found = {}
-    _iso_folder(reader, struct.unpack_from("<I", first, 158)[0], struct.unpack_from("<I", first, 166)[0], "", found, 0)
+    _iso_folder(
+        reader, struct.unpack_from("<I", first, 158)[0], struct.unpack_from("<I", first, 166)[0],
+        "", found, 0
+    )
     return found
 
 
@@ -132,7 +149,11 @@ def _iso_folder(reader, sector, length, name, found, deep):
         if not size:  # a record never crosses the border of a sector
             at = (at // SECTOR + 1) * SECTOR
             continue
-        begin, long, flags, letters = *struct.unpack_from("<I", data, at + 2), *struct.unpack_from("<I", data, at + 10), data[at + 25], data[at + 32]
+        begin, long, flags, letters = *struct.unpack_from(
+            "<I", data, at + 2
+        ), *struct.unpack_from("<I", data, at + 10), data[at + 25], data[
+            at + 32
+        ]
         own = data[at + 33:at + 33 + letters]
         at += size
         if own in (b"\0", b"\1"):
@@ -182,11 +203,18 @@ class _Udf:
         at = 440
         for _ in range(struct.unpack_from("<I", volume, 268)[0]):
             if volume[at] == 1:
-                self.maps.append([(begins[struct.unpack_from("<H", volume, at + 4)[0]] * SECTOR, 1 << 62)])
-            elif b"*UDF Metadata Partition" in volume[at + 4:at + 36]:  # a Blu-ray keeps its list of files in a file of its own
+                self.maps.append(
+                    [(begins[struct.unpack_from("<H", volume, at + 4)[0]] * SECTOR, 1 << 62)]
+                )
+            elif b"*UDF Metadata Partition" in volume[at + 4:at + 36]:
+                # a Blu-ray keeps its list of files in a file of its own
                 begin = begins[struct.unpack_from("<H", volume, at + 38)[0]] * SECTOR
-                entry = reader.at(begin + struct.unpack_from("<I", volume, at + 40)[0] * SECTOR, SECTOR)
-                self.maps.append([(begin + place, length) for place, length in self.short_places(entry)])
+                entry = reader.at(
+                    begin + struct.unpack_from("<I", volume, at + 40)[0] * SECTOR, SECTOR
+                )
+                self.maps.append(
+                    [(begin + place, length) for place, length in self.short_places(entry)]
+                )
             else:
                 raise Unreadable("an unknown kind of partition")
             at += volume[at + 1]
@@ -229,7 +257,8 @@ class _Udf:
         return found
 
     def pieces(self, place, partition):
-        """Where the bytes of a file are: [(begin, length)]. Small ones lie inside their own entry."""
+        """Where the bytes of a file are: [(begin, length)]. Small ones lie inside their own entry.
+        """
         entry = self.read(place)
         kind, at, length = self._lists(entry)
         left = struct.unpack_from("<Q", entry, 56)[0]
@@ -240,7 +269,11 @@ class _Udf:
         found, step, end, turns = [], 16 if kind else 8, at + length, 0
         while at + step <= end and left > 0:
             size, block = struct.unpack_from("<II", entry, at)
-            where = self.place(block, struct.unpack_from("<H", entry, at + 8)[0] if kind else partition) if size & 0x3FFFFFFF else 0
+            where = (
+                self.place(block, struct.unpack_from("<H", entry, at + 8)[0] if kind else partition)
+                if size & 0x3FFFFFFF
+                else 0
+            )
             at += step
             if size >> 30 == 3:  # the list goes on somewhere else
                 entry, turns = self.read(where), turns + 1
@@ -259,7 +292,11 @@ class _Udf:
         if deep > 8:
             raise Unreadable("too deep")
         partition = self._partition_of(place)
-        data = b"".join(self.reader.at(begin, length) for begin, length in self.pieces(place, partition) if length < 10_000_000)
+        data = b"".join(
+            self.reader.at(begin, length)
+            for begin, length in self.pieces(place, partition)
+            if length < 10_000_000
+        )
         at = 0
         while at + 38 <= len(data) and _kind(data[at:]) == 257:
             flags, letters = data[at + 18], data[at + 19]
@@ -269,7 +306,11 @@ class _Udf:
             at += (38 + more + letters + 3) // 4 * 4
             if flags & 12 or not own:  # deleted, or the folder above
                 continue
-            path = name + "/" + own[1:].decode("utf-16-be" if own[0] == 16 else "latin-1", "replace").upper()
+            path = (
+                name
+                + "/"
+                + own[1:].decode("utf-16-be" if own[0] == 16 else "latin-1", "replace").upper()
+            )
             there = self.place(block, where)
             if flags & 2:
                 self.folder(there, path, found, deep + 1)
@@ -279,7 +320,9 @@ class _Udf:
                 raise Unreadable("too many files")
 
     def _partition_of(self, place):
-        """The last partition that this place lies in: the one with the list of files lies inside the other."""
+        """The last partition that this place lies in: the one with the list of files lies inside
+        the other.
+        """
         for number in reversed(range(len(self.maps))):
             if any(begin <= place < begin + length for begin, length in self.maps[number]):
                 return number

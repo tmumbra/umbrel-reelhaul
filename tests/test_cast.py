@@ -17,34 +17,77 @@ sys.path.insert(0, APP)
 from reelhaul import cast, live, watch  # noqa: E402
 from reelhaul.net import Problem  # noqa: E402
 
-FILM = {"id": "0123456789abcdef", "src": "watch/0123456789abcdef/film", "title": "Example Film", "duration": 6000, "at": 0, "direct": True, "audio": [], "sound": 0, "shots": "",
-        "texts": [{"file": "text0.vtt", "name": "English", "language": "en", "where": "beside"}, {"file": "text1.vtt", "name": "Dutch", "language": "nl", "where": "beside"}]}
+FILM = {
+    "id": "0123456789abcdef",
+    "src": "watch/0123456789abcdef/film",
+    "title": "Example Film",
+    "duration": 6000,
+    "at": 0,
+    "direct": True,
+    "audio": [],
+    "sound": 0,
+    "shots": "",
+    "texts": [
+        {"file": "text0.vtt", "name": "English", "language": "en", "where": "beside"},
+        {"file": "text1.vtt", "name": "Dutch", "language": "nl", "where": "beside"},
+    ],
+}
 
 
 @unittest.skipUnless(shutil.which("openssl"), "needs openssl")
 class Casting(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
-        self.kept = {(module, name): getattr(module, name) for module, name in
-                     ((watch, "start"), (watch, "stop"), (watch, "whole"), (watch, "_video"), (watch, "note"), (watch, "film"), (watch, "file"), (cast, "ready"), (live, "start"), (live, "state"), (live, "stop"), (live, "file"))}
+        self.kept = {
+            (module, name): getattr(module, name)
+            for module, name in (
+                (watch, "start"), (watch, "stop"), (watch, "whole"), (watch, "_video"),
+                (watch, "note"), (watch, "film"), (watch, "file"), (cast, "ready"), (live, "start"),
+                (live, "state"), (live, "stop"), (live, "file")
+            )
+        }
         self.started, self.stopped, self.noted = [], [], []
         self.path = os.path.join(self.folder, "film.mp4")
         with open(self.path, "wb") as f:
             f.write(bytes(range(256)) * 40)
-        parts = {"index.m3u8": (b'#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\npart00000.m4s\n#EXTINF:2,\npart00001.m4s\n', "application/vnd.apple.mpegurl")}
+        parts = {
+            "index.m3u8": (
+                b'#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:2,\npart00000.m4s\n#EXTINF:2,\npart00001.m4s\n',
+                "application/vnd.apple.mpegurl",
+            )
+        }
 
         def start(key, sound=None, convert=False, in_one=False):
             self.started.append(convert)
             film = dict(FILM, texts=list(FILM["texts"]))
-            return dict(film, id="f" * 16, src="watch/%s/index.m3u8" % ("f" * 16), direct=False) if convert else film
+            return (
+                dict(film, id="f" * 16, src="watch/%s/index.m3u8" % ("f" * 16), direct=False)
+                if convert
+                else film
+            )
 
         def file(number, name, complete=False):
-            return (b"WEBVTT\n\n", "text/vtt") if name.endswith(".vtt") else parts.get(name, (b"part", "video/mp4"))
+            return (
+                (b"WEBVTT\n\n", "text/vtt")
+                if name.endswith(".vtt")
+                else parts.get(name, (b"part", "video/mp4"))
+            )
         watch.start, watch.stop, watch.whole, watch._video = start, self.stopped.append, lambda number: True, lambda key: self.path
         watch.note = lambda key, at, duration: self.noted.append(round(at))
         watch.film, watch.file, cast.ready = lambda number: self.path, file, lambda: True
-        self.channel = {"id": "a" * 16, "name": "Example Sport 1", "src": "live/%s-1/index.m3u8" % ("a" * 16), "turn": 1, "ready": True, "gone": False}
-        live.start, live.state, live.stop, live.file = lambda key: dict(self.channel), lambda key: dict(self.channel), self.stopped.append, file
+        self.channel = {
+            "id": "a" * 16,
+            "name": "Example Sport 1",
+            "src": "live/%s-1/index.m3u8" % ("a" * 16),
+            "turn": 1,
+            "ready": True,
+            "gone": False,
+        }
+        live.start, live.state, live.stop, live.file = lambda key: dict(
+            self.channel
+        ), lambda key: dict(
+            self.channel
+        ), self.stopped.append, file
 
     def tearDown(self):
         if cast._session[0]:
@@ -73,28 +116,62 @@ class Casting(unittest.TestCase):
 
     def plays(self, tv):
         """Until the picture really runs. While it loads, the page already says playing."""
-        self.until(lambda: (tv.media or {}).get("state") == "PLAYING" and (cast.now() or {}).get("state") == "playing")
+        self.until(
+            lambda: (tv.media or {}).get("state") == "PLAYING"
+            and (cast.now() or {}).get("state") == "playing"
+        )
 
     def test_an_answer_of_the_network_is_read(self):
         tv, _ = self.tv(name="Living room TV")
-        self.assertEqual(cast._read_answer(tv.record(), "10.0.0.9"), {"id": "1234abcd", "name": "Living room TV", "model": "Chromecast HD", "address": "127.0.0.1", "port": tv.port})
-        for broken in (b"", b"hello", tv.record()[:40], b"\xff" * 80, tv.record()[:12] + b"\xc0\x0c" * 30):
+        self.assertEqual(
+            cast._read_answer(tv.record(), "10.0.0.9"),
+            {
+                "id": "1234abcd",
+                "name": "Living room TV",
+                "model": "Chromecast HD",
+                "address": "127.0.0.1",
+                "port": tv.port,
+            },
+        )
+        for broken in (
+            b"", b"hello", tv.record()[:40], b"\xff" * 80, tv.record()[:12] + b"\xc0\x0c" * 30
+        ):
             self.assertIsNone(cast._read_answer(broken, "10.0.0.9"))
 
     def test_only_an_apple_tv_is_named_for_airplay(self):
         def answer(name, model):
-            owner = b"".join(bytes([len(part)]) + part for part in (name, b"_airplay", b"_tcp", b"local")) + b"\0"
+            owner = (
+                b"".join(
+                    bytes([len(part)]) + part for part in (name, b"_airplay", b"_tcp", b"local")
+                )
+                + b"\0"
+            )
             text = b"model=" + model
             body = bytes([len(text)]) + text
-            return struct.pack(">6H", 0, 0x8400, 0, 1, 0, 0) + owner + struct.pack(">HHIH", 16, 1, 120, len(body)) + body
-        found = [(answer(b"Bedroom", b"AppleTV14,1"), "10.0.0.2"), (answer(b"Kitchen speaker", b"Example"), "10.0.0.3"), (b"broken", "10.0.0.4")]
-        with mock.patch.object(cast, "ready", lambda: True), mock.patch.object(cast, "_ask_around", lambda wait: found):
+            return (
+                struct.pack(">6H", 0, 0x8400, 0, 1, 0, 0)
+                + owner
+                + struct.pack(">HHIH", 16, 1, 120, len(body))
+                + body
+            )
+        found = [
+            (answer(b"Bedroom", b"AppleTV14,1"), "10.0.0.2"),
+            (answer(b"Kitchen speaker", b"Example"), "10.0.0.3"),
+            (b"broken", "10.0.0.4"),
+        ]
+        with mock.patch.object(cast, "ready", lambda: True), mock.patch.object(
+            cast, "_ask_around", lambda wait: found
+        ):
             self.assertEqual(cast.look()["airplay"], ["Bedroom"])
-        with mock.patch.object(cast, "ready", lambda: True), mock.patch.object(cast, "_ask_around", mock.Mock(side_effect=cast._Blocked)):
+        with mock.patch.object(cast, "ready", lambda: True), mock.patch.object(
+            cast, "_ask_around", mock.Mock(side_effect=cast._Blocked)
+        ):
             self.assertTrue(cast.look()["blocked"])
 
     def test_an_apple_tv_gets_an_address_at_home_and_only_the_film(self):
-        with mock.patch.object(cast, "ready", lambda: True), mock.patch("reelhaul.share._number", lambda tail: "http://127.0.0.1"):
+        with mock.patch.object(cast, "ready", lambda: True), mock.patch(
+            "reelhaul.share._number", lambda tail: "http://127.0.0.1"
+        ):
             base = cast.home({"on": True})["base"]
             for path in ("", "api/status"):
                 with self.assertRaises(urllib.error.HTTPError) as answer:
@@ -121,10 +198,15 @@ class Casting(unittest.TestCase):
 
     def test_a_film_plays_and_the_buttons_work(self):
         tv, device = self.tv()
-        cast.start({"device": device, "key": "local:Movies/Example.mp4", "at": 100, "text": "text1.vtt"})
+        cast.start(
+            {"device": device, "key": "local:Movies/Example.mp4", "at": 100, "text": "text1.vtt"}
+        )
         self.plays(tv)
         now = cast.now()
-        self.assertEqual((now["title"], now["screen"], now["where"], now["volume"]), ("Example Film", "Example TV", "cast", .4))
+        self.assertEqual(
+            (now["title"], now["screen"], now["where"], now["volume"]),
+            ("Example Film", "Example TV", "cast", .4),
+        )
         self.assertTrue(100 <= now["at"] < 104)
         self.assertEqual(tv.media["tracks"], [2])
         self.assertTrue(tv.fetched[0].endswith("/film"))

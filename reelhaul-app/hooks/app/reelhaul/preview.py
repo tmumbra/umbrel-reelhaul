@@ -1,4 +1,6 @@
-"""How long every film is, and small pictures for the timeline of the player. Only on a Mac, one film at a time, and never while somebody watches."""
+"""How long every film is, and small pictures for the timeline of the player. Only on a Mac, one
+film at a time, and never while somebody watches.
+"""
 import hashlib
 import os
 import re
@@ -39,7 +41,11 @@ def worker():
 
 
 def _look():
-    rows = [row for row in catalog.at_home() if row["kind"] in ("movie", "tv") and ext_of(row["file"]) in VIDEO]
+    rows = [
+        row
+        for row in catalog.at_home()
+        if row["kind"] in ("movie", "tv") and ext_of(row["file"]) in VIDEO
+    ]
     new = 0
     for row in rows:
         path = os.path.join(library.ROOT, row["file"])
@@ -66,7 +72,10 @@ def _look():
         if new >= 200:
             return _wake.set()
     half = [key[6:] for key in load("watching.json") if key.startswith("local:")]
-    wanted = sorted(rows, key=lambda row: (row["file"] not in half, [-ord(letter) for letter in str(row["created"])]))[:KEPT]
+    wanted = sorted(
+        rows,
+        key=lambda row: (row["file"] not in half, [-ord(letter) for letter in str(row["created"])]),
+    )[:KEPT]
     names = {_name(row["file"]) for row in wanted}
     if os.path.isdir(FOLDER):
         for name in os.listdir(FOLDER):
@@ -82,16 +91,48 @@ def _name(relative):
 
 
 def _take(relative):
-    """Jumps to sixty places in the film and keeps one small picture of each, without reading the rest of the film."""
+    """Jumps to sixty places in the film and keeps one small picture of each, without reading the
+    rest of the film.
+    """
     path, seconds = os.path.join(library.ROOT, relative), minutes(relative) * 60
     folder = os.path.join(FOLDER, _name(relative))
     os.makedirs(folder + ".new", exist_ok=True)
     for number in range(SHOTS):
         if watch.busy():
             return
-        subprocess.run(["/usr/bin/nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-ss", "%.1f" % (seconds * (number + .5) / SHOTS),
-                        "-noaccurate_seek", "-i", discs.whole(path), "-an", "-sn", "-frames:v", "1", "-vf", "scale=208:-2", "-pix_fmt", "yuvj420p", "-q:v", "6",
-                        os.path.join(folder + ".new", "%02d.jpg" % number)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        subprocess.run(
+            [
+                "/usr/bin/nice",
+                "-n",
+                "19",
+                watch.FFMPEG,
+                "-hide_banner",
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-y",
+                "-ss",
+                "%.1f" % (seconds * (number + .5) / SHOTS),
+                "-noaccurate_seek",
+                "-i",
+                discs.whole(path),
+                "-an",
+                "-sn",
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=208:-2",
+                "-pix_fmt",
+                "yuvj420p",
+                "-q:v",
+                "6",
+                os.path.join(folder + ".new", "%02d.jpg" % number),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+        )
         time.sleep(.05)
     os.replace(folder + ".new", folder)
     _wake.set()

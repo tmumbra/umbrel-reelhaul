@@ -1,4 +1,6 @@
-# Contributing
+# How Reelhaul is made
+
+The code is public so that everybody can check it. The [license](LICENSE) does not allow changed versions, and code from others is not taken in. Ideas and reports of faults are welcome as an issue.
 
 Reelhaul uses only the Python standard library and plain browser JavaScript. There is nothing to install and no build step.
 
@@ -46,7 +48,7 @@ The app lives in `reelhaul-app/hooks/app`. Umbrel copies `hooks` again on every 
 
 ## Rules that must stay true
 
-These are also in `reelhaul/__init__.py`. A change that breaks one will not be merged.
+These are also in `reelhaul/__init__.py`. No change may break one.
 
 - Download only what the user picked or scheduled, or another version of it if that one is faulty.
 - Never share anything: the upload limit of the engine is 0.
@@ -85,9 +87,15 @@ The tests run the real app against a pretend Put.io, Offcloud, and Emby (`tests/
 4. Add its name to `CLOUDS` in `page/js/store.js`, and its key to `page/js/settings.js`.
 5. Add a pretend version to `tests/fakes.py`, and tests.
 
+## Software by others
+
+`credits.json` is the one list of every program inside Reelhaul: its version, its maker and its license. After a change, run `python3 credits.py`. It writes `THIRD-PARTY.md` and the **End credits** in the apps. A test checks that they agree.
+
+Every Monday, `.github/versions.py` looks for newer versions of these programs and of umbrelOS, and opens an issue when there is one. Nothing is updated by itself: each new version is tested first.
+
 ## Release
 
-1. Change the version in `reelhaul/__init__.py`, `reelhaul-app/umbrel-app.yml` and `mac/Info.plist`. A test checks that all three agree. Give it a name too: `__title__` in the first, `ReelhaulTitle` in the last, and the title of the release.
+1. Change the version in `reelhaul/__init__.py`, `reelhaul-app/umbrel-app.yml` and `mac/Info.plist`. A test checks that all three agree. The number is only for programs, which compare it to find an update. People see the name of the version: `__title__` in the first, `ReelhaulTitle` in the last, the heading in `CHANGELOG.md` and the title of the release.
 2. Describe the change at the top of `CHANGELOG.md`.
 3. Merge to `main`. Umbrel then offers the update.
 4. Run `sh mac/build.sh` for Apple silicon and `CHIP=x86_64 sh mac/build.sh` for Intel, and publish a release named after the version, for example `v2.3.0`, with `Reelhaul-Mac.dmg` and `Reelhaul-Mac-Intel.dmg` for people, and `Reelhaul-Mac.zip` and `Reelhaul-Mac-Intel.zip` for the Update button, all four attached. The app finds it there: Overview shows the news, and on a Mac, **Update** downloads the zip for its own chip, checks it, and replaces the app.

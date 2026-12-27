@@ -1,11 +1,14 @@
 """A feed the user pastes: what appears in it from now on downloads by itself.
 
-Some sites offer a personal feed of the shows a user follows there. Reelhaul reads it every half hour.
-What was in the feed before it was pasted is left alone, so pasting a feed never starts a pile of downloads.
+Some sites offer a personal feed of the shows a user follows there. Reelhaul reads it every half
+hour.
+What was in the feed before it was pasted is left alone, so pasting a feed never starts a pile of
+downloads.
 """
 import os
 import re
 import time
+import urllib.parse
 import xml.etree.ElementTree as ElementTree
 
 from . import home
@@ -21,7 +24,12 @@ state = {"problem": "", "checked": 0}
 
 
 def for_page():
-    return {"url": config["feed"], "problem": state["problem"], "checked": state["checked"]}
+    """Only the site: the rest of the address can be a personal key."""
+    return {
+        "site": (urllib.parse.urlparse(config["feed"]).hostname or "").removeprefix("www."),
+        "problem": state["problem"],
+        "checked": state["checked"],
+    }
 
 
 def choose(url):
@@ -83,10 +91,22 @@ def _read(url):
     for item in root.iter("item"):
         title = (item.findtext("title") or "").strip()
         enclosure = item.find("enclosure")
-        links = [item.findtext("link") or "", enclosure.get("url", "") if enclosure is not None else ""]
-        links += [value for element in item for value in element.attrib.values()]  # some feeds keep the magnet in an attribute
-        link = next((each.strip() for each in links if each.strip().startswith("magnet:?")), "") or \
-            next((each.strip() for each in links if re.match(r"^https://\S+\.torrent(\?|$)", each.strip())), "")
+        links = [
+            item.findtext("link") or "", enclosure.get("url", "") if enclosure is not None else ""
+        ]
+        # some feeds keep the magnet in an attribute
+        links += [value for element in item for value in element.attrib.values()]
+        link = (
+            next((each.strip() for each in links if each.strip().startswith("magnet:?")), "")
+            or next(
+                (
+                    each.strip()
+                    for each in links
+                    if re.match(r"^https://\S+\.torrent(\?|$)", each.strip())
+                ),
+                "",
+            )
+        )
         if link:
             items.append((title, link))
     if not items and root.find(".//item") is None:

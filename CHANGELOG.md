@@ -1,8 +1,27 @@
 # Changelog
 
-## 3.5.0
+## Die Hard 1
 
-Still **Die Hard 1**.
+**New**
+
+- The moving background picture now fills the whole screen on every page. It is chosen from the film itself. A title without any picture shows a drawing of its own
+- **Continue watching** comes first on Home. A title can be taken out of the row and brought back
+- Clearer dialogue: a setting in the player that raises voices and leaves loud scenes as they are
+- **End credits**, at the bottom of Settings: the software Reelhaul builds on, with every license in full
+- The pages without content have new illustrations
+
+**Fixed**
+
+- One damaged disc image no longer stops Reelhaul from finding new films
+- The address of a private feed and a password inside a stream link stay on the server
+- Rows move evenly, without a bounce
+
+**Changed**
+
+- New license: PolyForm Strict 1.0.0. The code can be read and used for noncommercial purposes, but not changed or passed on. Earlier versions keep the license they came with
+- The whole source code follows one layout
+
+**Films, downloads and the Mac app**
 
 - **Anything good on?** A new page, **What's on**: what is new, what people watch, and one pick for tonight, all in posters. Pick one, press **Bring it home**, and the poster paints itself while the film comes in. With your own free TMDB key it knows more; without one it asks Wikipedia and TVmaze
 - **Only good copies.** Never one filmed in a cinema, never under 720p, and the picture is measured once it is home. Reelhaul recommends what suits the speed of your line, and you may always choose better
@@ -14,17 +33,13 @@ Still **Die Hard 1**.
 - The player in a browser has fewer buttons, and a long story opens whole with one click
 - **The Mac app** updates itself when nobody watches, nothing comes in and the Mac is left alone
 
-## 3.4.1
-
-Still **Die Hard 1**.
+**The moving background picture**
 
 - **The hologram comes with the poster**, in a third of a second. What it does afterwards stays slow
 - While you point at a poster, its hologram is already being drawn. Your screen does that, not your server
 - The old hologram leaves while the new one comes
 
-## 3.4.0
-
-This one is called **Die Hard 1**. From now on every version has a name.
+**Playback and older formats**
 
 - **Casting.** Nobody on the poster? Reelhaul looks in the first third of the film for whoever keeps coming back, and that face comes alive behind the film. New films get theirs by themselves. Your server does this only at night, one film at a time, and stops when it gets warm or when somebody watches. One picture is kept, and nothing leaves your home
 - A film without a star yet shows its whole poster, calm and soft

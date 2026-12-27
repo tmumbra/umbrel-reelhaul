@@ -1,4 +1,6 @@
-"""What was downloaded lately. Each title is here until it is known to be good, and some days after that."""
+"""What was downloaded lately. Each title is here until it is known to be good, and some days after
+that.
+"""
 import os
 import time
 
@@ -8,18 +10,33 @@ from .net import Problem
 from .state import arrived, config, lock, save_arrived
 
 KEEP = 7 * 86400  # how long a title stays on the page
-# checking: Emby has not confirmed it yet.  ready: it can be watched.  saved: it is on the disk, and nothing checks it.
+# checking: Emby has not confirmed it yet.  ready: it can be watched.  saved: it is on the disk, and
+# nothing checks it.
 # bad: the user should know.
 GOOD = ("ready", "saved")
 _taken = {}  # id -> a title that was just taken off the list, so Undo can put it back
 
 
 def add(arrival_id, name, paths, magnet="", tried=()):
-    """A download is complete. With Emby it is checked first, and else the user hears of it at once."""
+    """A download is complete. With Emby it is checked first, and else the user hears of it at once.
+    """
     from . import ready
     videos = [path for path in paths if ext_of(path) in VIDEO]
-    record = {"id": arrival_id, "title": title_of(name), "kind": "", "year": "", "files": videos or paths, "when": time.time(), "state": "looking",
-              "text": "", "told": False, "faulty": [], "magnet": magnet, "tried": list(tried), "looking": False}
+    record = {
+        "id": arrival_id,
+        "title": title_of(name),
+        "kind": "",
+        "year": "",
+        "files": videos or paths,
+        "when": time.time(),
+        "state": "looking",
+        "text": "",
+        "told": False,
+        "faulty": [],
+        "magnet": magnet,
+        "tried": list(tried),
+        "looking": False,
+    }
     with lock:
         arrived[arrival_id] = record
     if videos and ready.thin(record):
@@ -44,7 +61,9 @@ def settle(record, state, text, **more):
 def seen():
     """The user was told, so no title is announced twice."""
     with lock:
-        new = [record for record in arrived.values() if record["state"] in GOOD and not record["told"]]
+        new = [
+            record for record in arrived.values() if record["state"] in GOOD and not record["told"]
+        ]
         for record in new:
             record["told"] = True
         if new:
@@ -83,8 +102,12 @@ def keep(arrival_id):
 def tidy():
     """Forget what is old, and what the user deleted."""
     with lock:
-        gone = [record["id"] for record in arrived.values() if
-                (record["state"] in GOOD and time.time() - record["when"] > KEEP) or not any(map(there, record["faulty"] or record["files"]))]
+        gone = [
+            record["id"]
+            for record in arrived.values()
+            if (record["state"] in GOOD and time.time() - record["when"] > KEEP)
+            or not any(map(there, record["faulty"] or record["files"]))
+        ]
         for arrival_id in gone:
             del arrived[arrival_id]
         if gone:
@@ -92,10 +115,19 @@ def tidy():
 
 
 def there(path):
-    return bool(library.problem()) or os.path.isfile(os.path.join(library.ROOT, path))  # an unplugged disk is not an empty one
+    # an unplugged disk is not an empty one
+    return bool(library.problem()) or os.path.isfile(os.path.join(library.ROOT, path))
 
 
 def for_page():
     with lock:
-        return [dict({name: record[name] for name in ("id", "title", "kind", "year", "state", "text", "told", "when")}, file=(record["faulty"] or record["files"] or [""])[0])
-                for record in sorted(arrived.values(), key=lambda record: -record["when"])[:50]]
+        return [
+            dict(
+                {
+                    name: record[name]
+                    for name in ("id", "title", "kind", "year", "state", "text", "told", "when")
+                },
+                file=(record["faulty"] or record["files"] or [""])[0],
+            )
+            for record in sorted(arrived.values(), key=lambda record: -record["when"])[:50]
+        ]

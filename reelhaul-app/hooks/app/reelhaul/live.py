@@ -1,6 +1,8 @@
-"""Live channels from the lists that the user adds by link. Reelhaul brings no list, and never looks for one.
+"""Live channels from the lists that the user adds by link. Reelhaul brings no list, and never looks
+for one.
 
-A channel can have other streams in reserve. When the one that plays stops, Reelhaul goes on with the next by itself.
+A channel can have other streams in reserve. When the one that plays stops, Reelhaul goes on with
+the next by itself.
 Nothing is recorded: only the last minutes are kept while somebody watches, so a pause works.
 """
 import gzip
@@ -22,21 +24,33 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import paths, pieces, watch
 from .net import USER_AGENT, Problem
-from .state import STATE_DIR, load, lock, save
+from .state import STATE_DIR, load, save
 
 CACHE = os.path.join(STATE_DIR, "live")
 _SAFE = re.compile(r"^(index\.m3u8|init\.mp4|part\d{5}\.m4s)$")
 _LARGEST = 60_000_000     # bytes of one list
 _PAGE = 60                # channels in one answer
-_START, _STILL = 14, 6    # seconds without a new picture until a stream counts as stopped: at its start, and later
+# seconds without a new picture until a stream counts as stopped: at its start, and later
+_START, _STILL = 14, 6
 _LOOK = 600               # seconds between two looks at a followed YouTube channel
 _MOST = 8                 # streams that play at once: four on one screen, and four on another
 _LEFT = 45                # seconds after which a channel that nobody watches ends
 _DAY = 86400
 BEFORE = 600              # the streams of a match are checked this many seconds before it starts
-_FILMS = re.compile(r"(?i)/(?:movie|series|vod)/|\.(?:mp4|mkv|avi|m4v|mov)(?:\?|$)")  # a list may hold films too, and those are not live
+# a list may hold films too, and those are not live
+_FILMS = re.compile(r"(?i)/(?:movie|series|vod)/|\.(?:mp4|mkv|avi|m4v|mov)(?:\?|$)")
 
-_saved = {"lists": [], "favourites": [], "reserve": {}, "matches": [], "links": {}, "names": {}, "hidden": {"groups": [], "streams": []}, "live": {}, "eyes": []}
+_saved = {
+    "lists": [],
+    "favourites": [],
+    "reserve": {},
+    "matches": [],
+    "links": {},
+    "names": {},
+    "hidden": {"groups": [], "streams": []},
+    "live": {},
+    "eyes": [],
+}
 _channels = {}   # id -> {"id", "name", "group", "url", "list", "agent", "from"}
 _same = {}       # compared name -> ids of the channels with that name
 _watching = {}   # id -> one channel that plays
@@ -78,10 +92,16 @@ def _put(each, rows):
 
 
 def alike(name):
-    """What two names of one channel have in common: "UK: Example Sport 1 FHD" and "Example Sport 1 (Backup)" are the same."""
+    """What two names of one channel have in common: "UK: Example Sport 1 FHD" and "Example Sport 1
+    (Backup)" are the same.
+    """
     name = re.sub(r"^\s*(?:\|?[A-Z]{2,3}\|?\s*[:|\-]\s*|\[[A-Z]{2,3}\]\s*)", "", name)
     name = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", name)
-    name = re.sub(r"(?i)\b(?:u?hd|fhd|sd|4k|8k|hevc|h ?26[45]|\d{3,4}[pi]|\d\d ?fps|raw|vip|backup|alt|multi)\b|[◉●ᴴᴰ⁴ᴷ]", " ", name)
+    name = re.sub(
+        r"(?i)\b(?:u?hd|fhd|sd|4k|8k|hevc|h ?26[45]|\d{3,4}[pi]|\d\d ?fps|raw|vip|backup|alt|multi)\b|[◉●ᴴᴰ⁴ᴷ]",
+        " ",
+        name,
+    )
     return re.sub(r"[\W_]+", "", name.lower())
 
 
@@ -93,7 +113,10 @@ def _link(text):
 
 
 def _open_link(url, seconds=20, **headers):
-    request = urllib.request.Request(urllib.parse.quote(url, safe="%/:=&?~#+!$,;'@()*[]"), headers=dict({"User-Agent": USER_AGENT}, **headers))
+    request = urllib.request.Request(
+        urllib.parse.quote(url, safe="%/:=&?~#+!$,;'@()*[]"),
+        headers=dict({"User-Agent": USER_AGENT}, **headers),
+    )
     return urllib.request.urlopen(request, timeout=seconds)
 
 
@@ -108,15 +131,31 @@ def add(body):
     if any(each["url"] == url for each in _saved["lists"]):
         raise Problem("You have this one already")
     web = embedded(url)
-    each = {"id": hashlib.sha256(url.encode()).hexdigest()[:12], "url": url, "name": str(body.get("name") or "").strip()[:80] or _site(url), "at": 0, "count": 0, "problem": ""}
+    each = {
+        "id": hashlib.sha256(url.encode()).hexdigest()[:12],
+        "url": url,
+        "name": str(body.get("name") or "").strip()[:80] or _site(url),
+        "at": 0,
+        "count": 0,
+        "problem": "",
+    }
     if web:
         _known_as(web)
     if web and web["web"].get("channel") and web["id"] in _channels:
         raise Problem("You follow %s already" % _name(_channels[web["id"]]))
     rows = [web] if web else _read(each)
     known = _channels.get(rows[0]["id"]) if len(rows) == 1 else None
-    if known:  # it is in a longer list already: it still gets its own line on top, with the name from there
-        rows = [dict(rows[0], id=hashlib.sha256(("own " + url).encode()).hexdigest()[:12], name=known["name"], group=known["group"], agent=known["agent"])]
+    # it is in a longer list already: it still gets its own line on top, with the name from there
+    if known:
+        rows = [
+            dict(
+                rows[0],
+                id=hashlib.sha256(("own " + url).encode()).hexdigest()[:12],
+                name=known["name"],
+                group=known["group"],
+                agent=known["agent"],
+            )
+        ]
         rows[0]["from"] = known["from"]
     if len(rows) == 1 and not body.get("name"):
         each["name"] = rows[0]["name"]
@@ -128,7 +167,12 @@ def add(body):
         _put(each, rows)
         save("channels-%s.json" % each["id"], {"channels": rows})
         _save()
-    return {"name": each["name"], "count": each["count"], "channel": rows[0]["id"] if len(rows) == 1 else "", "follow": bool(web and web["web"].get("channel"))}
+    return {
+        "name": each["name"],
+        "count": each["count"],
+        "channel": rows[0]["id"] if len(rows) == 1 else "",
+        "follow": bool(web and web["web"].get("channel")),
+    }
 
 
 class _Wrong(Problem):
@@ -136,13 +180,19 @@ class _Wrong(Problem):
 
 
 def _look(url):
-    """One link for a show: (what is known about it, whether it answers now). A stream that is not on yet is welcome too."""
+    """One link for a show: (what is known about it, whether it answers now). A stream that is not
+    on yet is welcome too.
+    """
     row = embedded(url)
     if row:
         _known_as(row)
         return row, True
     known = next((each for each in list(_channels.values()) if each["url"] == url), None)
-    row = dict(known or {"group": "", "agent": "", "from": ""}, name=known["name"] if known else _site(url), url=url)
+    row = dict(
+        known or {"group": "", "agent": "", "from": ""},
+        name=known["name"] if known else _site(url),
+        url=url,
+    )
     try:
         rows = _read(row)
     except _Wrong:
@@ -150,7 +200,9 @@ def _look(url):
     except Problem:
         return row, False
     if len(rows) > 1:
-        raise Problem("%s is a whole list. Add it on its own, then pick streams from it." % _site(url))
+        raise Problem(
+            "%s is a whole list. Add it on its own, then pick streams from it." % _site(url)
+        )
     return (row if rows[0]["url"] == url else rows[0]), True
 
 
@@ -162,25 +214,52 @@ def _look_all(links):
 def _add_show(links, name):
     """Several links for one show. The first one plays, and the others wait."""
     found = _look_all(links)
-    found.sort(key=lambda pair: bool(pair[0].get("web")))  # YouTube cannot tell when it stops, so it comes last
+    # YouTube cannot tell when it stops, so it comes last
+    found.sort(key=lambda pair: bool(pair[0].get("web")))
     first = found[0][0]
-    each = {"id": uuid.uuid4().hex[:12], "url": first["url"], "name": name or _name(first), "at": time.time(), "count": 0, "problem": "", "one": True}
-    row = {key: first.get(key) for key in ("group", "url", "agent", "from", "web") if first.get(key) is not None}
+    each = {
+        "id": uuid.uuid4().hex[:12],
+        "url": first["url"],
+        "name": name or _name(first),
+        "at": time.time(),
+        "count": 0,
+        "problem": "",
+        "one": True,
+    }
+    row = {
+        key: first.get(key)
+        for key in ("group", "url", "agent", "from", "web")
+        if first.get(key) is not None
+    }
     row.update(id=uuid.uuid4().hex[:12], name=each["name"])
     with _lock:
         _saved["lists"].append(each)
         _put(each, [row])
         save("channels-%s.json" % each["id"], {"channels": [row]})
         _keep_links(row["id"], [pair[0] for pair in found[1:]], [])
-    return {"name": each["name"], "count": 1, "channel": row["id"], "links": len(found), "good": sum(pair[1] for pair in found)}
+    return {
+        "name": each["name"],
+        "count": 1,
+        "channel": row["id"],
+        "links": len(found),
+        "good": sum(pair[1] for pair in found),
+    }
 
 
 def _keep_links(key, rows, before):
     """These links are backups of one stream, after the ones it had."""
     order = list(before)
     for row in rows:
-        link = {name: row.get(name) for name in ("name", "group", "url", "agent", "from", "web") if row.get(name) is not None}
-        link.update(id=hashlib.sha256(("%s %s" % (key, row["url"])).encode()).hexdigest()[:12], list="", of=key)
+        link = {
+            name: row.get(name)
+            for name in ("name", "group", "url", "agent", "from", "web")
+            if row.get(name) is not None
+        }
+        link.update(
+            id=hashlib.sha256(("%s %s" % (key, row["url"])).encode()).hexdigest()[:12],
+            list="",
+            of=key,
+        )
         _saved["links"][link["id"]] = _channels[link["id"]] = link
         if link["id"] not in order:
             order.append(link["id"])
@@ -193,7 +272,11 @@ def back_up(body):
     row = _channel(body.get("id"))
     found = _look_all(list(dict.fromkeys(_link(url) for url in body.get("urls") or [])))
     with _lock:
-        _keep_links(row["id"], [pair[0] for pair in found if pair[0]["url"] != row["url"]], reserve(row["id"]))
+        _keep_links(
+            row["id"],
+            [pair[0] for pair in found if pair[0]["url"] != row["url"]],
+            reserve(row["id"]),
+        )
     return dict(streams(row["id"]), good=sum(pair[1] for pair in found), new=len(found))
 
 
@@ -202,7 +285,9 @@ def _site(url):
 
 
 def _known_as(row):
-    """The name that YouTube has for a video or a channel. A channel that does not exist is said at once."""
+    """The name that YouTube has for a video or a channel. A channel that does not exist is said at
+    once.
+    """
     if row["web"].get("channel"):
         found = _look_at(row["web"]["channel"])
         row["name"] = found["name"] or row["name"]
@@ -214,13 +299,23 @@ def _known_as(row):
 
 # ---------- YouTube channels ----------
 def _look_at(channel):
-    """What is live on this YouTube channel now: {"video", "title", "name", "on", "starts"}. It is the public page that everybody sees."""
+    """What is live on this YouTube channel now: {"video", "title", "name", "on", "starts"}. It is
+    the public page that everybody sees.
+    """
     try:
-        with _open_link("https://www.youtube.com/%s/live" % channel, 12, **{"Accept-Language": "en", "Accept-Encoding": "gzip"}) as answer:
+        with _open_link(
+            "https://www.youtube.com/%s/live" % channel,
+            12,
+            **{"Accept-Language": "en", "Accept-Encoding": "gzip"}
+        ) as answer:
             data = answer.read(8_000_000)
-        page = (gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data).decode("utf-8", "replace")
+        page = (
+            gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+        ).decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
-        raise _Wrong("YouTube does not know this channel") if error.code == 404 else Problem("YouTube does not answer now")
+        raise _Wrong("YouTube does not know this channel") if error.code == 404 else Problem(
+            "YouTube does not answer now"
+        )
     except (OSError, ValueError, EOFError):
         raise Problem("YouTube does not answer now")
 
@@ -228,14 +323,26 @@ def _look_at(channel):
         found = re.search(pattern, page)
         return html.unescape(found[1]).strip() if found else ""
     if not part(r'rel="canonical" href="([^"]+)'):
-        raise Problem("YouTube does not answer now")  # a page that asks for a press first, or something new
-    video, title = part(r'rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"'), part(r'property="og:title" content="([^"]*)')
+        # a page that asks for a press first, or something new
+        raise Problem("YouTube does not answer now")
+    video, title = part(
+        r'rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"'
+    ), part(r'property="og:title" content="([^"]*)')
     if not video:
         return {"video": "", "title": "", "name": _line(title)[:80], "on": False, "starts": 0}
     about = _about("https://www.youtube.com/watch?v=" + video)
-    on = part(r'"playabilityStatus":\{"status":"(\w+)"') == "OK" and part(r'"isLiveNow":(\w+)') != "false" and '"isLive":true' in page
-    return {"video": video, "title": _line(title or about.get("title") or "")[:120], "name": _line(about.get("author_name") or "")[:80], "on": on,
-            "starts": 0 if on else int(part(r'"scheduledStartTime":"(\d{9,11})"') or 0)}
+    on = (
+        part(r'"playabilityStatus":\{"status":"(\w+)"') == "OK"
+        and part(r'"isLiveNow":(\w+)') != "false"
+        and '"isLive":true' in page
+    )
+    return {
+        "video": video,
+        "title": _line(title or about.get("title") or "")[:120],
+        "name": _line(about.get("author_name") or "")[:80],
+        "on": on,
+        "starts": 0 if on else int(part(r'"scheduledStartTime":"(\d{9,11})"') or 0),
+    }
 
 
 def _look_again(key):
@@ -245,8 +352,17 @@ def _look_again(key):
         found = _look_at(row["web"]["channel"])
     except Problem:
         found = {name: before.get(name, "") for name in ("video", "title", "name", "on", "starts")}
-    fresh = found["on"] and before.get("at") and found["video"] != (before.get("video") if before.get("on") else before.get("seen"))
-    now = dict(found, at=time.time(), began=time.time() if fresh else before.get("began", 0) if found["on"] else 0, seen=found["video"] if found["on"] else before.get("seen", ""))
+    fresh = (
+        found["on"]
+        and before.get("at")
+        and found["video"] != (before.get("video") if before.get("on") else before.get("seen"))
+    )
+    now = dict(
+        found,
+        at=time.time(),
+        began=time.time() if fresh else before.get("began", 0) if found["on"] else 0,
+        seen=found["video"] if found["on"] else before.get("seen", ""),
+    )
     with _lock:
         if key in _channels:
             _saved["live"][key] = now
@@ -275,14 +391,21 @@ def follow(body):
 
 
 def _title(url):
-    """The name of a YouTube video, from YouTube itself. Without it every video would have the same name."""
+    """The name of a YouTube video, from YouTube itself. Without it every video would have the same
+    name.
+    """
     return _line(str(_about(url).get("title") or "")).strip()[:80]
 
 
 def _about(url):
     """What YouTube tells every website about a video: its title, and whose it is."""
     try:
-        with _open_link("https://www.youtube.com/oembed?" + urllib.parse.urlencode({"url": url, "format": "json"}), 5) as answer:
+        with _open_link(
+            "https://www.youtube.com/oembed?" + urllib.parse.urlencode(
+                {"url": url, "format": "json"}
+            ),
+            5,
+        ) as answer:
             found = json.loads(answer.read(20_000))
             return found if isinstance(found, dict) else {}
     except (OSError, ValueError):
@@ -295,20 +418,50 @@ def embedded(url):
     host, path = re.sub(r"^(?:www|m)\.", "", (parts.hostname or "").lower()), parts.path.strip("/")
     site = video = ""
     if host in ("youtube.com", "youtu.be"):
-        found = urllib.parse.parse_qs(parts.query).get("v", [""])[0] or (path if host == "youtu.be" else path.split("/")[1] if path.startswith(("live/", "embed/")) else "")
+        found = (
+            urllib.parse.parse_qs(parts.query).get("v", [""])[0]
+            or (
+                path
+                if host == "youtu.be"
+                else path.split("/")[1]
+                if path.startswith(("live/", "embed/"))
+                else ""
+            )
+        )
         site, video = "YouTube", found if re.fullmatch(r"[\w-]{11}", found) else ""
-        channel = re.match(r"(@[^/?#\s]{2,60}|(?:channel|c|user)/[^/?#\s]{2,80})(?:/|$)", urllib.parse.unquote(path)) if not video and host != "youtu.be" else None
+        channel = (
+            re.match(
+                r"(@[^/?#\s]{2,60}|(?:channel|c|user)/[^/?#\s]{2,80})(?:/|$)",
+                urllib.parse.unquote(path),
+            )
+            if not video and host != "youtu.be"
+            else None
+        )
         if channel:  # a whole channel: it plays whatever is live there
-            return {"id": hashlib.sha256(("youtube " + channel[1].lower()).encode()).hexdigest()[:12], "name": channel[1].split("/")[-1].lstrip("@"), "group": site,
-                    "url": "https://www.youtube.com/" + channel[1], "agent": "", "from": "", "web": {"site": site, "id": "", "channel": channel[1]}}
+            return {
+                "id": hashlib.sha256(("youtube " + channel[1].lower()).encode()).hexdigest()[:12],
+                "name": channel[1].split("/")[-1].lstrip("@"),
+                "group": site,
+                "url": "https://www.youtube.com/" + channel[1],
+                "agent": "",
+                "from": "",
+                "web": {"site": site, "id": "", "channel": channel[1]},
+            }
     elif host == "twitch.tv":
         site, video = "Twitch", path if re.fullmatch(r"\w{3,30}", path) else ""
     if not site:
         return None
     if not video:
         raise Problem("Copy the link of a live video or a channel on %s" % site)
-    return {"id": hashlib.sha256(url.encode()).hexdigest()[:12], "name": video if site == "Twitch" else "Live on YouTube", "group": site, "url": url, "agent": "", "from": "",
-            "web": {"site": site, "id": video}}
+    return {
+        "id": hashlib.sha256(url.encode()).hexdigest()[:12],
+        "name": video if site == "Twitch" else "Live on YouTube",
+        "group": site,
+        "url": url,
+        "agent": "",
+        "from": "",
+        "web": {"site": site, "id": video},
+    }
 
 
 def _read(each):
@@ -332,10 +485,23 @@ def _read(each):
     except Problem:
         raise
     except urllib.error.HTTPError as error:
-        raise Problem("The list was refused (%d). The link may have ended." % error.code if error.code in (401, 403, 404, 410) else "The site of this list answered with error %d" % error.code)
+        raise Problem(
+            "The list was refused (%d). The link may have ended." % error.code
+            if error.code in (401, 403, 404, 410)
+            else "The site of this list answered with error %d" % error.code
+        )
     except (OSError, ValueError):
         raise Problem("This link does not answer")
-    return [{"id": hashlib.sha256(each["url"].encode()).hexdigest()[:12], "name": each["name"], "group": "", "url": each["url"], "agent": "", "from": ""}]
+    return [
+        {
+            "id": hashlib.sha256(each["url"].encode()).hexdigest()[:12],
+            "name": each["name"],
+            "group": "",
+            "url": each["url"],
+            "agent": "",
+            "from": "",
+        }
+    ]
 
 
 def parse(text, base=""):
@@ -346,18 +512,39 @@ def parse(text, base=""):
         if line.startswith("#EXTINF"):
             facts = dict(re.findall(r'([\w-]+)="([^"]*)"', line))
             name = re.sub(r'^#EXTINF:[^,"]*(?:"[^"]*"[^,"]*)*,', "", line).strip()
-            said = {"name": (name if name != line else "") or facts.get("tvg-name", ""), "group": facts.get("group-title", "").strip(), "agent": facts.get("user-agent", ""), "from": facts.get("referrer", ""), "logo": facts.get("tvg-logo", "").strip()}
+            said = {
+                "name": (name if name != line else "") or facts.get("tvg-name", ""),
+                "group": facts.get("group-title", "").strip(),
+                "agent": facts.get("user-agent", ""),
+                "from": facts.get("referrer", ""),
+                "logo": facts.get("tvg-logo", "").strip(),
+            }
         elif line.startswith("#EXTGRP:"):
             said["group"] = said.get("group") or line[8:].strip()
         elif line.lower().startswith("#extvlcopt:"):
             key, _, value = line[11:].partition("=")
-            said.update({"http-user-agent": {"agent": value}, "http-referrer": {"from": value}}.get(key.lower(), {}))
+            said.update(
+                {
+                    "http-user-agent": {"agent": value}, "http-referrer": {"from": value}
+                }.get(key.lower(), {})
+            )
         elif line and not line.startswith("#"):
             url = urllib.parse.urljoin(base, line.split("|")[0])
             if re.match(r"(?i)^https?://", url) and not _FILMS.search(url) and url not in taken:
                 taken.add(url)
-                rows.append({"id": hashlib.sha256(url.encode()).hexdigest()[:12], "name": (said.get("name") or _site(url))[:120], "group": said.get("group", "")[:80], "url": url,
-                             "agent": _line(said.get("agent")), "from": _line(said.get("from")), "logo": said["logo"] if re.match(r"(?i)^https?://\S{4,900}$", said.get("logo") or "") else ""})
+                rows.append(
+                    {
+                        "id": hashlib.sha256(url.encode()).hexdigest()[:12],
+                        "name": (said.get("name") or _site(url))[:120],
+                        "group": said.get("group", "")[:80],
+                        "url": url,
+                        "agent": _line(said.get("agent")),
+                        "from": _line(said.get("from")),
+                        "logo": said["logo"] if re.match(
+                            r"(?i)^https?://\S{4,900}$", said.get("logo") or ""
+                        ) else "",
+                    }
+                )
             said = {}
     return rows
 
@@ -374,10 +561,24 @@ def remove(list_id):
         each = _list(list_id)
         rows = [row for row in _channels.values() if row["list"] == each["id"]]
         _removed.clear()
-        _removed.update(list=each, place=_saved["lists"].index(each), rows=rows, links=dict(_saved["links"]),
-                        kept={name: {row["id"]: _saved[name][row["id"]] for row in rows if row["id"] in _saved[name]} for name in ("reserve", "names", "live")})
+        _removed.update(
+            list=each,
+            place=_saved["lists"].index(each),
+            rows=rows,
+            links=dict(_saved["links"]),
+            kept={
+                name: {
+                    row["id"]: _saved[name][row["id"]] for row in rows if row["id"] in _saved[name]
+                }
+                for name in ("reserve", "names", "live")
+            },
+        )
         _saved["lists"].remove(each)
-        gone = [row["id"] for row in _channels.values() if row["list"] == each["id"]] if each.get("one") else []
+        gone = (
+            [row["id"] for row in _channels.values() if row["list"] == each["id"]]
+            if each.get("one")
+            else []
+        )
         _put(each, [])
         for key in gone:
             _drop_links(key, [])
@@ -392,9 +593,15 @@ def remove(list_id):
 
 
 def bring_back(list_id):
-    """Undo: the list as it was, with its names and backups. The page never needs to know its address."""
+    """Undo: the list as it was, with its names and backups. The page never needs to know its
+    address.
+    """
     with _lock:
-        if not _removed or _removed["list"]["id"] != list_id or any(each["id"] == list_id for each in _saved["lists"]):
+        if (
+            not _removed
+            or _removed["list"]["id"] != list_id
+            or any(each["id"] == list_id for each in _saved["lists"])
+        ):
             raise Problem("Too late, it has really left. Add its link again")
         each = _removed["list"]
         _saved["lists"].insert(_removed["place"], each)
@@ -411,7 +618,9 @@ def bring_back(list_id):
 
 def _drop_links(key, chosen):
     """Backup links of this stream that nobody chose any more."""
-    for link in [link for link, row in _saved["links"].items() if row["of"] == key and link not in chosen]:
+    for link in [
+        link for link, row in _saved["links"].items() if row["of"] == key and link not in chosen
+    ]:
         del _saved["links"][link]
         _channels.pop(link, None)
 
@@ -459,8 +668,12 @@ def _own():
 
 
 def _visible(own):
-    """Everything but the backup links, and what the user hid. A star, or a stream the user added alone, does not go with its group."""
-    groups, single, stars = set(_saved["hidden"]["groups"]), set(_saved["hidden"]["streams"]), set(_saved["favourites"])
+    """Everything but the backup links, and what the user hid. A star, or a stream the user added
+    alone, does not go with its group.
+    """
+    groups, single, stars = set(_saved["hidden"]["groups"]), set(
+        _saved["hidden"]["streams"]
+    ), set(_saved["favourites"])
     return [row for row in _channels.values() if not row.get("of") and row["id"] not in single
             and (row["list"] in own or row["id"] in stars or _group(row) not in groups)]
 
@@ -468,7 +681,9 @@ def _visible(own):
 def find(body):
     """One page of channels: those the user searches, in one group or list, or the favourites."""
     words = [re.sub(r"[\W_]+", "", word) for word in str(body.get("query") or "").lower().split()]
-    group, skip = body.get("group") or "", body.get("skip") if isinstance(body.get("skip"), int) else 0
+    group, skip = (
+        body.get("group") or "", body.get("skip") if isinstance(body.get("skip"), int) else 0
+    )
     with _lock:
         own, groups = _own(), {}
         seen = _visible(own)
@@ -476,49 +691,98 @@ def find(body):
             groups[_group(row)] = groups.get(_group(row), 0) + 1
         shown = {row["id"] for row in seen}
         favourites = [_channels[key] for key in _saved["favourites"] if key in shown]
-        rows = favourites if group == "*" else [row for row in seen if not group or _group(row) == group]
-        found = [row for row in rows if all(word in re.sub(r"[\W_]+", "", _name(row).lower()) for word in words)]
+        rows = (
+            favourites
+            if group == "*"
+            else [row for row in seen if not group or _group(row) == group]
+        )
+        found = [
+            row
+            for row in rows
+            if all(word in re.sub(r"[\W_]+", "", _name(row).lower()) for word in words)
+        ]
         newest = {each["id"]: -place for place, each in enumerate(_saved["lists"])}
         stars = set(_saved["favourites"])
-        if group != "*":  # first the stars, then what the user added alone, then the lists. The newest comes first
-            found.sort(key=lambda row: (not (_saved["live"].get(row["id"]) or {}).get("on"), row["id"] not in stars, row["list"] not in own, newest.get(row["list"], 1)))
-        return {"total": len(found), "all": len(seen), "favourites": len(favourites), "channels": [_shown(row) for row in found[skip:skip + _PAGE]],
-                "groups": sorted(([name, number] for name, number in groups.items()), key=lambda pair: pair[0].lower())[:400],
-                "hidden": sum(not row.get("of") for row in _channels.values()) - len(seen),
-                "lists": [{name: each.get(name) for name in ("id", "name", "count", "problem", "one")} for each in _saved["lists"]]}
-
-
-def any_here():
-    return bool(_channels)
+        # first the stars, then what the user added alone, then the lists. The newest comes first
+        if group != "*":
+            found.sort(
+                key=lambda row: (
+                    not (_saved["live"].get(row["id"]) or {}).get("on"),
+                    row["id"] not in stars,
+                    row["list"] not in own,
+                    newest.get(row["list"], 1),
+                )
+            )
+        return {
+            "total": len(found),
+            "all": len(seen),
+            "favourites": len(favourites),
+            "channels": [_shown(row) for row in found[skip:skip + _PAGE]],
+            "groups": sorted(
+                ([name, number] for name, number in groups.items()),
+                key=lambda pair: pair[0].lower(),
+            )[:400],
+            "hidden": sum(not row.get("of") for row in _channels.values()) - len(seen),
+            "lists": [
+                {name: each.get(name) for name in ("id", "name", "count", "problem", "one")}
+                for each in _saved["lists"]
+            ],
+        }
 
 
 def for_others(body):
-    """The same page for another screen at home: names only. An address can hold the key of the user's subscription."""
+    """The same page for another screen at home: names only. An address can hold the key of the
+    user's subscription.
+    """
     found = find(body)
-    rows = [{name: row[name] for name in ("id", "name", "group", "favourite", "reserve", "follow")} for row in found["channels"]]
+    rows = [
+        {name: row[name] for name in ("id", "name", "group", "favourite", "reserve", "follow")}
+        for row in found["channels"]
+    ]
     for row, full in zip(rows, found["channels"]):
         row["site"] = full["site"] if full["web"] else ""
         row["picture"] = picture_of(_channels.get(row["id"]))[0]
-    return dict({name: found[name] for name in ("total", "all", "favourites", "groups")}, channels=rows)
+    return dict(
+        {name: found[name] for name in ("total", "all", "favourites", "groups")}, channels=rows
+    )
 
 
 def picture_of(row):
-    """("wide" for a picture of what is live now, "logo", or nothing, and its address). The address stays on the Mac."""
+    """("wide" for a picture of what is live now, "logo", or nothing, and its address). The address
+    stays on the Mac.
+    """
     if not row:
         return "", ""
     if row.get("web"):
         web = _web(row)
         if not web:
             return "", ""
-        return "wide", "https://i.ytimg.com/vi/%s/hq720.jpg" % web["id"] if web["site"] == "YouTube" else "https://static-cdn.jtvnw.net/previews-ttv/live_user_%s-640x360.jpg" % web["id"].lower()
+        return (
+            "wide",
+            "https://i.ytimg.com/vi/%s/hq720.jpg" % web[
+                "id"
+            ] if web["site"] == "YouTube" else "https://static-cdn.jtvnw.net/previews-ttv/live_user_%s-640x360.jpg" % web[
+                "id"
+            ].lower(),
+        )
     return ("logo", row["logo"]) if row.get("logo") else ("", "")
 
 
 def _shown(row):
     each = next((each for each in _saved["lists"] if each["id"] == row["list"]), {})
-    return {"id": row["id"], "name": _name(row), "group": row["group"], "list": each.get("name", ""), "own": each["id"] if each.get("one") else "", "favourite": row["id"] in _saved["favourites"],
-            "reserve": len(reserve(row["id"])), "web": row.get("web"), "site": row["web"]["site"] if row.get("web") else _site(row["url"]), "address": row["web"]["site"] if row.get("web") else _short(row["url"]),
-            "follow": _on(row)}
+    return {
+        "id": row["id"],
+        "name": _name(row),
+        "group": row["group"],
+        "list": each.get("name", ""),
+        "own": each["id"] if each.get("one") else "",
+        "favourite": row["id"] in _saved["favourites"],
+        "reserve": len(reserve(row["id"])),
+        "web": row.get("web"),
+        "site": row["web"]["site"] if row.get("web") else _site(row["url"]),
+        "address": row["web"]["site"] if row.get("web") else _short(row["url"]),
+        "follow": _on(row),
+    }
 
 
 def _on(row):
@@ -526,13 +790,19 @@ def _on(row):
     if not (row.get("web") or {}).get("channel"):
         return None
     now = _saved["live"].get(row["id"]) or {}
-    return {"on": bool(now.get("on")), "title": now.get("title", ""), "starts": now.get("starts", 0) if now.get("starts", 0) > time.time() - 3600 else 0}
+    return {
+        "on": bool(now.get("on")),
+        "title": now.get("title", ""),
+        "starts": now.get("starts", 0) if now.get("starts", 0) > time.time() - 3600 else 0,
+    }
 
 
 def _short(url):
-    """An address to recognise a link by: the site and its last part. What comes after a question mark can be a key."""
+    """An address to recognise a link by: the site and its last part. What stands between them can
+    be a password, and what comes after a question mark a key.
+    """
     parts = [part for part in urllib.parse.urlparse(url).path.split("/") if part]
-    return _site(url) + (("/…/" if len(parts) > 2 else "/") + "/".join(parts[-2:]) if parts else "")
+    return _site(url) + (("/…/" if len(parts) > 1 else "/") + parts[-1] if parts else "")
 
 
 def rename(body):
@@ -555,21 +825,33 @@ def hide(body):
             _saved["hidden"]["groups"] = sorted({str(group) for group in body["groups"]})
         else:
             row = _channel(body.get("id"))
-            _saved["hidden"]["streams"] = [key for key in _saved["hidden"]["streams"] if key != row["id"]] + ([row["id"]] if body.get("on") else [])
+            _saved["hidden"]["streams"] = (
+                [key for key in _saved["hidden"]["streams"] if key != row["id"]]
+                + ([row["id"]] if body.get("on") else [])
+            )
             if body.get("on"):
                 _saved["favourites"] = [key for key in _saved["favourites"] if key != row["id"]]
         _save()
 
 
 def hidden(_body):
-    """What the window "Hide and show" needs: every group, and the streams that were hidden one by one."""
+    """What the window "Hide and show" needs: every group, and the streams that were hidden one by
+    one.
+    """
     with _lock:
         own, groups = _own(), {}
         for row in _channels.values():
             if not row.get("of") and row["list"] not in own:
                 groups[_group(row)] = groups.get(_group(row), 0) + 1
-        return {"groups": [[name, groups[name], name not in _saved["hidden"]["groups"]] for name in sorted(groups, key=str.lower)],
-                "streams": [_shown(_channels[key]) for key in _saved["hidden"]["streams"] if key in _channels]}
+        return {
+            "groups": [
+                [name, groups[name], name not in _saved["hidden"]["groups"]]
+                for name in sorted(groups, key=str.lower)
+            ],
+            "streams": [
+                _shown(_channels[key]) for key in _saved["hidden"]["streams"] if key in _channels
+            ],
+        }
 
 
 def _channel(channel_id):
@@ -582,18 +864,31 @@ def _channel(channel_id):
 def favourite(body):
     row = _channel(body.get("id"))
     with _lock:
-        _saved["favourites"] = [key for key in _saved["favourites"] if key != row["id"]] + ([row["id"]] if body.get("on") else [])
+        _saved["favourites"] = (
+            [key for key in _saved["favourites"] if key != row["id"]]
+            + ([row["id"]] if body.get("on") else [])
+        )
         _save()
 
 
 # ---------- the streams in reserve ----------
 def reserve(channel_id):
-    """The other streams for a channel: those the user chose, else the same channel in the user's lists."""
+    """The other streams for a channel: those the user chose, else the same channel in the user's
+    lists.
+    """
     chosen = _saved["reserve"].get(channel_id)
     if chosen is not None:
         return [key for key in chosen if key in _channels]
     row = _channels.get(channel_id)
-    return [key for key in _same.get(alike(row["name"]), []) if key != channel_id and not _channels[key].get("web")][:12] if row and not row.get("web") and alike(row["name"]) else []
+    return (
+        [
+            key
+            for key in _same.get(alike(row["name"]), [])
+            if key != channel_id and not _channels[key].get("web")
+        ][:12]
+        if row and not row.get("web") and alike(row["name"])
+        else []
+    )
 
 
 def streams(channel_id):
@@ -601,12 +896,23 @@ def streams(channel_id):
     row = _channel(channel_id)
     twins = [key for key in _same.get(alike(row["name"]), []) if key != row["id"]][:12]
     now = reserve(row["id"])
-    return {"name": _name(row), "reserve": now, "first": _shown(row), "channels": [_shown(_channels[key]) for key in now + [key for key in twins if key not in now]]}
+    return {
+        "name": _name(row),
+        "reserve": now,
+        "first": _shown(row),
+        "channels": [
+            _shown(_channels[key]) for key in now + [key for key in twins if key not in now]
+        ],
+    }
 
 
 def choose(body):
     row, chosen = _channel(body.get("id")), body.get("reserve")
-    if not isinstance(chosen, list) or len(chosen) > 500 or not all(str(key) in _channels and key != row["id"] for key in chosen):
+    if (
+        not isinstance(chosen, list)
+        or len(chosen) > 500
+        or not all(str(key) in _channels and key != row["id"] for key in chosen)
+    ):
         raise Problem("One of these streams is gone. Open this window again.")
     with _lock:
         _saved["reserve"][row["id"]] = list(dict.fromkeys(chosen))
@@ -622,11 +928,17 @@ class Show:
         self.id, self.row = uuid.uuid4().hex[:16], row
         every = [row["id"]] + reserve(row["id"])
         self.order = [key for key in every if not _channels.get(key, row).get("web")]
-        self.webs = [web for web in (_web(_channels[key]) for key in every if _channels.get(key, row).get("web")) if web]  # YouTube and Twitch, when all others stopped
+        # YouTube and Twitch, when all others stopped
+        self.webs = [
+            web
+            for web in (_web(_channels[key]) for key in every if _channels.get(key, row).get("web"))
+            if web
+        ]
         self.dead = False  # none of the others answers
         self.place = self.turn = self.failed = 0
         self.why, self.gone, self.over, self.convert = "", False, False, {}
-        self.best, self.plain = {}, set()  # the address of the largest picture, and the channels where that did not work
+        # the address of the largest picture, and the channels where that did not work
+        self.best, self.plain = {}, set()
         self.used, self.viewers = time.time(), 1
         self.process = self.folder = None
         self.begin()
@@ -647,10 +959,13 @@ class Show:
             row = dict(row, url=self.best[key])
         self.process = _package(row, self.folder, self.convert.get(key, ""), self)
         if old:
-            threading.Timer(20, shutil.rmtree, (old,), {"ignore_errors": True}).start()  # the screen still shows its last seconds
+            # the screen still shows its last seconds
+            threading.Timer(20, shutil.rmtree, (old,), {"ignore_errors": True}).start()
 
     def heard(self, codec):
-        """The stream says what its picture is. Most are copied; an older one is converted, and that starts again."""
+        """The stream says what its picture is. Most are copied; an older one is converted, and that
+        starts again.
+        """
         kind = {"h264": "", "hevc": "hevc"}.get(codec, "convert")
         key = self.order[self.place]
         if kind == "convert" and _too_busy(self):
@@ -677,23 +992,35 @@ class Show:
                 self.hop("stopped")
 
     def next(self):
-        """The place to go to. All others are asked at once, and the first in the user's order that answers wins: ten are as quick as two."""
+        """The place to go to. All others are asked at once, and the first in the user's order that
+        answers wins: ten are as quick as two.
+        """
         after = [(self.place + step) % len(self.order) for step in range(1, len(self.order))]
         if len(after) < 2:
             return after[0] if after else self.place
         said, until = {}, time.time() + 1.5
         for place in after:
-            threading.Thread(target=lambda place=place: said.update({place: _answers(_channels.get(self.order[place]))}), daemon=True).start()
+            threading.Thread(
+                target=lambda place=place: said.update(
+                    {place: _answers(_channels.get(self.order[place]))}
+                ),
+                daemon=True,
+            ).start()
         while time.time() < until and len(said) < len(after):
             first = next((place for place in after if said.get(place, True) is not False), None)
             if first in said:
                 return first
             time.sleep(.05)
         self.dead = all(said.get(place, True) is False for place in after)
-        return next((place for place in after if said.get(place)), next((place for place in after if said.get(place, True) is not False), after[0]))
+        return next(
+            (place for place in after if said.get(place)),
+            next((place for place in after if said.get(place, True) is not False), after[0]),
+        )
 
     def hop(self, why, place=None):
-        """Go on with another stream. After all of them failed one after the other, the channel is gone."""
+        """Go on with another stream. After all of them failed one after the other, the channel is
+        gone.
+        """
         turn, wanted = self.turn, self.next() if place is None else place
         with _playing:
             if self.over or place is None and self.turn != turn:
@@ -701,7 +1028,10 @@ class Show:
             self.failed += place is None
             if not self.is_ready():
                 self.plain.add(self.order[self.place])
-            if place is None and (self.failed > max(2, len(self.order)) or self.dead and self.failed > 2):
+            if (
+                place is None
+                and (self.failed > max(2, len(self.order)) or self.dead and self.failed > 2)
+            ):
                 self.gone = True
                 return self.end_process()
             if place is not None:
@@ -713,7 +1043,10 @@ class Show:
 
     def is_ready(self):
         """Enough is there to begin: two parts."""
-        return sum(name.startswith("part") for name in _names(self.folder)) > 1 and os.path.exists(os.path.join(self.folder, "index.m3u8"))
+        return (
+            sum(name.startswith("part") for name in _names(self.folder)) > 1
+            and os.path.exists(os.path.join(self.folder, "index.m3u8"))
+        )
 
     def end_process(self):
         process = self.process
@@ -755,73 +1088,200 @@ def _answers(row):
 
 
 def _facts(row):
-    return dict({"User-Agent": row["agent"] or USER_AGENT}, **({"Referer": row["from"]} if row["from"] else {}))
+    return dict(
+        {"User-Agent": row["agent"] or USER_AGENT},
+        **({"Referer": row["from"]} if row["from"] else {})
+    )
 
 
 def _largest(row):
-    """Many channels come in several sizes. Opening only the largest one starts seconds sooner than looking at all of them."""
+    """Many channels come in several sizes. Opening only the largest one starts seconds sooner than
+    looking at all of them.
+    """
     url = row["url"]
     if ".m3u8" not in url.lower():
         return url  # one endless stream: asking twice could count as two viewers
     try:
         with _open_link(url, 4, **_facts(row)) as answer:
-            base, lines = answer.geturl(), answer.read(200_000).decode("utf-8", "replace").splitlines()
+            base, lines = answer.geturl(), answer.read(200_000).decode(
+                "utf-8", "replace"
+            ).splitlines()
     except (OSError, ValueError):
         return url
-    if any(line.startswith("#EXT-X-MEDIA:") and "TYPE=AUDIO" in line and "URI=" in line for line in lines):
+    if any(
+        line.startswith("#EXT-X-MEDIA:") and "TYPE=AUDIO" in line and "URI=" in line
+        for line in lines
+    ):
         return url  # the sound has its own address, and only the whole list knows both
     sizes = []
     for facts, address in zip(lines, lines[1:]):
-        size, speed = re.search(r"[:,]RESOLUTION=\d+x(\d+)", facts), re.search(r"[:,]BANDWIDTH=(\d+)", facts)
-        if facts.startswith("#EXT-X-STREAM-INF:") and size and speed and address.strip() and not address.startswith("#"):
+        size, speed = re.search(r"[:,]RESOLUTION=\d+x(\d+)", facts), re.search(
+            r"[:,]BANDWIDTH=(\d+)", facts
+        )
+        if (
+            facts.startswith("#EXT-X-STREAM-INF:")
+            and size
+            and speed
+            and address.strip()
+            and not address.startswith("#")
+        ):
             sizes.append((int(size[1]), int(speed[1]), urllib.parse.urljoin(base, address.strip())))
     best = max(sizes)[2] if sizes else url
     return best if re.match(r"(?i)^https?://", best) else url
 
 
 def _made_anew():
-    """An older kind of picture is made again: by the Mac, by the video chip, or by the processor, which makes a large one smaller and keeps one core free."""
+    """An older kind of picture is made again: by the Mac, by the video chip, or by the processor,
+    which makes a large one smaller and keeps one core free.
+    """
     if paths.ON_MAC:
         return [], ["-c:v", "h264_videotoolbox", "-b:v", "6M", "-pix_fmt", "yuv420p", "-g", "50"]
     if pieces.chip():
-        return ["-init_hw_device", "vaapi=v:" + pieces.chip(), "-filter_hw_device", "v"], \
-            ["-vf", "bwdif=deint=interlaced,format=nv12,hwupload,scale_vaapi=w='min(1920,iw)':h=-2:format=nv12", "-c:v", "h264_vaapi", "-b:v", "5M", "-maxrate", "7M", "-bufsize", "10M", "-g", "50"]
-    return [], ["-vf", "bwdif=deint=interlaced,scale='min(1280,iw)':-2,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "5M", "-bufsize", "10M", "-g", "50",
-                "-threads", str(max(1, (os.cpu_count() or 2) - 1))]
+        return (
+            ["-init_hw_device", "vaapi=v:" + pieces.chip(), "-filter_hw_device", "v"],
+            [
+                "-vf",
+                "bwdif=deint=interlaced,format=nv12,hwupload,scale_vaapi=w='min(1920,iw)':h=-2:format=nv12",
+                "-c:v",
+                "h264_vaapi",
+                "-b:v",
+                "5M",
+                "-maxrate",
+                "7M",
+                "-bufsize",
+                "10M",
+                "-g",
+                "50",
+            ],
+        )
+    return (
+        [],
+        [
+            "-vf",
+            "bwdif=deint=interlaced,scale='min(1280,iw)':-2,format=yuv420p",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "23",
+            "-maxrate",
+            "5M",
+            "-bufsize",
+            "10M",
+            "-g",
+            "50",
+            "-threads",
+            str(max(1, (os.cpu_count() or 2) - 1)),
+        ],
+    )
 
 
 def _too_busy(show):
-    """The Umbrel makes one picture at a time, or two with a video chip: films and streams together."""
-    working = sum(bool(now.get("heavy")) for now in list(watch._open.values())) + sum("convert" in each.convert.values() for each in list(_watching.values()) if each is not show)
+    """The Umbrel makes one picture at a time, or two with a video chip: films and streams together.
+    """
+    working = (
+        sum(bool(now.get("heavy")) for now in list(watch._open.values()))
+        + sum(
+            "convert" in each.convert.values()
+            for each in list(_watching.values())
+            if each is not show
+        )
+    )
     return not paths.ON_MAC and working >= pieces.most()
 
 
 def _package(row, folder, how, show):
     """The stream as Apple's player likes it. The picture is copied whenever it can be."""
-    before, picture = _made_anew() if how == "convert" else ([], ["-c:v", "copy"] + (["-tag:v", "hvc1"] if how else []))
-    command = ([] if paths.ON_MAC else [shutil.which("nice") or "nice", "-n", "10"]) + [watch.FFMPEG] + before + ["-hide_banner", "-nostdin", "-loglevel", "info", "-nostats", "-progress", "pipe:1", "-stats_period", "0.5", "-user_agent", row["agent"] or USER_AGENT] + (["-referer", row["from"]] if row["from"] else [])
-    command += ["-rw_timeout", "9000000", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-analyzeduration", "3000000", "-i", row["url"], "-sn", "-dn"]  # without a map it takes the largest picture; many channels list the smallest first
-    command += picture + ["-c:a", "aac_at" if paths.ON_MAC else "aac", "-b:a", "160k", "-ac", "2", "-af", "aresample=async=1000:first_pts=0", "-max_muxing_queue_size", "4000",
-                "-f", "hls", "-hls_time", "1", "-hls_list_size", "300", "-hls_flags", "delete_segments+omit_endlist+independent_segments", "-hls_segment_type", "fmp4",
-                "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", os.path.join(folder, "part%05d.m4s"), os.path.join(folder, "index.m3u8")]
-    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+    before, picture = (
+        _made_anew()
+        if how == "convert"
+        else ([], ["-c:v", "copy"] + (["-tag:v", "hvc1"] if how else []))
+    )
+    command = (
+        ([] if paths.ON_MAC else [shutil.which("nice") or "nice", "-n", "10"])
+        + [watch.FFMPEG]
+        + before
+        + [
+            "-hide_banner",
+            "-nostdin",
+            "-loglevel",
+            "info",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-stats_period",
+            "0.5",
+            "-user_agent",
+            row["agent"] or USER_AGENT,
+        ]
+        + (["-referer", row["from"]] if row["from"] else [])
+    )
+    # without a map it takes the largest picture; many channels list the smallest first
+    command += [
+        "-rw_timeout", "9000000", "-protocol_whitelist", "http,https,tcp,tls,crypto",
+        "-analyzeduration", "3000000", "-i", row["url"], "-sn", "-dn"
+    ]
+    command += (
+        picture
+        + [
+            "-c:a",
+            "aac_at" if paths.ON_MAC else "aac",
+            "-b:a",
+            "160k",
+            "-ac",
+            "2",
+            "-af",
+            "aresample=async=1000:first_pts=0",
+            "-max_muxing_queue_size",
+            "4000",
+            "-f",
+            "hls",
+            "-hls_time",
+            "1",
+            "-hls_list_size",
+            "300",
+            "-hls_flags",
+            "delete_segments+omit_endlist+independent_segments",
+            "-hls_segment_type",
+            "fmp4",
+            "-hls_fmp4_init_filename",
+            "init.mp4",
+            "-hls_segment_filename",
+            os.path.join(folder, "part%05d.m4s"),
+            os.path.join(folder, "index.m3u8"),
+        ]
+    )
+    process = subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, errors="replace"
+    )
     threading.Thread(target=_listen, args=(process, show), daemon=True).start()
     threading.Thread(target=_count, args=(process, show), daemon=True).start()
     return process
 
 
 def _count(process, show):
-    """How far the picture came. The parts say it too late: some channels send one that lasts ten seconds."""
+    """How far the picture came. The parts say it too late: some channels send one that lasts ten
+    seconds.
+    """
     before = ""
     for line in process.stdout:
-        if line.startswith("out_time_us=") and line != before and line.strip()[12:].isdigit() and int(line[12:]) > 0:
+        if (
+            line.startswith("out_time_us=")
+            and line != before
+            and line.strip()[12:].isdigit()
+            and int(line[12:]) > 0
+        ):
             before = line
             if show.process is process:
                 show.moved = time.time()
 
 
 def _listen(process, show):
-    """What the picture is made of. A channel can come in several sizes, and "Stream #0:9 -> #0:0" names the one that was taken."""
+    """What the picture is made of. A channel can come in several sizes, and "Stream #0:9 -> #0:0"
+    names the one that was taken.
+    """
     pictures, known = {}, False
 
     def tell(codec):
@@ -838,11 +1298,14 @@ def _listen(process, show):
             known = True
             tell(pictures[taken[1]])
     if pictures and not known:
-        tell(next(iter(pictures.values())))  # it stopped before it took one, because this kind cannot be copied
+        # it stopped before it took one, because this kind cannot be copied
+        tell(next(iter(pictures.values())))
 
 
 def start(channel_id, patient=False):
-    """Watch this channel. The address follows with `state`, as soon as the picture is there. `patient` waits for a followed channel that is not live yet."""
+    """Watch this channel. The address follows with `state`, as soon as the picture is there.
+    `patient` waits for a followed channel that is not live yet.
+    """
     if not ready():
         raise Problem("The player is missing, so streams cannot play here")
     row = _channel(channel_id)
@@ -850,12 +1313,17 @@ def start(channel_id, patient=False):
     if all(each.get("web") for each in every):
         webs = [web for web in (_web(each, True) for each in every) if web]
         if not webs and patient:
-            return {"id": "", "name": _name(row), "webs": [], "channel": row["id"], "follow": _on(row)}
+            return {
+                "id": "", "name": _name(row), "webs": [], "channel": row["id"], "follow": _on(row)
+            }
         if not webs:
             raise Problem("%s is not live now. Reelhaul tells you when it is" % _name(row))
         return {"id": "", "name": _name(row), "web": webs[0], "webs": webs, "channel": row["id"]}
     with _playing:
-        show = next((each for each in _watching.values() if each.row["id"] == row["id"] and not each.gone), None)
+        show = next(
+            (each for each in _watching.values() if each.row["id"] == row["id"] and not each.gone),
+            None,
+        )
         if show:
             show.viewers += 1
         else:
@@ -863,7 +1331,9 @@ def start(channel_id, patient=False):
                 raise Problem("Eight streams are playing already. Close one first.")
             os.makedirs(CACHE, exist_ok=True)
             if not paths.ON_MAC and shutil.disk_usage(CACHE).free < 4e9:
-                raise Problem("Not enough free space to open this stream. Make a little room first.")
+                raise Problem(
+                    "Not enough free space to open this stream. Make a little room first."
+                )
             show = Show(row)
             _watching[show.id] = show
     return dict(state(show.id), channel=row["id"], favourite=row["id"] in _saved["favourites"])
@@ -873,11 +1343,35 @@ def state(show_id):
     """Where the picture is now. `turn` grows with every jump to another stream."""
     show = _watching.get(str(show_id))
     if not show:
-        return {"id": show_id, "name": "", "src": "", "turn": 0, "ready": False, "gone": True, "place": 0, "streams": 0, "why": "", "webs": [], "links": []}
+        return {
+            "id": show_id,
+            "name": "",
+            "src": "",
+            "turn": 0,
+            "ready": False,
+            "gone": True,
+            "place": 0,
+            "streams": 0,
+            "why": "",
+            "webs": [],
+            "links": [],
+        }
     show.used = time.time()
-    return {"id": show.id, "name": _name(show.row), "src": "live/%s-%d/index.m3u8" % (show.id, show.turn), "turn": show.turn, "ready": show.is_ready() and not show.gone,
-            "gone": show.gone, "place": show.place, "streams": len(show.order), "why": show.why, "webs": show.webs,
-            "links": [_called(_channels.get(key, show.row), place) for place, key in enumerate(show.order)]}
+    return {
+        "id": show.id,
+        "name": _name(show.row),
+        "src": "live/%s-%d/index.m3u8" % (show.id, show.turn),
+        "turn": show.turn,
+        "ready": show.is_ready() and not show.gone,
+        "gone": show.gone,
+        "place": show.place,
+        "streams": len(show.order),
+        "why": show.why,
+        "webs": show.webs,
+        "links": [
+            _called(_channels.get(key, show.row), place) for place, key in enumerate(show.order)
+        ],
+    }
 
 
 def jump(body):
@@ -917,19 +1411,41 @@ def file(folder, name):
 
 # ---------- four eyes: sets of four streams ----------
 def eyes(_body=None):
-    """The saved sets. A list that was read again can give a stream another address, and then the one with its name takes its place."""
+    """The saved sets. A list that was read again can give a stream another address, and then the
+    one with its name takes its place.
+    """
     with _lock:
-        return [dict(each, streams=[stream and _still(stream) for stream in each["streams"]]) for each in _saved["eyes"]]
+        return [
+            dict(each, streams=[stream and _still(stream) for stream in each["streams"]])
+            for each in _saved["eyes"]
+        ]
 
 
 def _still(stream):
-    key = stream["id"] if stream["id"] in _channels else next(iter(_same.get(alike(stream["name"]), [])), "") if alike(stream["name"]) else ""
-    return {"id": key, "name": _name(_channels[key]), "group": _channels[key]["group"], "picture": picture_of(_channels[key])[0]} if key else dict(stream, group="", picture="")
+    key = (
+        stream["id"]
+        if stream["id"] in _channels
+        else next(iter(_same.get(alike(stream["name"]), [])), "")
+        if alike(stream["name"])
+        else ""
+    )
+    return (
+        {
+            "id": key,
+            "name": _name(_channels[key]),
+            "group": _channels[key]["group"],
+            "picture": picture_of(_channels[key])[0],
+        }
+        if key
+        else dict(stream, group="", picture="")
+    )
 
 
 def keep_eyes(body):
     """Save four streams under a name, or change a set that is there."""
-    name, streams, big = str(body.get("name") or "").strip()[:40], body.get("streams"), body.get("big")
+    name, streams, big = str(body.get("name") or "").strip()[:40], body.get("streams"), body.get(
+        "big"
+    )
     if not name:
         raise Problem("Give it a name first")
     if not isinstance(streams, list) or len(streams) != 4 or not any(streams):
@@ -940,9 +1456,24 @@ def keep_eyes(body):
             raise Problem("There is a %s already. Give this one another name" % name)
         if not old and len(_saved["eyes"]) >= 50:
             raise Problem("Fifty sets is a lot of eyes. Remove one first")
-        known = {stream["id"]: stream["name"] for stream in (old or {}).get("streams", []) if stream}
-        kept = [{"id": str(key), "name": _name(_channels[key]) if key in _channels else known.get(key, "")} if key else None for key in streams]
-        each = {"id": old["id"] if old else uuid.uuid4().hex[:12], "name": name, "streams": kept, "big": big if big in (0, 1, 2, 3) else -1}
+        known = {
+            stream["id"]: stream["name"] for stream in (old or {}).get("streams", []) if stream
+        }
+        kept = [
+            {
+                "id": str(key),
+                "name": _name(_channels[key]) if key in _channels else known.get(key, ""),
+            }
+            if key
+            else None
+            for key in streams
+        ]
+        each = {
+            "id": old["id"] if old else uuid.uuid4().hex[:12],
+            "name": name,
+            "streams": kept,
+            "big": big if big in (0, 1, 2, 3) else -1,
+        }
         if old:
             _saved["eyes"][_saved["eyes"].index(old)] = each
         else:
@@ -960,11 +1491,26 @@ def drop_eyes(set_id):
 
 # ---------- a match, or anything else with a time ----------
 def remind(body):
-    """Put a match in the Calendar. Ten minutes before it starts, its streams are checked and the user hears of it once."""
-    row, when, title = _channel(body.get("channel")), body.get("when"), str(body.get("title") or "").strip()[:120]
+    """Put a match in the Calendar. Ten minutes before it starts, its streams are checked and the
+    user hears of it once.
+    """
+    row, when, title = _channel(
+        body.get("channel")
+    ), body.get("when"), str(body.get("title") or "").strip()[
+        :120
+    ]
     if not isinstance(when, (int, float)) or not time.time() - 60 < when < time.time() + 366 * _DAY:
         raise Problem("Choose a time that is still to come")
-    match = {"id": uuid.uuid4().hex[:12], "title": title or row["name"], "when": when, "channel": row["id"], "name": row["name"], "told": False, "good": -1, "of": 0}
+    match = {
+        "id": uuid.uuid4().hex[:12],
+        "title": title or row["name"],
+        "when": when,
+        "channel": row["id"],
+        "name": row["name"],
+        "told": False,
+        "good": -1,
+        "of": 0,
+    }
     with _lock:
         _saved["matches"].append(match)
         _save()
@@ -981,21 +1527,53 @@ def coming():
     """For the Calendar."""
     if not ready():
         return []
-    return [{"date": match["when"], "title": match["title"], "kind": "live", "followed": True, "match": match["id"], "channel": match["channel"],
-             "what": "%s on %s" % (time.strftime("%H:%M", time.localtime(match["when"])), match["name"])} for match in list(_saved["matches"]) if match["when"] > time.time() - 4 * 3600]
+    return [
+        {
+            "date": match["when"],
+            "title": match["title"],
+            "kind": "live",
+            "followed": True,
+            "match": match["id"],
+            "channel": match["channel"],
+            "what": "%s on %s" % (
+                time.strftime("%H:%M", time.localtime(match["when"])), match["name"]
+            ),
+        }
+        for match in list(_saved["matches"])
+        if match["when"] > time.time() - 4 * 3600
+    ]
 
 
 def soon():
     """The matches that start in a moment, or just began, with how many streams answered."""
     now = time.time()
-    return [{name: match[name] for name in ("id", "title", "when", "channel", "good", "of")} for match in list(_saved["matches"]) if match["told"] and match["when"] - BEFORE <= now < match["when"] + 1800] + [
-        {"id": "live " + now_on["video"], "title": _name(_channels[key]), "what": now_on["title"], "channel": key, "live": True}
-        for key, now_on in list(_saved["live"].items()) if key in _channels and now_on.get("on") and now - now_on.get("began", 0) < 3 * 3600]
+    return (
+        [
+            {name: match[name] for name in ("id", "title", "when", "channel", "good", "of")}
+            for match in list(_saved["matches"])
+            if match["told"] and match["when"] - BEFORE <= now < match["when"] + 1800
+        ]
+        + [
+            {
+                "id": "live " + now_on["video"],
+                "title": _name(_channels[key]),
+                "what": now_on["title"],
+                "channel": key,
+                "live": True,
+            }
+            for key, now_on in list(_saved["live"].items())
+            if key in _channels and now_on.get("on") and now - now_on.get("began", 0) < 3 * 3600
+        ]
+    )
 
 
 def answers(row):
     """This stream sends something now."""
-    headers = {name: value for name, value in (("User-Agent", row["agent"]), ("Referer", row["from"])) if value}
+    headers = {
+        name: value
+        for name, value in (("User-Agent", row["agent"]), ("Referer", row["from"]))
+        if value
+    }
     try:
         with _open_link(row["url"], 8, **headers) as answer:
             data = answer.read(65536)
@@ -1027,14 +1605,25 @@ def worker():
                     _check(match)
             if any(match["when"] < now - _DAY for match in _saved["matches"]):
                 with _lock:
-                    _saved["matches"] = [match for match in _saved["matches"] if match["when"] >= now - _DAY]
+                    _saved["matches"] = [
+                        match for match in _saved["matches"] if match["when"] >= now - _DAY
+                    ]
                     _save()
-            late = [row["id"] for row in list(_channels.values()) if (row.get("web") or {}).get("channel") and now - (_saved["live"].get(row["id"]) or {}).get("at", 0) > _LOOK]
+            late = [
+                row["id"]
+                for row in list(_channels.values())
+                if (row.get("web") or {}).get("channel")
+                and now - (_saved["live"].get(row["id"]) or {}).get("at", 0) > _LOOK
+            ]
             if late:
                 _look_again(late[0])  # one at a time
             for each in list(_saved["lists"]):
                 old = not each.get("logos")  # it was read before Reelhaul kept the logos in it
-                if not each.get("one") and (now - each["at"] > _DAY or old and now - each["at"] > 60) and not _watching:
+                if (
+                    not each.get("one")
+                    and (now - each["at"] > _DAY or old and now - each["at"] > 60)
+                    and not _watching
+                ):
                     each["logos"] = True
                     refresh(each)
         except Exception:  # an extra may never stop the app

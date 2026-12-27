@@ -1,4 +1,5 @@
-"""Finds the video a subtitle belongs to, and gives it the name Emby needs: "Film.en.srt" beside "Film.mkv".
+"""Finds the video a subtitle belongs to, and gives it the name Emby needs: "Film.en.srt" beside
+"Film.mkv".
 
 Emby's rules: https://emby.media/support/articles/Subtitles.html
 """
@@ -16,11 +17,30 @@ _LANGUAGES = """
     |pl pol polish polski|pt por portuguese portugues|pt-BR pob ptbr brazilian|ro rum ron romanian|ru rus russian|sk slo slk slovak
     |sl slv slovenian|sq alb sqi albanian|sr srp scc serbian|sv swe swedish svenska|ta tam tamil|te tel telugu|th tha thai
     |tr tur turkish|uk ukr ukrainian|vi vie vietnamese|zh chi zho chinese|zh-CN chs simplified|zh-TW cht traditional"""
-_CODES = {word: words.split()[0] for words in _LANGUAGES.split("|") for word in words.split()[1:] + [words.split()[0].lower()]}
-_FULL_NAMES = {words.split()[0]: next((word for word in words.split()[1:] if len(word) > 3), "other").capitalize()
-               for words in _LANGUAGES.split("|")}
-LANGUAGES = {words.split()[0]: words.split()[1] for words in _LANGUAGES.split("|") if "-" not in words.split()[0]}  # "en" -> "eng"
-_REGIONS = {("pt", "br"): "pt-BR", ("zh", "cn"): "zh-CN", ("zh", "tw"): "zh-TW", ("zh", "hk"): "zh-HK", ("zh", "sg"): "zh-SG"}
+_CODES = {
+    word: words.split()[0]
+    for words in _LANGUAGES.split("|")
+    for word in words.split()[1:] + [words.split()[0].lower()]
+}
+_FULL_NAMES = {
+    words.split()[0]: next(
+        (word for word in words.split()[1:] if len(word) > 3), "other"
+    ).capitalize()
+    for words in _LANGUAGES.split("|")
+}
+# "en" -> "eng"
+LANGUAGES = {
+    words.split()[0]: words.split()[1]
+    for words in _LANGUAGES.split("|")
+    if "-" not in words.split()[0]
+}
+_REGIONS = {
+    ("pt", "br"): "pt-BR",
+    ("zh", "cn"): "zh-CN",
+    ("zh", "tw"): "zh-TW",
+    ("zh", "hk"): "zh-HK",
+    ("zh", "sg"): "zh-SG",
+}
 _ROLES = {"forced": "forced", "foreign": "forced", "sdh": "sdh", "cc": "sdh"}
 _FOLDER = re.compile(r"(?i)^(?:vob ?)?(?:subs?|subtitles?|srt)$")
 
@@ -35,7 +55,9 @@ def _words(text):
 
 
 def _meaning(text):
-    """(language, role, whether the text says nothing else). Only the last words count: "Film.2011.eng.forced"."""
+    """(language, role, whether the text says nothing else). Only the last words count:
+    "Film.2011.eng.forced".
+    """
     languages, role, words = [], "", _words(text)
     while words:
         word, before = words[-1], words[-2] if len(words) > 1 else ""
@@ -49,7 +71,8 @@ def _meaning(text):
         elif not word.isdigit() or len(word) > 2:
             break
         words.pop()
-    if "hi" in languages and len(set(languages)) > 1:  # beside a language, "HI" means hearing impaired
+    # beside a language, "HI" means hearing impaired
+    if "hi" in languages and len(set(languages)) > 1:
         languages, role = [code for code in languages if code != "hi"], role or "sdh"
     exact = [code for code in languages if "-" in code] or languages  # "Brazilian Portuguese"
     return exact[0] if len(set(exact)) == 1 else "", role, not words
@@ -58,13 +81,22 @@ def _meaning(text):
 def owner(name, path, videos, alone_is_enough=True):
     """The place in `videos` of the video this subtitle belongs to, or None.
 
-    Each video is {"name", "extra"}. `path` holds the folders around the subtitle. `alone_is_enough` is False where
+    Each video is {"name", "extra"}. `path` holds the folders around the subtitle. `alone_is_enough`
+    is False where
     strangers may lie beside each other: there, "English.srt" does not belong to the only film.
     """
     own, stems = stem(name).lower(), [stem(video["name"]).lower() for video in videos]
-    named = [i for i, video in enumerate(stems) if (own + ".").startswith(video + ".")
-             or (own.startswith(video) and own[len(video)] in "_-[( " and _meaning(own[len(video):])[2] and
-                 not own[len(video):].strip(" _-[()]").isdigit())]
+    named = [
+        i
+        for i, video in enumerate(stems)
+        if (own + ".").startswith(video + ".")
+        or (
+            own.startswith(video)
+            and own[len(video)] in "_-[( "
+            and _meaning(own[len(video):])[2]
+            and not own[len(video):].strip(" _-[()]").isdigit()
+        )
+    ]
     if named:
         return max(named, key=lambda i: len(stems[i]))
     for folder in path:
@@ -72,7 +104,11 @@ def owner(name, path, videos, alone_is_enough=True):
             return stems.index(folder.lower())
     numbered = episode(name)
     if numbered:
-        same = [i for i, video in enumerate(videos) if not video.get("extra") and _same_episode(numbered, episode(video["name"]))]
+        same = [
+            i
+            for i, video in enumerate(videos)
+            if not video.get("extra") and _same_episode(numbered, episode(video["name"]))
+        ]
         return same[0] if len(same) == 1 else None
     main = [i for i, video in enumerate(videos) if not video.get("extra")]
     if len(main) != 1:
@@ -82,18 +118,25 @@ def owner(name, path, videos, alone_is_enough=True):
 
 
 def _same_episode(one, other):
-    return bool(other) and one[1:] == other[1:] and (not one[0] or not other[0] or norm(one[0]) == norm(other[0]))
+    return (
+        bool(other)
+        and one[1:] == other[1:]
+        and (not one[0] or not other[0] or norm(one[0]) == norm(other[0]))
+    )
 
 
 def saved_name(name, video, saved_video, taken):
-    """The name beside the saved video. `taken` remembers the names used so far, and which subtitle has them."""
+    """The name beside the saved video. `taken` remembers the names used so far, and which subtitle
+    has them.
+    """
     own, ext = stem(name), ext_of(name)
     if (own.lower() + ".").startswith(stem(video).lower() + "."):
         rest = own[len(stem(video)):]  # ".en" or nothing: already the way Emby wants it
     else:
         language, role, _ = _meaning(own)
         rest, number = _rest(language, role), 1
-        while taken.get((saved_video, rest.lower()), own) != own:  # a second English one: "Film.English(2).srt"
+        # a second English one: "Film.English(2).srt"
+        while taken.get((saved_video, rest.lower()), own) != own:
             number += 1
             rest = _rest("%s(%d)" % (_FULL_NAMES.get(language, "Other"), number), role)
     taken[(saved_video, rest.lower())] = own
@@ -108,8 +151,14 @@ def code_of(word):
 def beside(folder, video):
     """The languages of the subtitles that lie beside this video and carry its name."""
     own = stem(video).lower() + "."
-    meanings = [_meaning(stem(name)[len(own) - 1:]) for name in os.listdir(folder) if is_subtitle(name) and name.lower().startswith(own)]
-    return {language.split("-")[0] for language, role, _ in meanings if language and role != "forced"}
+    meanings = [
+        _meaning(stem(name)[len(own) - 1:])
+        for name in os.listdir(folder)
+        if is_subtitle(name) and name.lower().startswith(own)
+    ]
+    return {
+        language.split("-")[0] for language, role, _ in meanings if language and role != "forced"
+    }
 
 
 def _rest(language, role):

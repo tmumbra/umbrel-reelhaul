@@ -1,6 +1,8 @@
-"""Plays a film or a live channel on a Chromecast. The Mac speaks Google's own Cast language over the home network; nothing goes through the internet.
+"""Plays a film or a live channel on a Chromecast. The Mac speaks Google's own Cast language over
+the home network; nothing goes through the internet.
 
-A Chromecast fetches the film by itself from a small server that runs only while something plays, and that serves nothing but what is being watched.
+A Chromecast fetches the film by itself from a small server that runs only while something plays,
+and that serves nothing but what is being watched.
 """
 import errno
 import json
@@ -17,7 +19,10 @@ from .net import Problem
 
 PORT = 8009
 _RECEIVER = "CC1AD845"  # Google's own player, which is on every Chromecast
-_CONNECTION, _HEARTBEAT, _CONTROL, _MEDIA = ("urn:x-cast:com.google.cast." + name for name in ("tp.connection", "tp.heartbeat", "receiver", "media"))
+_CONNECTION, _HEARTBEAT, _CONTROL, _MEDIA = (
+    "urn:x-cast:com.google.cast." + name
+    for name in ("tp.connection", "tp.heartbeat", "receiver", "media")
+)
 _found = {}     # id -> {"id", "name", "model", "address", "port"}
 _session = [None]
 _lock = threading.Lock()
@@ -33,7 +38,9 @@ class _Blocked(Exception):
 
 
 def look(wait=2.5):
-    """Every Chromecast that answers at home, and the names of the Apple TVs. Those play over AirPlay, which macOS does by itself."""
+    """Every Chromecast that answers at home, and the names of the Apple TVs. Those play over
+    AirPlay, which macOS does by itself.
+    """
     if not ready():
         return {"screens": [], "airplay": [], "blocked": False}
     try:
@@ -44,8 +51,16 @@ def look(wait=2.5):
         device = _read_answer(data, address)
         if device:
             _found[device["id"]] = device
-    return {"screens": [{"id": each["id"], "name": each["name"]} for each in sorted(_found.values(), key=lambda each: each["name"].lower())],
-            "airplay": sorted({name for data, _ in answers for name in _apple_tvs(data)}, key=str.lower), "blocked": False}
+    return {
+        "screens": [
+            {"id": each["id"], "name": each["name"]}
+            for each in sorted(_found.values(), key=lambda each: each["name"].lower())
+        ],
+        "airplay": sorted(
+            {name for data, _ in answers for name in _apple_tvs(data)}, key=str.lower
+        ),
+        "blocked": False,
+    }
 
 
 def _ask_around(wait):
@@ -64,7 +79,8 @@ def _ask_around(wait):
                     for service in (b"_googlecast", b"_airplay"):
                         each.sendto(question(service), ("224.0.0.251", 5353))
                 except OSError as error:
-                    if error.errno in (errno.EHOSTUNREACH, errno.EPERM, errno.EACCES):  # macOS asks once, and remembers a no
+                    # macOS asks once, and remembers a no
+                    if error.errno in (errno.EHOSTUNREACH, errno.EPERM, errno.EACCES):
                         raise _Blocked from None
                     break
             each.settimeout(max(.05, min(.3, end - time.time())))
@@ -94,13 +110,19 @@ def _records(data):
 def _apple_tvs(data):
     """The names of the Apple TVs in one answer. A speaker or another Mac is not one."""
     try:
-        return [owner.split("._airplay.")[0] for owner, kind, body in _records(data) if kind == 16 and "._airplay." in owner and b"model=AppleTV" in body]
+        return [
+            owner.split("._airplay.")[0]
+            for owner, kind, body in _records(data)
+            if kind == 16 and "._airplay." in owner and b"model=AppleTV" in body
+        ]
     except (struct.error, IndexError):
         return []
 
 
 def _read_answer(data, address):
-    """One answer of the network: the name, model, address and port of a Chromecast. None if it is something else."""
+    """One answer of the network: the name, model, address and port of a Chromecast. None if it is
+    something else.
+    """
     try:
         found = {"address": address, "port": PORT}
         for owner, kind, body in _records(data):
@@ -112,14 +134,26 @@ def _read_answer(data, address):
             elif kind == 16 and "_googlecast" in owner:
                 at = 0
                 while at < size:
-                    key, _, value = body[at + 1:at + 1 + body[at]].decode("utf-8", "replace").partition("=")
-                    found.update({{"id": "id", "fn": "name", "md": "model", "ca": "can"}.get(key, "other"): value})
+                    key, _, value = body[
+                        at + 1:at + 1 + body[at]
+                    ].decode("utf-8", "replace").partition("=")
+                    found.update(
+                        {
+                            {
+                                "id": "id", "fn": "name", "md": "model", "ca": "can"
+                            }.get(key, "other"): value
+                        }
+                    )
                     at += 1 + body[at]
     except (struct.error, IndexError):
         return None
     if found.get("can", "").isdigit() and not int(found["can"]) & 1:
         return None  # a speaker, which has no picture
-    return {name: found.get(name, "") for name in ("id", "name", "model", "address", "port")} if found.get("id") and found.get("name") else None
+    return (
+        {name: found.get(name, "") for name in ("id", "name", "model", "address", "port")}
+        if found.get("id") and found.get("name")
+        else None
+    )
 
 
 def _name(data, place, depth=0):
@@ -143,7 +177,14 @@ def _pack(source, target, space, text):
     def field(number, value):
         value = value.encode()
         return bytes([number << 3 | 2]) + _varint(len(value)) + value
-    body = b"\x08\x00" + field(2, source) + field(3, target) + field(4, space) + b"\x28\x00" + field(6, text)
+    body = (
+        b"\x08\x00"
+        + field(2, source)
+        + field(3, target)
+        + field(4, space)
+        + b"\x28\x00"
+        + field(6, text)
+    )
     return struct.pack(">I", len(body)) + body
 
 
@@ -185,8 +226,19 @@ class Session:
 
     def __init__(self, device, key, channel, at, shown):
         self.device, self.key, self.channel, self.at, self.shown = device, key, channel, at, shown
-        self.state = {"title": "", "key": key, "at": at or 0, "duration": 0, "paused": False, "volume": .5, "live": bool(channel),
-                      "where": "cast", "screen": device["name"], "state": "opening", "said": "Opening on %s" % device["name"]}
+        self.state = {
+            "title": "",
+            "key": key,
+            "at": at or 0,
+            "duration": 0,
+            "paused": False,
+            "volume": .5,
+            "live": bool(channel),
+            "where": "cast",
+            "screen": device["name"],
+            "state": "opening",
+            "said": "Opening on %s" % device["name"],
+        }
         self.heard, self.socket, self.server, self.film = time.time(), None, None, None
         self.app = self.media = ""
         self.number, self.converted, self.leaving, self.stamp = 0, False, False, time.time()
@@ -222,10 +274,19 @@ class Session:
         self.state.update(state="problem", said=text)
 
     def prepare(self, convert):
-        """The film in a form that this Chromecast shows: first as it is, because the name does not tell what a model can do. It wants the whole film ready when that takes only a moment."""
+        """The film in a form that this Chromecast shows: first as it is, because the name does not
+        tell what a model can do. It wants the whole film ready when that takes only a moment.
+        """
         if self.channel:
             now = live.start(self.channel)
-            self.film = {"id": now["id"], "src": "", "title": now["name"], "duration": 0, "texts": [], "at": 0}
+            self.film = {
+                "id": now["id"],
+                "src": "",
+                "title": now["name"],
+                "duration": 0,
+                "texts": [],
+                "at": 0,
+            }
             self.state["title"] = now["name"]
             for _ in range(300):
                 now = live.state(self.film["id"])
@@ -241,7 +302,11 @@ class Session:
         if old:
             watch.stop(old["id"])
         self.converted = convert
-        self.state.update(title=self.film["title"], duration=self.film["duration"], said="Getting it ready for %s" % self.device["name"])
+        self.state.update(
+            title=self.film["title"],
+            duration=self.film["duration"],
+            said="Getting it ready for %s" % self.device["name"],
+        )
         for _ in range(900 if not convert else 40):
             if self.leaving or self.film.get("direct") or watch.whole(self.film["id"]):
                 break
@@ -250,8 +315,11 @@ class Session:
     def connect(self):
         from .web import Server
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE  # every Chromecast has its own certificate
-        self.socket = context.wrap_socket(socket.create_connection((self.device["address"], self.device["port"]), 8))
+        # every Chromecast has its own certificate
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        self.socket = context.wrap_socket(
+            socket.create_connection((self.device["address"], self.device["port"]), 8)
+        )
         self.socket.settimeout(5)
         self.home = self.socket.getsockname()[0]
         self.server = Server((self.home, 0), Handler)
@@ -297,7 +365,10 @@ class Session:
             message = json.loads(found.get(6, b"{}"))
         except ValueError:
             message = {}
-        return found.get(4, b"").decode("utf-8", "replace"), message if isinstance(message, dict) else {}
+        return (
+            found.get(4, b"").decode("utf-8", "replace"),
+            message if isinstance(message, dict) else {},
+        )
 
     def exactly(self, size):
         data = getattr(self, "rest", b"")
@@ -313,8 +384,12 @@ class Session:
     def on_receiver(self, status):
         volume = status.get("volume") or {}
         self.state["volume"] = volume.get("level", self.state["volume"])
-        self.state["fixed"] = volume.get("controlType") == "fixed"  # only the remote of the TV changes the sound
-        app = next((each for each in status.get("applications") or [] if each.get("appId") == _RECEIVER), None)
+        # only the remote of the TV changes the sound
+        self.state["fixed"] = volume.get("controlType") == "fixed"
+        app = next(
+            (each for each in status.get("applications") or [] if each.get("appId") == _RECEIVER),
+            None,
+        )
         if app and not self.app:
             self.app, self.id = app["transportId"], app.get("sessionId") or app["transportId"]
             self.say(self.app, _CONNECTION, type="CONNECT")
@@ -324,19 +399,49 @@ class Session:
 
     def load(self, at):
         base = "http://%s:%d/" % (self.home, self.server.server_port)
-        tracks = [{"trackId": i + 1, "type": "TEXT", "subtype": "SUBTITLES", "trackContentId": base + "watch/%s/%s" % (self.film["id"], text["file"]),
-                   "trackContentType": "text/vtt", "name": text["name"], "language": text["language"] or "und"} for i, text in enumerate(self.film["texts"])]
+        tracks = [
+            {
+                "trackId": i + 1,
+                "type": "TEXT",
+                "subtype": "SUBTITLES",
+                "trackContentId": base + "watch/%s/%s" % (self.film["id"], text["file"]),
+                "trackContentType": "text/vtt",
+                "name": text["name"],
+                "language": text["language"] or "und",
+            }
+            for i, text in enumerate(self.film["texts"])
+        ]
         src = self.film["src"]
-        media = {"contentId": base + src, "contentUrl": base + src, "streamType": "LIVE" if self.channel else "BUFFERED",
-                 "contentType": "application/x-mpegURL" if src.endswith(".m3u8") else "video/mp4", "metadata": {"metadataType": 0, "title": self.film["title"]},
-                 "tracks": tracks, "textTrackStyle": {"backgroundColor": "#00000000", "foregroundColor": "#FFFFFFFF", "edgeType": "OUTLINE", "edgeColor": "#000000FF", "fontScale": 1}}
+        media = {
+            "contentId": base + src,
+            "contentUrl": base + src,
+            "streamType": "LIVE" if self.channel else "BUFFERED",
+            "contentType": "application/x-mpegURL" if src.endswith(".m3u8") else "video/mp4",
+            "metadata": {"metadataType": 0, "title": self.film["title"]},
+            "tracks": tracks,
+            "textTrackStyle": {
+                "backgroundColor": "#00000000",
+                "foregroundColor": "#FFFFFFFF",
+                "edgeType": "OUTLINE",
+                "edgeColor": "#000000FF",
+                "fontScale": 1,
+            },
+        }
         if src.endswith(".m3u8"):
             media.update(hlsSegmentFormat="fmp4", hlsVideoSegmentFormat="fmp4")
         if self.film["duration"]:
             media["duration"] = self.film["duration"]
         shown = [i + 1 for i, text in enumerate(self.film["texts"]) if text["file"] == self.shown]
         self.media = ""
-        self.say(self.app, _MEDIA, type="LOAD", media=media, autoplay=True, activeTrackIds=shown, **({} if self.channel else {"currentTime": at or 0}))
+        self.say(
+            self.app,
+            _MEDIA,
+            type="LOAD",
+            media=media,
+            autoplay=True,
+            activeTrackIds=shown,
+            **({} if self.channel else {"currentTime": at or 0})
+        )
 
     def on_media(self, status):
         self.media = status.get("mediaSessionId", self.media)
@@ -361,7 +466,9 @@ class Session:
                 watch.note(self.key, self.where(), self.state["duration"] or 0)
 
     def try_converted(self):
-        """This Chromecast cannot show the picture as it is: the Mac makes one that all of them show."""
+        """This Chromecast cannot show the picture as it is: the Mac makes one that all of them
+        show.
+        """
         if self.converted or self.channel:
             raise Problem("%s could not play this" % self.device["name"])
         at = self.where()
@@ -397,26 +504,49 @@ class Session:
             return
         if what == "volume":
             self.state["volume"] = max(0, min(1, value))
-            return self.app and self.say("receiver-0", _CONTROL, type="SET_VOLUME", volume={"level": self.state["volume"]})
+            return (
+                self.app
+                and self.say(
+                    "receiver-0",
+                    _CONTROL,
+                    type="SET_VOLUME",
+                    volume={"level": self.state["volume"]},
+                )
+            )
         if not self.media:
             return
         if what in ("play", "pause"):
-            self.state["at"], self.stamp, self.state["paused"] = self.where(), time.time(), what == "pause"
+            self.state["at"], self.stamp, self.state[
+                "paused"
+            ] = self.where(), time.time(), what == "pause"
             return self.say(self.app, _MEDIA, type=what.upper(), mediaSessionId=self.media)
         to = {"back": self.where() - 10, "ahead": self.where() + 10}.get(what, value)
-        self.state["at"], self.stamp = max(0, min(to, (self.state["duration"] or 1e7) - 1)), time.time()
-        self.say(self.app, _MEDIA, type="SEEK", mediaSessionId=self.media, currentTime=self.state["at"])
+        self.state["at"], self.stamp = max(
+            0, min(to, (self.state["duration"] or 1e7) - 1)
+        ), time.time()
+        self.say(
+            self.app, _MEDIA, type="SEEK", mediaSessionId=self.media, currentTime=self.state["at"]
+        )
 
     def text(self, file):
         """Shows other subtitles, or none."""
         ids = [i + 1 for i, text in enumerate(self.film["texts"]) if text["file"] == file]
         self.shown = file
         if self.media:
-            self.say(self.app, _MEDIA, type="EDIT_TRACKS_INFO", mediaSessionId=self.media, activeTrackIds=ids)
+            self.say(
+                self.app,
+                _MEDIA,
+                type="EDIT_TRACKS_INFO",
+                mediaSessionId=self.media,
+                activeTrackIds=ids,
+            )
 
     def close(self):
         self.leaving = True
-        for end in (lambda: self.socket and self.socket.close(), lambda: self.server and (self.server.shutdown(), self.server.server_close())):
+        for end in (
+            lambda: self.socket and self.socket.close(),
+            lambda: self.server and (self.server.shutdown(), self.server.server_close()),
+        ):
             try:
                 end()
             except OSError:
@@ -436,13 +566,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         from . import sending
         path = self.path.partition("?")[0]
-        sending.answer(self, path if path.startswith(("/watch/", "/live/")) else "/", open_to_all=True)
+        sending.answer(
+            self, path if path.startswith(("/watch/", "/live/")) else "/", open_to_all=True
+        )
 
     do_HEAD = do_GET
 
     def do_OPTIONS(self):
         self.send_response(204)
-        for name, value in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "Range, Content-Type"), ("Content-Length", "0")):
+        for name, value in (
+            ("Access-Control-Allow-Origin", "*"),
+            ("Access-Control-Allow-Headers", "Range, Content-Type"),
+            ("Content-Length", "0"),
+        ):
             self.send_header(name, value)
         self.end_headers()
 
@@ -455,7 +591,9 @@ _home = [None]
 
 
 def home(body):
-    """The address where an Apple TV finds what this Mac plays. The Mac's own address, 127.0.0.1, means the Apple TV itself there."""
+    """The address where an Apple TV finds what this Mac plays. The Mac's own address, 127.0.0.1,
+    means the Apple TV itself there.
+    """
     from . import share
     from .web import Server
     with _lock:
@@ -475,7 +613,11 @@ def home(body):
 
 def start(body):
     """Play on a Chromecast: a film from second `at`, or a live channel."""
-    device, key, channel, at = _found.get(str(body.get("device"))), body.get("key"), body.get("channel"), body.get("at")
+    device, key, channel, at = _found.get(
+        str(body.get("device"))
+    ), body.get("key"), body.get("channel"), body.get(
+        "at"
+    )
     if not ready():
         raise Problem("A Chromecast needs Reelhaul for Mac")
     if not device:
@@ -485,7 +627,13 @@ def start(body):
     with _lock:
         if _session[0] and not _session[0].leaving:
             _session[0].do("stop", None)
-        _session[0] = Session(device, key, channel, at if isinstance(at, (int, float)) else None, str(body.get("text") or ""))
+        _session[0] = Session(
+            device,
+            key,
+            channel,
+            at if isinstance(at, (int, float)) else None,
+            str(body.get("text") or ""),
+        )
     return _session[0].state
 
 
@@ -493,11 +641,17 @@ def now():
     session = _session[0]
     if not session or session.state["state"] == "gone":
         return None
-    if session.leaving and time.time() - getattr(session, "over", time.time()) > 30:  # "The end" and a problem stay long enough to be read
+    # "The end" and a problem stay long enough to be read
+    if session.leaving and time.time() - getattr(session, "over", time.time()) > 30:
         return None
     if session.state["state"] in ("ended", "problem") and getattr(session, "seen", False):
         return None
-    return dict(session.state, at=round(session.where(), 1), texts=[] if not session.film else session.film["texts"], shown=session.shown)
+    return dict(
+        session.state,
+        at=round(session.where(), 1),
+        texts=[] if not session.film else session.film["texts"],
+        shown=session.shown,
+    )
 
 
 def do(what, value):

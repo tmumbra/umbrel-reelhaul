@@ -12,8 +12,12 @@ export function turnOn() {
       on = await attempt(() => send('home', {on: true}));
       byId('dialog').close();
     });
-    const vpn = store.status.mac ? 'Others can see your address on the internet, unless this Mac uses a VPN. Curtains help' : store.status.home.vpn ? 'Your address stays hidden. Curtains closed' : 'You have no VPN, so others can see your address on the internet. The curtains are open';
-    ask(`Download to ${here()}?`, make('p', 'dim', `Reelhaul downloads directly to ${here()}. ${vpn}`),
-      make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), yes)).addEventListener('close', () => answer(on), {once: true});
+    const vpn = store.status.mac ? 'Others can see your address on the internet, unless this Mac uses a VPN. Curtains help'
+        : store.status.home.vpn ? 'Your address stays hidden. Curtains closed'
+        : 'You have no VPN, so others can see your address on the internet. The curtains are open';
+    ask(`Download to ${here()}?`, make('p', 'dim',
+        `Reelhaul downloads directly to ${here()}. ${vpn}`),
+      make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), yes))
+          .addEventListener('close', () => answer(on), {once: true});
   });
 }

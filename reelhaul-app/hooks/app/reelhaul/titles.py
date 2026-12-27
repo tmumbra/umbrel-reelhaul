@@ -1,5 +1,7 @@
-"""What a show or a film is, before anything is downloaded: the seasons and episodes of a show, from TVmaze,
-and when a film comes out, from Wikidata. Neither needs an account. Answers are kept for a day."""
+"""What a show or a film is, before anything is downloaded: the seasons and episodes of a show, from
+TVmaze,
+and when a film comes out, from Wikidata. Neither needs an account. Answers are kept for a day.
+"""
 import calendar
 import json
 import os
@@ -21,7 +23,9 @@ _lock = threading.Lock()
 
 
 def show(title):
-    """{title, year, status, seasons: [{season, episodes: [{episode, name, date, out, have}], out, have}], next}."""
+    """{title, year, status, seasons: [{season, episodes: [{episode, name, date, out, have}], out,
+    have}], next}.
+    """
     title = str(title or "").strip()
     if len(norm(title)) < 2:
         raise Problem("Type a title first")
@@ -33,16 +37,40 @@ def show(title):
     seasons = {}
     for season, number, name, aired in found["episodes"]:
         out = bool(aired) and aired <= now
-        seasons.setdefault(season, []).append({"episode": number, "name": name, "date": aired, "out": out, "have": (season, number) in have})
-    listed = [{"season": season, "episodes": episodes, "out": sum(e["out"] for e in episodes), "have": sum(e["have"] for e in episodes),
-               "starts": min((e["date"] for e in episodes if e["date"]), default=0)} for season, episodes in sorted(seasons.items())]
+        seasons.setdefault(season, []).append(
+            {
+                "episode": number,
+                "name": name,
+                "date": aired,
+                "out": out,
+                "have": (season, number) in have,
+            }
+        )
+    listed = [
+        {
+            "season": season,
+            "episodes": episodes,
+            "out": sum(e["out"] for e in episodes),
+            "have": sum(e["have"] for e in episodes),
+            "starts": min((e["date"] for e in episodes if e["date"]), default=0),
+        }
+        for season, episodes in sorted(seasons.items())
+    ]
     upcoming = [e for each in listed for e in each["episodes"] if not e["out"] and e["date"]]
-    return {"title": found["title"], "year": found["year"], "status": found["status"], "seasons": listed,
-            "next": upcoming[0]["date"] if upcoming else 0, "following": _following(found["title"])}
+    return {
+        "title": found["title"],
+        "year": found["year"],
+        "status": found["status"],
+        "seasons": listed,
+        "next": upcoming[0]["date"] if upcoming else 0,
+        "following": _following(found["title"]),
+    }
 
 
 def film(title, year=""):
-    """{title, year, date, out}: when a film comes out in cinemas, as far as Wikidata knows. Empty if it does not."""
+    """{title, year, date, out}: when a film comes out in cinemas, as far as Wikidata knows. Empty
+    if it does not.
+    """
     title, year = str(title or "").strip(), str(year or "").strip()
     if len(norm(title)) < 2:
         return {}
@@ -52,14 +80,30 @@ def film(title, year=""):
 # ---------- TVmaze ----------
 def _show(title):
     name, year = show_name(title)
-    same = [found["show"] for found in _ask(TVMAZE + "/search/shows?" + urllib.parse.urlencode({"q": name}))]
-    exact = [each for each in same if norm(each["name"]) in (norm(name), norm(title)) and (not year or str(each.get("premiered"))[:4] == year)]
+    same = [
+        found["show"]
+        for found in _ask(TVMAZE + "/search/shows?" + urllib.parse.urlencode({"q": name}))
+    ]
+    exact = [
+        each
+        for each in same
+        if norm(each["name"]) in (norm(name), norm(title))
+        and (not year or str(each.get("premiered"))[:4] == year)
+    ]
     best = (exact or same[:1] or [None])[0]
     if not best:
         return None
-    episodes = [[each["season"], each["number"], each.get("name") or "", _stamp(each.get("airstamp"))]
-                for each in _ask(TVMAZE + "/shows/%d/episodes" % best["id"]) if each.get("number")]
-    return {"title": best["name"], "year": str(best.get("premiered") or "")[:4], "status": best.get("status") or "", "episodes": episodes}
+    episodes = [
+        [each["season"], each["number"], each.get("name") or "", _stamp(each.get("airstamp"))]
+        for each in _ask(TVMAZE + "/shows/%d/episodes" % best["id"])
+        if each.get("number")
+    ]
+    return {
+        "title": best["name"],
+        "year": str(best.get("premiered") or "")[:4],
+        "status": best.get("status") or "",
+        "episodes": episodes,
+    }
 
 
 def _stamp(text):
@@ -70,27 +114,52 @@ def _stamp(text):
 
 
 def _have(title):
-    return {(row["season"], number) for row in catalog.at_home()
-            if row["kind"] == "tv" and norm(row["title"]) == norm(title) and row["season"] and not row["extra"]
-            for number in [row["episode"]] if number}
+    return {
+        (row["season"], number)
+        for row in catalog.at_home()
+        if row["kind"] == "tv"
+        and norm(row["title"]) == norm(title)
+        and row["season"]
+        and not row["extra"]
+        for number in [row["episode"]]
+        if number
+    }
 
 
 def _following(title):
     from .state import wishes
-    return any(wish["kind"] == "tv" and norm(wish["title"]) == norm(title) and not wish.get("only") for wish in wishes.values())
+    return any(
+        wish["kind"] == "tv" and norm(wish["title"]) == norm(title) and not wish.get("only")
+        for wish in wishes.values()
+    )
 
 
 # ---------- Wikidata ----------
 _PROJECT = "Q18011172"  # a film that is still being made
-_FILM_TYPES = {_PROJECT, "Q11424", "Q24869", "Q202866", "Q506240", "Q1054574", "Q229390", "Q130232", "Q20650540"}  # film, feature, animated…
+# film, feature, animated…
+_FILM_TYPES = {
+    _PROJECT, "Q11424", "Q24869", "Q202866", "Q506240", "Q1054574", "Q229390", "Q130232",
+    "Q20650540"
+}
 
 
 def entities(ids):
     """{id: entity} with claims and English labels, from Wikidata."""
     if not ids:
         return {}
-    return _ask(WIKIDATA + "?" + urllib.parse.urlencode({"action": "wbgetentities", "ids": "|".join(ids[:50]), "props": "claims|labels",
-                                                         "languages": "en|mul", "format": "json"})).get("entities", {})
+    return _ask(
+        WIKIDATA
+        + "?"
+        + urllib.parse.urlencode(
+            {
+                "action": "wbgetentities",
+                "ids": "|".join(ids[:50]),
+                "props": "claims|labels",
+                "languages": "en|mul",
+                "format": "json",
+            }
+        )
+    ).get("entities", {})
 
 
 def label(entity):
@@ -100,9 +169,23 @@ def label(entity):
 
 
 def _candidates(title):
-    found = _ask(WIKIDATA + "?" + urllib.parse.urlencode({"action": "wbsearchentities", "search": title, "language": "en", "type": "item",
-                                                           "limit": 8, "format": "json"}))
-    return [each["id"] for each in found.get("search", []) if norm(each.get("label", "")) == norm(title)]
+    found = _ask(
+        WIKIDATA
+        + "?"
+        + urllib.parse.urlencode(
+            {
+                "action": "wbsearchentities",
+                "search": title,
+                "language": "en",
+                "type": "item",
+                "limit": 8,
+                "format": "json",
+            }
+        )
+    )
+    return [
+        each["id"] for each in found.get("search", []) if norm(each.get("label", "")) == norm(title)
+    ]
 
 
 def film_entity(title, year):
@@ -110,8 +193,13 @@ def film_entity(title, year):
     found = entities(_candidates(title)[:8])
     for entity in found.values():
         claims = entity.get("claims", {})
-        if {_value(claim).get("id") for claim in claims.get("P31", [])} & _FILM_TYPES and any(
-                _date(claim) and time.gmtime(_date(claim)).tm_year == int(year) for claim in claims.get("P577", [])):
+        if (
+            {_value(claim).get("id") for claim in claims.get("P31", [])} & _FILM_TYPES
+            and any(
+                _date(claim) and time.gmtime(_date(claim)).tm_year == int(year)
+                for claim in claims.get("P577", [])
+            )
+        ):
             return entity
     return None
 
@@ -134,8 +222,14 @@ def _film(title, year):
             films.append((dates[0], _PROJECT in kinds))
     if not films:
         return None
-    first, planned = max(films) if not year else films[0]  # of two films with one name, the newer is the one people wait for
-    return {"title": title, "year": str(time.gmtime(first).tm_year), "date": first, "out": first <= time.time() and not planned}
+    # of two films with one name, the newer is the one people wait for
+    first, planned = max(films) if not year else films[0]
+    return {
+        "title": title,
+        "year": str(time.gmtime(first).tm_year),
+        "date": first,
+        "out": first <= time.time() and not planned,
+    }
 
 
 def _value(claim):
@@ -151,12 +245,15 @@ def _date(claim):
 
 
 # ---------- the questions ----------
-_AGENT = "Reelhaul/%s (https://github.com/tmumbra/umbrel-reelhaul)" % __version__  # Wikidata asks every app to say what it is
+# Wikidata asks every app to say what it is
+_AGENT = "Reelhaul/%s (https://github.com/tmumbra/umbrel-reelhaul)" % __version__
 
 
 def _ask(url):
     need_https(url)
-    request = urllib.request.Request(url, headers={"User-Agent": _AGENT, "Accept": "application/json"})
+    request = urllib.request.Request(
+        url, headers={"User-Agent": _AGENT, "Accept": "application/json"}
+    )
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             return json.loads(response.read())

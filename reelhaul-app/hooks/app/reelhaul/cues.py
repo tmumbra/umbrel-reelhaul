@@ -1,6 +1,7 @@
 """Makes the words of any kind of subtitle file into the one kind that every screen reads: WebVTT.
 
-Subtitles are written by hand by thousands of people, so times without zeros, forgotten empty lines and old alphabets are normal.
+Subtitles are written by hand by thousands of people, so times without zeros, forgotten empty lines
+and old alphabets are normal.
 """
 import re
 
@@ -8,8 +9,14 @@ KINDS = (".srt", ".vtt", ".ass", ".ssa", ".sub")
 _TIME = r"(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})(?:[,.:](\d{1,3}))?"
 _LINE = re.compile(r"^[ \t]*" + _TIME + r"[ \t]*-+>[ \t]*" + _TIME + r"[^\n]*$", re.M)
 _FRAMES = re.compile(r"^\{(\d+)\}\{(\d+)\}(.*)$", re.M)
-_OLD_LETTERS = dict({code: "cp1251" for code in ("bg", "mk", "ru", "sr", "uk")}, **{code: "cp1250" for code in ("bs", "cs", "hr", "hu", "pl", "ro", "sk", "sl")},
-                    el="cp1253", tr="cp1254", he="cp1255", ar="cp1256")
+_OLD_LETTERS = dict(
+    {code: "cp1251" for code in ("bg", "mk", "ru", "sr", "uk")},
+    **{code: "cp1250" for code in ("bs", "cs", "hr", "hu", "pl", "ro", "sk", "sl")},
+    el="cp1253",
+    tr="cp1254",
+    he="cp1255",
+    ar="cp1256",
+)
 
 
 def read(raw, language=""):
@@ -23,14 +30,28 @@ def read(raw, language=""):
 
 
 def to_vtt(words, kind, rate=25.0):
-    """`kind` is the end of the file name, `rate` how many pictures a second the film has. ValueError when there is nothing to read."""
+    """`kind` is the end of the file name, `rate` how many pictures a second the film has.
+    ValueError when there is nothing to read.
+    """
     words = words.replace("\r\n", "\n").replace("\r", "\n").replace("\0", "")
     if words.lstrip().startswith("WEBVTT"):
         return _plain(words)
-    found = _of_script(words) if kind in (".ass", ".ssa") else _of_frames(words, rate) if kind == ".sub" and _FRAMES.search(words) else _of_lines(words)
+    found = (
+        _of_script(words)
+        if kind in (".ass", ".ssa")
+        else _of_frames(words, rate)
+        if kind == ".sub" and _FRAMES.search(words)
+        else _of_lines(words)
+    )
     if not found:
         raise ValueError("No words in it")
-    return "WEBVTT\n\n" + "".join("%s --> %s\n%s\n\n" % (_clock(begin), _clock(end), text) for begin, end, text in sorted(found, key=lambda each: each[0]))
+    return (
+        "WEBVTT\n\n"
+        + "".join(
+            "%s --> %s\n%s\n\n" % (_clock(begin), _clock(end), text)
+            for begin, end, text in sorted(found, key=lambda each: each[0])
+        )
+    )
 
 
 def _plain(text):
@@ -39,12 +60,20 @@ def _plain(text):
 
 
 def _seconds(hours, minutes, seconds, part):
-    return int(hours or 0) * 3600 + int(minutes) * 60 + int(seconds) + (int(part.ljust(3, "0")) / 1000 if part else 0)
+    return (
+        int(hours or 0) * 3600
+        + int(minutes) * 60
+        + int(seconds)
+        + (int(part.ljust(3, "0")) / 1000 if part else 0)
+    )
 
 
 def _clock(seconds):
     thousands = round(seconds * 1000)
-    return "%02d:%02d:%02d.%03d" % (thousands // 3600000, thousands // 60000 % 60, thousands // 1000 % 60, thousands % 1000)
+    return (
+        "%02d:%02d:%02d.%03d"
+        % (thousands // 3600000, thousands // 60000 % 60, thousands // 1000 % 60, thousands % 1000)
+    )
 
 
 def _of_lines(words):
@@ -62,12 +91,22 @@ def _of_lines(words):
 
 
 def _of_frames(words, rate):
-    return [(int(begin) / rate, int(end) / rate, re.sub(r"\{[^}]*\}", "", text).replace("|", "\n").strip())
-            for begin, end, text in _FRAMES.findall(words) if int(end) > int(begin) > 1]  # the first line may only tell the rate
+    # the first line may only tell the rate
+    return [
+        (
+            int(begin) / rate,
+            int(end) / rate,
+            re.sub(r"\{[^}]*\}", "", text).replace("|", "\n").strip(),
+        )
+        for begin, end, text in _FRAMES.findall(words)
+        if int(end) > int(begin) > 1
+    ]
 
 
 def _of_script(words):
-    found, order = [], ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"]
+    found, order = [], [
+        "layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"
+    ]
     events = words[max(words.lower().find("[events]"), 0):]
     for line in events.split("\n"):
         if line.lower().startswith("format:"):
@@ -79,10 +118,16 @@ def _of_script(words):
             if not all(times) or re.search(r"\{[^}]*\\p[1-9]", text):  # a drawing, not words
                 continue
             text = text.replace("&", "&amp;").replace("<", "&lt;")
-            text = re.sub(r"\{[^}]*?\\i([01])[^}]*\}", lambda at: "<i>" if at[1] == "1" else "</i>", text)
-            text = re.sub(r"\{[^}]*\}", "", text).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")
+            text = re.sub(
+                r"\{[^}]*?\\i([01])[^}]*\}", lambda at: "<i>" if at[1] == "1" else "</i>", text
+            )
+            text = re.sub(r"\{[^}]*\}", "", text).replace("\\N", "\n").replace("\\n", "\n").replace(
+                "\\h", " "
+            )
             text = re.sub(r"\n\s*\n", "\n", text).strip()
             begin, end = _seconds(*times[0].groups()), _seconds(*times[1].groups())
             if text and end > begin:
-                found.append((begin, end, text + ("</i>" if text.count("<i>") > text.count("</i>") else "")))
+                found.append(
+                    (begin, end, text + ("</i>" if text.count("<i>") > text.count("</i>") else ""))
+                )
     return found

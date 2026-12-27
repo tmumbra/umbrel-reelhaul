@@ -1,4 +1,5 @@
-// Search: the sign glides open where it stands, what is found drops under it, and the page stays where it is.
+// Search: the sign glides open where it stands, what is found drops under it, and the page stays
+// where it is.
 import {icon} from './art.js';
 import {button, byId, make} from './dom.js';
 
@@ -12,14 +13,24 @@ function show() {
   void drop.offsetHeight;
   drop.style.height = `${wanted}px`;
 }
+
 const hits = () => [...drop.querySelectorAll('.hit')];
 
 /** The same letters without signs, so "carry on" finds "Carry-On". */
-const plain = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f’'.:!?,-]/g, '').replace(/\s+/g, ' ').trim();
-/** A name that begins with these letters comes first, then one with a word that does, then the rest. 9 is not found. */
+const plain = text => text.toLowerCase().normalize('NFD').replace(
+                                                           /[\u0300-\u036f’'.:!?,-]/g, ''
+).replace(/\s+/g, ' ').trim();
+/**
+ * A name that begins with these letters comes first, then one with a word that does, then the
+ * rest. 9 is not found.
+ */
 export function rank(name, words) {
   const text = plain(name), wanted = plain(words);
-  return !wanted ? 9 : text.startsWith(wanted) ? 0 : text.includes(' ' + wanted) ? 1 : text.includes(wanted) ? 2 : 9;
+  return !wanted                  ? 9
+    : text.startsWith(wanted)     ? 0
+    : text.includes(' ' + wanted) ? 1
+    : text.includes(wanted)       ? 2
+                                  : 9;
 }
 
 function where() {
@@ -66,7 +77,11 @@ async function look() {
     hit.append(picture, make('span', '', make('em', '', name), make('small', '', text)));
     return hit;
   }) : [found];
-  drop.replaceChildren(...(list.length ? list : words ? [make('p', '', 'These aren’t the films you’re looking for')] : []));
+  drop.replaceChildren(...(
+    list.length ? list
+      : words   ? [make('p', '', 'These aren’t the films you’re looking for')]
+                : []
+  ));
   drop.scrollTop = 0;
   show();
 }
@@ -82,8 +97,12 @@ function keys(event) {
   if (event.key === 'Escape') return event.preventDefault(), shutSeek();
   if (event.key === 'ArrowDown') return to(list[now + 1] || list[now] || field);
   if (event.key === 'ArrowUp') return to(now > 0 ? list[now - 1] : field);
-  if (event.key === 'Enter' && document.activeElement === field) return event.preventDefault(), (list[0] || drop.querySelector('button'))?.click();
-  if (now >= 0 && (event.key === 'Backspace' || (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey))) field.focus();  // whoever types goes on with the word
+  if (event.key === 'Enter' && document.activeElement === field)
+    return event.preventDefault(), (list[0] || drop.querySelector('button'))?.click();
+  // whoever types goes on with the word
+  if (now >= 0 && (event.key === 'Backspace'
+      || (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey)))
+    field.focus();
 }
 
 export const seeking = () => open;
@@ -93,7 +112,14 @@ export function startSeek(place, finds) {
   sign = button('sign round', icon('search'), openSeek);
   sign.title = 'Search';
   sign.setAttribute('aria-label', 'Search');
-  field = Object.assign(make('input'), {type: 'search', placeholder: 'Search', autocomplete: 'off', spellcheck: false, tabIndex: -1, oninput: look});
+  field = Object.assign(make('input'), {
+    type: 'search',
+    placeholder: 'Search',
+    autocomplete: 'off',
+    spellcheck: false,
+    tabIndex: -1,
+    oninput: look
+  });
   field.setAttribute('aria-label', 'Search');
   box = make('label', '', icon('search'), field);
   box.id = 'seek';
@@ -102,6 +128,8 @@ export function startSeek(place, finds) {
   place.append(sign);
   byId('top').append(box, drop);
   addEventListener('keydown', keys, true);
-  addEventListener('pointerdown', event => open && !event.target.closest('#seek, #drop') && shutSeek(true));
+  addEventListener(
+    'pointerdown', event => open && !event.target.closest('#seek, #drop') && shutSeek(true)
+  );
   addEventListener('resize', show);
 }

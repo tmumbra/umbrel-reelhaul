@@ -3,17 +3,27 @@ import os
 import threading
 import traceback
 
-from reelhaul import captions, casting, catalog, downloads, emby, errands, feeds, finder, home, homework, library, live, missing, paths, preview, ready, schedule, share, shelf, sounds, speak, stage, state, taste, tools, updates, web
+from reelhaul import (
+    captions, casting, catalog, downloads, emby, errands, feeds, finder, home, homework, library,
+    live, missing, paths, preview, ready, schedule, share, shelf, sounds, speak, stage, state,
+    taste, tools, updates, web
+)
 
 
 def repair_subtitles():
     """Once per start: subtitles saved by older versions get a name that Emby understands."""
     with state.lock:
         records = [item["files"] for item in state.home.values() if item["state"] == "done"]
-        saved = [list(job["saved"].values()) for job in state.jobs.values() if job["state"] == "done"]
+        saved = [
+            list(job["saved"].values()) for job in state.jobs.values() if job["state"] == "done"
+        ]
         records += [[{"from": file["path"], "path": file["path"]} for file in job] for job in saved]
         renamed = library.repair_subtitles(records)
-        for file in [file for group in [item["files"] for item in state.home.values()] + saved for file in group]:
+        for file in [
+            file
+            for group in [item["files"] for item in state.home.values()] + saved
+            for file in group
+        ]:
             file["path"] = renamed.get(file["path"], file["path"])
         if renamed:
             state.save_home()
@@ -25,8 +35,18 @@ def repair_subtitles():
 def adopt_old_downloads():
     """What Reelhaul saved before it kept a list of its own files."""
     with state.lock:
-        saved = [file["path"] for item in state.home.values() if item["state"] == "done" for file in item["files"]]
-        saved += [file["path"] for job in state.jobs.values() if job["state"] == "done" for file in job["saved"].values()]
+        saved = [
+            file["path"]
+            for item in state.home.values()
+            if item["state"] == "done"
+            for file in item["files"]
+        ]
+        saved += [
+            file["path"]
+            for job in state.jobs.values()
+            if job["state"] == "done"
+            for file in job["saved"].values()
+        ]
     library.adopt(saved)
 
 

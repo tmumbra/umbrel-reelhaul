@@ -1,4 +1,6 @@
-"""Sends films to a screen: the parts of a prepared one, or the file itself, from any place in it. This costs almost nothing."""
+"""Sends films to a screen: the parts of a prepared one, or the file itself, from any place in it.
+This costs almost nothing.
+"""
 import os
 import re
 import time
@@ -9,8 +11,19 @@ from . import discs, live, preview, watch
 from .names import ext_of
 from .net import Problem
 
-KINDS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
-         ".ts": "video/mp2t", ".m2ts": "video/mp2t", ".wmv": "video/x-ms-wmv", ".mpg": "video/mpeg", ".mpeg": "video/mpeg"}
+KINDS = {
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".mov": "video/mp4",
+    ".webm": "video/webm",
+    ".mkv": "video/x-matroska",
+    ".avi": "video/x-msvideo",
+    ".ts": "video/mp2t",
+    ".m2ts": "video/mp2t",
+    ".wmv": "video/x-ms-wmv",
+    ".mpg": "video/mpeg",
+    ".mpeg": "video/mpeg",
+}
 _BLOCK = 1 << 18
 last = [0]  # when something was sent to a screen for the last time
 
@@ -20,7 +33,14 @@ def answer(handler, path, open_to_all=False):
     `open_to_all` lets the page of a Chromecast read it."""
     last[0] = time.time()
     parts = path.split("/")
-    more = [("Access-Control-Allow-Origin", "*"), ("Access-Control-Expose-Headers", "Content-Length, Content-Range")] if open_to_all else []
+    more = (
+        [
+            ("Access-Control-Allow-Origin", "*"),
+            ("Access-Control-Expose-Headers", "Content-Length, Content-Range"),
+        ]
+        if open_to_all
+        else []
+    )
     if len(parts) == 4 and parts[1] == "watch" and parts[3] == "film":
         film = watch.film(parts[2])
         if film and watch.is_away(film):
@@ -29,12 +49,24 @@ def answer(handler, path, open_to_all=False):
     part = None
     if len(parts) == 4:
         read = {"watch": watch.file, "live": live.file, "shots": preview.picture}.get(parts[1])
-        part = read(parts[2], parts[3], *([True] if open_to_all and parts[1] == "watch" else [])) if read else None
+        part = (
+            read(parts[2], parts[3], *([True] if open_to_all and parts[1] == "watch" else []))
+            if read
+            else None
+        )
     if not part:
         return _nothing(handler)
     data, kind = part
     fresh = parts[1] == "live" or parts[3].endswith((".m3u8", ".vtt"))
-    _head(handler, 200, [("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-cache" if fresh else "private, max-age=3600")] + more)
+    _head(
+        handler,
+        200,
+        [
+            ("Content-Type", kind),
+            ("Content-Length", str(len(data))),
+            ("Cache-Control", "no-cache" if fresh else "private, max-age=3600"),
+        ] + more,
+    )
     if handler.command != "HEAD":
         handler.wfile.write(data)
 
@@ -75,10 +107,24 @@ def _file(handler, path, more, kind=None):
             code = 206
             if first > last:
                 handler.close_connection = True
-                return _head(handler, 416, [("Content-Range", "bytes */%d" % size), ("Content-Length", "0")] + more)
+                return _head(
+                    handler,
+                    416,
+                    [("Content-Range", "bytes */%d" % size), ("Content-Length", "0")] + more,
+                )
         length = last - first + 1
-        _head(handler, code, [("Content-Type", kind or KINDS.get(ext_of(path), "application/octet-stream")), ("Content-Length", str(length)), ("Accept-Ranges", "bytes"),
-                              ("Cache-Control", "no-store")] + ([("Content-Range", "bytes %d-%d/%d" % (first, last, size))] if code == 206 else []) + more)
+        _head(
+            handler,
+            code,
+            [
+                ("Content-Type", kind or KINDS.get(ext_of(path), "application/octet-stream")),
+                ("Content-Length", str(length)),
+                ("Accept-Ranges", "bytes"),
+                ("Cache-Control", "no-store"),
+            ] + ([
+                ("Content-Range", "bytes %d-%d/%d" % (first, last, size))
+            ] if code == 206 else []) + more,
+        )
         if handler.command == "HEAD":
             return
         f.seek(first)
@@ -103,7 +149,9 @@ def _pass_on(handler, number, address):
     wanted = {"Range": handler.headers["Range"]} if handler.headers.get("Range") else {}
     for turn in (1, 2):
         try:
-            answer = urllib.request.urlopen(urllib.request.Request(address, headers=wanted), timeout=20)
+            answer = urllib.request.urlopen(
+                urllib.request.Request(address, headers=wanted), timeout=20
+            )
             break
         except urllib.error.HTTPError as problem:
             if turn == 2 or problem.code == 416:
@@ -118,8 +166,17 @@ def _pass_on(handler, number, address):
         length = answer.headers.get("Content-Length")
         if not length:
             handler.close_connection = True
-        _head(handler, answer.status, [("Content-Type", KINDS.get(ext_of(name), "application/octet-stream")), ("Accept-Ranges", "bytes"), ("Cache-Control", "no-store")]
-              + [(each, answer.headers[each]) for each in ("Content-Length", "Content-Range") if answer.headers.get(each)])
+        _head(
+            handler,
+            answer.status,
+            [
+                ("Content-Type", KINDS.get(ext_of(name), "application/octet-stream")),
+                ("Accept-Ranges", "bytes"),
+                ("Cache-Control", "no-store"),
+            ] + [(each, answer.headers[each]) for each in (
+                "Content-Length", "Content-Range"
+            ) if answer.headers.get(each)],
+        )
         if handler.command == "HEAD":
             return
         try:
@@ -131,15 +188,27 @@ def _pass_on(handler, number, address):
 
 
 def _from_disc(handler, number, address):
-    """The film out of an image on Put.io. The screen sees only the film, as if it were a file of its own."""
+    """The film out of an image on Put.io. The screen sees only the film, as if it were a file of
+    its own.
+    """
     pieces = discs.pieces(address) or []
     size = sum(length for _, _, length in pieces)
     wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", handler.headers.get("Range") or "")
-    start, end = (int(wanted[1]), min(int(wanted[2] or size), size - 1)) if wanted else (0, size - 1)
+    start, end = (
+        (int(wanted[1]), min(int(wanted[2] or size), size - 1)) if wanted else (0, size - 1)
+    )
     if start > end:
         return _nothing(handler)
-    _head(handler, 206 if wanted else 200, [("Content-Type", "application/octet-stream"), ("Accept-Ranges", "bytes"), ("Cache-Control", "no-store"), ("Content-Length", str(end - start + 1))]
-          + ([("Content-Range", "bytes %d-%d/%d" % (start, end, size))] if wanted else []))
+    _head(
+        handler,
+        206 if wanted else 200,
+        [
+            ("Content-Type", "application/octet-stream"),
+            ("Accept-Ranges", "bytes"),
+            ("Cache-Control", "no-store"),
+            ("Content-Length", str(end - start + 1)),
+        ] + ([("Content-Range", "bytes %d-%d/%d" % (start, end, size))] if wanted else []),
+    )
     if handler.command == "HEAD":
         return
     begin = 0
@@ -148,7 +217,9 @@ def _from_disc(handler, number, address):
             first, last = max(start, begin), min(end, begin + length - 1)
             if first <= last:
                 part = {"Range": "bytes=%d-%d" % (inside + first - begin, inside + last - begin)}
-                with urllib.request.urlopen(urllib.request.Request(address, headers=part), timeout=20) as answer:
+                with urllib.request.urlopen(
+                    urllib.request.Request(address, headers=part), timeout=20
+                ) as answer:
                     while block := answer.read(_BLOCK):
                         handler.wfile.write(block)
                         watch.film(number)

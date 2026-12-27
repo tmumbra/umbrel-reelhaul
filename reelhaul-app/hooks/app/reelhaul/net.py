@@ -7,7 +7,8 @@ import urllib.request
 from http.client import HTTPException
 
 USER_AGENT = "reelhaul/1.0"
-NO_ANSWER = (OSError, HTTPException)  # no connection, or one that breaks off in the middle of the answer
+# no connection, or one that breaks off in the middle of the answer
+NO_ANSWER = (OSError, HTTPException)
 ALLOW_HTTP = os.environ.get("ALLOW_HTTP") == "1"  # tests only
 
 
@@ -68,8 +69,15 @@ class Api:
         if not key:
             raise Problem("Connect %s in Settings first" % self.name)
         need_https(self.base)
-        request = urllib.request.Request(self.base + path, method=method, headers={
-            "Authorization": "Bearer " + key, "User-Agent": USER_AGENT, "Accept": "application/json"})
+        request = urllib.request.Request(
+            self.base + path,
+            method=method,
+            headers={
+                "Authorization": "Bearer " + key,
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json",
+            },
+        )
         if body is not None:
             request.data = json.dumps(body).encode()
             request.add_header("Content-Type", "application/json")
@@ -81,13 +89,18 @@ class Api:
         except urllib.error.HTTPError as error:
             raise self._explain(error)
         except NO_ANSWER as error:
-            raise Problem("Cannot reach %s (%s)" % (self.name, getattr(error, "reason", error)), temporary=True)
+            raise Problem(
+                "Cannot reach %s (%s)" % (self.name, getattr(error, "reason", error)),
+                temporary=True,
+            )
         except ValueError:
             raise Problem("%s sent an answer I could not read" % self.name, temporary=True)
         if isinstance(data, dict) and data.get("error"):
             raise Problem("%s: %s" % (self.name, data["error"]))
         if isinstance(data, dict) and data.get("not_available"):
-            raise Problem("Your %s plan does not cover this link (%s)" % (self.name, data["not_available"]))
+            raise Problem(
+                "Your %s plan does not cover this link (%s)" % (self.name, data["not_available"])
+            )
         return data
 
     def _explain(self, error):
@@ -97,6 +110,8 @@ class Api:
             return Problem("%s is busy. Try again in a minute." % self.name, 429)
         try:
             data = json.loads(error.read())
-            return Problem("%s: %s" % (self.name, data.get("error_message") or data["error"]), error.code)
+            return Problem(
+                "%s: %s" % (self.name, data.get("error_message") or data["error"]), error.code
+            )
         except (ValueError, KeyError, TypeError, AttributeError):
             return Problem("%s answered with error %d" % (self.name, error.code), error.code)

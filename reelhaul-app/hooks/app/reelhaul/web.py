@@ -7,41 +7,99 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (__title__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, errands, feeds, finder, home, library, live, missing, opensubs, paths, pictures, quality,
-               posters, remote, report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn, watch, whatson)
+from . import (
+    __title__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, errands, feeds,
+    finder, home, library, live, missing, opensubs, paths, pictures, quality, posters, remote,
+    report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn,
+    watch, whatson
+)
 from .clouds import CLOUDS, offcloud
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
 
 PAGE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
-KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png"}
+KINDS = {
+    ".html": "text/html",
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".txt": "text/plain; charset=utf-8",
+}
 # Only the files found here at the start can ever be served. "/" is the page itself.
-PAGE = {"/" + os.path.relpath(os.path.join(folder, name), PAGE_DIR): os.path.join(folder, name)
-        for folder, _, names in os.walk(PAGE_DIR) for name in names if os.path.splitext(name)[1] in KINDS}
+PAGE = {
+    "/" + os.path.relpath(os.path.join(folder, name), PAGE_DIR): os.path.join(folder, name)
+    for folder, _, names in os.walk(PAGE_DIR)
+    for name in names
+    if os.path.splitext(name)[1] in KINDS
+}
 PAGE["/"] = PAGE["/index.html"]
-PAGE["/favicon.ico"], PAGE["/apple-touch-icon.png"] = PAGE["/tab.png"], PAGE["/touch.png"]  # browsers that ask without looking at the page
+# browsers that ask without looking at the page
+PAGE["/favicon.ico"], PAGE["/apple-touch-icon.png"] = PAGE["/tab.png"], PAGE["/touch.png"]
 # The page may load and contact only this app, and no other site may show it in a frame.
-# Only the players of YouTube and Twitch may be shown inside it, for a live video that the user added.
+# Only the players of YouTube and Twitch may be shown inside it, for a live video that the user
+# added.
 POLICY = "default-src 'self'; img-src 'self' data:; media-src 'self' http: blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 MAX_BODY = 1 << 20
 
 
 def status():
     problem = library.problem()
-    return {"jobs": downloads.for_page(), "errands": errands.for_page(), "version": view["version"], "checked": view["checked"],
-            "disk": {"problem": problem, "free": None if problem else shutil.disk_usage(library.ROOT).free},
-            "services": {s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems}, "through": offcloud.fetches(),
-            "emby_url": config["emby_url"],
-            "folders": config["folders"], "folder_groups": library.groups(), "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
-            "root": paths.library_name(), "mac": paths.ON_MAC, "schedule": schedule.for_page(), "arrived": arrivals.for_page(), "search": {"sources": config["sources"], "quality": config["quality"]},
-            "clean_cloud": config["clean_cloud"], "notify": config["notify"], "missing": config["missing"], "recap": config["recap"], "speaks": config["speaks"],
-            "updates": config["updates"], "player": paths.ON_MAC and watch.ready(), "live": live.ready() and {"soon": live.soon()}, "sounds": sounds.version(), **({} if paths.ON_MAC else {"calm": calm.for_page()}), "now": remote.now(), "cast": cast.ready(), "share": share.for_page(), "feed": feeds.for_page(), "update": updates.newer(), "running": __title__,
-            "opensubtitles": opensubs.for_page(), "tmdb": bool(config["tmdb_key"]), "space_guard": config["space_guard"],
-            "subtitles": {"languages": config["subtitles"], "problem": captions.problem["text"], "all": list(subtitles.LANGUAGES),
-                          "fetch": opensubs.ready()},
-            "home": {"on": config["home_on"], "speed": config["home_speed"], "vpn": config["home_vpn"],
-                     "waiting": home.waiting_for_engine(),
-                     "videos": len(library.found["videos"]) + len(library.found["others"]), "items": home.for_page()}}
+    return {
+        "jobs": downloads.for_page(),
+        "errands": errands.for_page(),
+        "version": view["version"],
+        "checked": view["checked"],
+        "disk": {
+            "problem": problem, "free": None if problem else shutil.disk_usage(library.ROOT).free
+        },
+        "services": {
+            s: {"set": bool(config[s + "_key"]), "problem": problems[s]} for s in problems
+        },
+        "through": offcloud.fetches(),
+        "emby_url": config["emby_url"],
+        "folders": config["folders"],
+        "folder_groups": library.groups(),
+        "folder_list": [folder for folder in library.found["folders"] if "/" not in folder],
+        "root": paths.library_name(),
+        "mac": paths.ON_MAC,
+        "schedule": schedule.for_page(),
+        "arrived": arrivals.for_page(),
+        "search": {"sources": config["sources"], "quality": config["quality"]},
+        "clean_cloud": config["clean_cloud"],
+        "notify": config["notify"],
+        "missing": config["missing"],
+        "recap": config["recap"],
+        "speaks": config["speaks"],
+        "updates": config["updates"],
+        "player": paths.ON_MAC and watch.ready(),
+        "live": live.ready() and {"soon": live.soon()},
+        "sounds": sounds.version(),
+        **({} if paths.ON_MAC else {"calm": calm.for_page()}),
+        "now": remote.now(),
+        "cast": cast.ready(),
+        "share": share.for_page(),
+        "feed": feeds.for_page(),
+        "update": updates.newer(),
+        "running": __title__,
+        "opensubtitles": opensubs.for_page(),
+        "tmdb": bool(config["tmdb_key"]),
+        "space_guard": config["space_guard"],
+        "subtitles": {
+            "languages": config["subtitles"],
+            "problem": captions.problem["text"],
+            "all": list(subtitles.LANGUAGES),
+            "fetch": opensubs.ready(),
+        },
+        "home": {
+            "on": config["home_on"],
+            "speed": config["home_speed"],
+            "vpn": config["home_vpn"],
+            "waiting": home.waiting_for_engine(),
+            "videos": len(library.found["videos"]) + len(library.found["others"]),
+            "items": home.for_page(),
+        },
+    }
 
 
 def connect(body):
@@ -80,7 +138,10 @@ def disconnect(body):
     service = body.get("service")
     if service not in problems:
         raise Problem("Unknown service")
-    if any(job["row"]["source"] == service and job["state"] in downloads.ACTIVE for job in list(jobs.values())):
+    if any(
+        job["row"]["source"] == service and job["state"] in downloads.ACTIVE
+        for job in list(jobs.values())
+    ):
         raise Problem("It is still downloading from there. Remove those downloads first.")
     with lock:
         config[service + "_key"] = ""
@@ -113,10 +174,27 @@ def set_home(body):
 
 def set_options(body):
     """The settings that need nothing but their new value."""
-    allowed = {"space_guard": (True, False), "clean_cloud": (True, False), "notify": (True, False), "missing": (True, False), "recap": (True, False), "speaks": (True, False), "updates": (True, False), "quality": search.QUALITIES[:3]}
+    allowed = {
+        "space_guard": (True, False),
+        "clean_cloud": (True, False),
+        "notify": (True, False),
+        "missing": (True, False),
+        "recap": (True, False),
+        "speaks": (True, False),
+        "updates": (True, False),
+        "quality": search.QUALITIES[:3],
+    }
     new = {name: body[name] for name in allowed if name in body}
-    if not new or not all(any(value is choice or isinstance(choice, str) and value == choice for choice in allowed[name])
-                          for name, value in new.items()):
+    if (
+        not new
+        or not all(
+            any(
+                value is choice or isinstance(choice, str) and value == choice
+                for choice in allowed[name]
+            )
+            for name, value in new.items()
+        )
+    ):
         raise Problem("Unknown setting")
     with lock:
         before = {name: config[name] for name in new}
@@ -151,7 +229,11 @@ def seen(_):
 
 
 def find_titles(body):
-    result = search.more(body["id"], body.get("known")) if "id" in body else search.start(body.get("query"))
+    result = (
+        search.more(body["id"], body.get("known"))
+        if "id" in body
+        else search.start(body.get("query"))
+    )
     posters.expect(result["titles"])
     return result
 
@@ -160,7 +242,10 @@ def download_found(body):
     """Download one search result, straight home or through Offcloud."""
     offer = search.offer(body.get("id"))
     if offer["size"] and offer["size"] > downloads.room() and not library.problem():
-        raise Problem("It needs %.1f GB, and only %.1f GB is free. Something has to go first" % (offer["size"] / 1e9, downloads.room() / 1e9))
+        raise Problem(
+            "It needs %.1f GB, and only %.1f GB is free. Something has to go first"
+            % (offer["size"] / 1e9, downloads.room() / 1e9)
+        )
     link, kind = search.link(body.get("id"))
     if body.get("way") == "cloud":
         errands.start(link, offer["what"]["shown"], kind, offer["what"]["year"])
@@ -201,10 +286,18 @@ ACTIONS = {
     "/api/search": find_titles,
     "/api/search/wake": lambda body: finder.wake() if config["sources"] else None,
     "/api/search/download": download_found,
-    "/api/schedule": lambda body: schedule.add(body.get("title"), body.get("kind"), body.get("year"), body.get("quality"), body.get("to")),
-    "/api/schedule/change": lambda body: schedule.change(body.get("id"), body.get("quality"), body.get("to")),
-    "/api/missing": lambda body: missing.find(body.get("title"), body.get("season"), body.get("looks", 10)),
-    "/api/schedule/episodes": lambda body: schedule.add_episodes(body.get("title"), body.get("episodes"), "", body.get("quality"), body.get("to")),
+    "/api/schedule": lambda body: schedule.add(
+        body.get("title"), body.get("kind"), body.get("year"), body.get("quality"), body.get("to")
+    ),
+    "/api/schedule/change": lambda body: schedule.change(
+        body.get("id"), body.get("quality"), body.get("to")
+    ),
+    "/api/missing": lambda body: missing.find(
+        body.get("title"), body.get("season"), body.get("looks", 10)
+    ),
+    "/api/schedule/episodes": lambda body: schedule.add_episodes(
+        body.get("title"), body.get("episodes"), "", body.get("quality"), body.get("to")
+    ),
     "/api/show": lambda body: titles.show(body.get("title")),
     "/api/film": lambda body: titles.film(body.get("title"), body.get("year")),
     "/api/schedule/better": lambda body: schedule.add_better(body.get("keys")),
@@ -213,7 +306,9 @@ ACTIONS = {
     "/api/schedule/restore": lambda body: schedule.restore(body.get("id")),
     "/api/seen": seen,
     "/api/keep": lambda body: arrivals.keep(body.get("id")),
-    "/api/forget": lambda body: arrivals.forget(body.get("id") if isinstance(body.get("id"), str) else None),
+    "/api/forget": lambda body: arrivals.forget(
+        body.get("id") if isinstance(body.get("id"), str) else None
+    ),
     "/api/forget/undo": lambda body: arrivals.restore(body.get("ids")),
     "/api/disconnect": disconnect,
     "/api/remove": lambda body: downloads.remove(body.get("id")),
@@ -225,10 +320,21 @@ ACTIONS = {
     "/api/home/resume": lambda body: home.resume(body.get("id")),
     "/api/home/remove": lambda body: home.remove(body.get("id")),
     "/api/home/retry": lambda body: home.retry(body.get("id")),
-    "/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen"), ears=quality.ears(body)),
-    "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True, quality.ears(body)),
+    "/api/watch": lambda body: watch.start(
+        body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"),
+        body.get("instead"), body.get("hevc"), screen=body.get("screen"), ears=quality.ears(body)
+    ),
+    "/api/watch/soon": lambda body: watch.soon(
+        body.get("key"),
+        body.get("sound"),
+        body.get("hevc"),
+        body.get("page") is True,
+        quality.ears(body),
+    ),
     "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
-    "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
+    "/api/watch/where": lambda body: watch.note(
+        body.get("key"), body.get("seconds"), body.get("duration")
+    ),
     "/api/watch/stop": lambda body: watch.stop(body.get("id")),
     "/api/remote": remote.do,
     "/api/remote/now": remote.tell,
@@ -263,19 +369,27 @@ ACTIONS = {
     "/api/report": lambda body: report.text(),
     "/api/share": lambda body: share.switch(body.get("on")),
     "/api/feed": lambda body: feeds.choose(body.get("url")),
-    "/api/opensubtitles": lambda body: opensubs.connect(body.get("key"), body.get("username"), body.get("password")),
+    "/api/opensubtitles": lambda body: opensubs.connect(
+        body.get("key"), body.get("username"), body.get("password")
+    ),
     "/api/opensubtitles/disconnect": lambda body: opensubs.disconnect(),
     "/api/watchlist": lambda body: schedule.add_list(body.get("items")),
-    "/api/shelf": lambda body: dict(shelf.for_screens(), **{"space": shelf.space(), "copies": shelf.copies(), "sets": shelf.sets()}),
+    "/api/shelf": lambda body: dict(
+        shelf.for_screens(),
+        **{"space": shelf.space(), "copies": shelf.copies(), "sets": shelf.sets()}
+    ),
     **share.TOGETHER,
-    "/api/calendar": lambda body: sorted(shelf.calendar() + live.coming(), key=lambda day: day["date"]),
+    "/api/calendar": lambda body: sorted(
+        shelf.calendar() + live.coming(), key=lambda day: day["date"]
+    ),
     "/api/sets/complete": lambda body: shelf.complete(body.get("series")),
     "/api/reveal": lambda body: library.reveal(body.get("folder")),
 }
 
 
 class Handler(BaseHTTPRequestHandler):
-    # One connection carries many requests. A TV that opens a new one for every part of a film looks up
+    # One connection carries many requests. A TV that opens a new one for every part of a film looks
+    # up
     # reelhaul.local again each time, and that lookup can take longer than the part itself.
     protocol_version = "HTTP/1.1"
     timeout = 60  # a connection nobody uses closes
@@ -283,19 +397,32 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, code, body, kind="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         if code >= 400:
-            self.close_connection = True  # whatever the request still had unread must not become the next one
+            # whatever the request still had unread must not become the next one
+            self.close_connection = True
         self.send_response(code)
-        for name, value in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))),
-                            ("Cache-Control", cache), ("X-Content-Type-Options", "nosniff"),
-                            ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", POLICY)):
+        for name, value in (
+            ("Content-Type", kind + "; charset=utf-8"),
+            ("Content-Length", str(len(data))),
+            ("Cache-Control", cache),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Referrer-Policy", "no-referrer"),
+            ("Content-Security-Policy", POLICY),
+        ):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
     def parse_request(self):
-        """On a Mac only the Mac itself may ask, and not a website that pretends to be this address."""
+        """On a Mac only the Mac itself may ask, and not a website that pretends to be this address.
+        """
         fine = super().parse_request()
-        if fine and paths.ON_MAC and (self.headers.get("Host") or "").rpartition(":")[0] not in ("127.0.0.1", "localhost"):
+        if (
+            fine
+            and paths.ON_MAC
+            and (self.headers.get("Host") or "").rpartition(":")[0] not in (
+                "127.0.0.1", "localhost"
+            )
+        ):
             self.reply(403, {"error": "Forbidden"})
             return False
         return fine
@@ -313,7 +440,11 @@ class Handler(BaseHTTPRequestHandler):
         elif share.together(self, path, asked):
             pass
         elif path in ("/api/picture", "/api/poster"):
-            picture = pictures.get(asked.get("key")) if path == "/api/picture" else stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
+            picture = (
+                pictures.get(asked.get("key"))
+                if path == "/api/picture"
+                else stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
+            )
             if picture:
                 self.reply(200, *picture, cache="private, max-age=604800")
             else:
@@ -325,7 +456,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.reply(404, {"error": "No picture"})
         elif path == "/api/remote/wait":
-            self.reply(200, remote.wait(int(asked.get("after", "-1")) if re.fullmatch(r"-?\d{1,9}", asked.get("after", "-1")) else -1))
+            self.reply(
+                200,
+                remote.wait(
+                    int(asked.get("after", "-1"))
+                    if re.fullmatch(r"-?\d{1,9}", asked.get("after", "-1"))
+                    else -1
+                ),
+            )
         elif path == "/api/live/state":
             self.reply(200, live.state(asked.get("id")))
         elif path == "/api/now":
@@ -347,6 +485,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "Not found"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
+            if size < 0:
+                raise ValueError
             if size > MAX_BODY:
                 return self.reply(413, {"error": "Too large"})
             body = json.loads(self.rfile.read(size) or b"{}")
@@ -360,14 +500,20 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "Bad request"})
         except Exception:
             traceback.print_exc()
-            self.reply(500, {"error": "That did not work. Try again in a moment. Even computers need a breather."})
+            self.reply(
+                500,
+                {
+                    "error": "That did not work. Try again in a moment. Even computers need a breather."
+                },
+            )
 
     def log_message(self, *args):
         pass
 
 
 class Server(ThreadingHTTPServer):
-    request_queue_size = 128  # a page asks for many pictures at once, and the usual 5 turns some of them away
+    # a page asks for many pictures at once, and the usual 5 turns some of them away
+    request_queue_size = 128
 
 
 def serve(port):
@@ -378,5 +524,6 @@ def serve(port):
         if not paths.ON_MAC:
             raise
         server = Server((address, 0), Handler)  # another program has the usual port
-    print("Reelhaul listening on %d" % server.server_port, flush=True)  # the Mac app waits for this line
+    # the Mac app waits for this line
+    print("Reelhaul listening on %d" % server.server_port, flush=True)
     server.serve_forever()

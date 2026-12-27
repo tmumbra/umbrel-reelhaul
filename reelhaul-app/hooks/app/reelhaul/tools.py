@@ -1,6 +1,8 @@
-"""On a Mac: runs the program that downloads and the one that searches. On Umbrel, hooks/engine does the same.
+"""On a Mac: runs the program that downloads and the one that searches. On Umbrel, hooks/engine does
+the same.
 
-Both are part of the Mac app. They listen only to this Mac, and each runs only while its switch is on.
+Both are part of the Mac app. They listen only to this Mac, and each runs only while its switch is
+on.
 """
 import json
 import os
@@ -13,7 +15,7 @@ import threading
 import time
 import traceback
 
-from . import engine, finder, paths
+from . import engine, finder
 from .state import STATE_DIR
 
 DIR = os.environ.get("TOOLS_DIR", "")  # empty when Reelhaul runs without the Mac app
@@ -28,7 +30,9 @@ def start():
     """Prepare both programs, and follow their switches from now on."""
     _end_leftovers()
     ports = _free_ports(2)
-    engine.SWITCH_DIR, engine.VPN_DIR = os.path.join(STATE_DIR, "switch"), os.path.join(STATE_DIR, "vpn")
+    engine.SWITCH_DIR, engine.VPN_DIR = os.path.join(STATE_DIR, "switch"), os.path.join(
+        STATE_DIR, "vpn"
+    )
     engine.URL = "http://127.0.0.1:%d/transmission/rpc" % ports[0]
     finder.URL = "http://127.0.0.1:%d" % ports[1]
     for switch in ("run", "search"):
@@ -52,9 +56,13 @@ def leave():
 
 
 def _end_children():
-    """Whatever still works for this program, such as a film that is being made for a screen, ends with it. Also one that rests."""
+    """Whatever still works for this program, such as a film that is being made for a screen, ends
+    with it. Also one that rests.
+    """
     try:
-        said = subprocess.run(["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5).stdout
+        said = subprocess.run(
+            ["/bin/ps", "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=5
+        ).stdout
     except (OSError, subprocess.SubprocessError):
         return
     for child, parent in (line.split() for line in said.splitlines()):
@@ -66,7 +74,9 @@ def _end_children():
 
 
 def _stay_with_app():
-    """The Mac app holds the other end of this pipe. When it is gone, for whatever reason, nothing may run on."""
+    """The Mac app holds the other end of this pipe. When it is gone, for whatever reason, nothing
+    may run on.
+    """
     while sys.stdin.buffer.read(1):
         pass
     os.kill(os.getpid(), signal.SIGTERM)
@@ -86,7 +96,9 @@ def _obey(switch, launch):
     with _lock:
         if _leaving.is_set():
             return
-        wanted, process = os.path.exists(os.path.join(engine.SWITCH_DIR, switch)), _running.get(switch)
+        wanted, process = os.path.exists(
+            os.path.join(engine.SWITCH_DIR, switch)
+        ), _running.get(switch)
         if wanted and (not process or process.poll() is not None):
             _running[switch] = process = launch()
             with open(_note(switch), "w") as f:
@@ -108,28 +120,65 @@ def _end(process):
 # ---------- the programs ----------
 def _engine(port):
     folder = _folder("engine")
-    # The password is in this private file, because everybody on this Mac can read the words of a command.
-    _write(os.path.join(folder, "settings.json"), {
-        "rpc-enabled": True, "rpc-bind-address": "127.0.0.1", "rpc-port": port, "rpc-whitelist": "127.0.0.1", "rpc-whitelist-enabled": True,
-        "rpc-authentication-required": True, "rpc-username": "reelhaul", "rpc-password": engine.password(),
-        "port-forwarding-enabled": False, "peer-port-random-on-start": True, "encryption": 1, "umask": "022",
-        "speed-limit-up-enabled": True, "speed-limit-up": 0, "message-level": 2})
-    process = _launch([os.path.join(DIR, "transmission-daemon"), "--foreground", "--config-dir", folder])
+    # The password is in this private file, because everybody on this Mac can read the words of a
+    # command.
+    _write(
+        os.path.join(folder, "settings.json"),
+        {
+            "rpc-enabled": True,
+            "rpc-bind-address": "127.0.0.1",
+            "rpc-port": port,
+            "rpc-whitelist": "127.0.0.1",
+            "rpc-whitelist-enabled": True,
+            "rpc-authentication-required": True,
+            "rpc-username": "reelhaul",
+            "rpc-password": engine.password(),
+            "port-forwarding-enabled": False,
+            "peer-port-random-on-start": True,
+            "encryption": 1,
+            "umask": "022",
+            "speed-limit-up-enabled": True,
+            "speed-limit-up": 0,
+            "message-level": 2,
+        },
+    )
+    process = _launch(
+        [os.path.join(DIR, "transmission-daemon"), "--foreground", "--config-dir", folder]
+    )
     # The Mac stays awake while something downloads. This helper ends together with the program.
-    subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(process.pid)], stdin=subprocess.DEVNULL)
+    subprocess.Popen(
+        ["/usr/bin/caffeinate", "-i", "-w", str(process.pid)], stdin=subprocess.DEVNULL
+    )
     return process
 
 
 def _search(port):
     # Its own pages stay locked: they ask for a login, and there is no user.
-    return _launch([os.path.join(DIR, platform.machine(), "Prowlarr", "Prowlarr"), "-nobrowser", "-data=" + _folder("search")],
-                   PROWLARR__SERVER__PORT=str(port), PROWLARR__SERVER__BINDADDRESS="127.0.0.1",
-                   PROWLARR__AUTH__APIKEY=engine.password(), PROWLARR__AUTH__METHOD="Forms", PROWLARR__AUTH__REQUIRED="Enabled",
-                   PROWLARR__LOG__ANALYTICSENABLED="false", PROWLARR__LOG__LEVEL="warn", PROWLARR__UPDATE__AUTOMATICALLY="false")
+    return _launch(
+        [
+            os.path.join(DIR, platform.machine(), "Prowlarr", "Prowlarr"),
+            "-nobrowser",
+            "-data=" + _folder("search"),
+        ],
+        PROWLARR__SERVER__PORT=str(port),
+        PROWLARR__SERVER__BINDADDRESS="127.0.0.1",
+        PROWLARR__AUTH__APIKEY=engine.password(),
+        PROWLARR__AUTH__METHOD="Forms",
+        PROWLARR__AUTH__REQUIRED="Enabled",
+        PROWLARR__LOG__ANALYTICSENABLED="false",
+        PROWLARR__LOG__LEVEL="warn",
+        PROWLARR__UPDATE__AUTOMATICALLY="false",
+    )
 
 
 def _launch(command, **settings):
-    return subprocess.Popen(command, env=dict(os.environ, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return subprocess.Popen(
+        command,
+        env=dict(os.environ, **settings),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def _folder(name):
@@ -157,12 +206,16 @@ def _note(switch):
 
 
 def _end_leftovers():
-    """End what an earlier Reelhaul could not end itself, and nothing else: the number may belong to another program by now."""
+    """End what an earlier Reelhaul could not end itself, and nothing else: the number may belong to
+    another program by now.
+    """
     for switch in ("run", "search"):
         try:
             with open(_note(switch)) as f:
                 number = int(f.read())
-            command = subprocess.run(["/bin/ps", "-o", "command=", "-p", str(number)], capture_output=True, text=True).stdout
+            command = subprocess.run(
+                ["/bin/ps", "-o", "command=", "-p", str(number)], capture_output=True, text=True
+            ).stdout
             if STATE_DIR in command:  # both programs are started with their folder inside it
                 os.kill(number, signal.SIGKILL)
         except (OSError, ValueError):
