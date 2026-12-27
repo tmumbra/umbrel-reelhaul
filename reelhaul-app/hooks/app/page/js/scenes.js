@@ -299,7 +299,7 @@ function draw(name, t, w, h) {
         g = 'g' + (++id)
   const y = base - H * .02, v = (n % 5 - 2) * H * .012, r = Math.min(W, H) * (night ? .105 : .15),
         up = h ? 0 : H * .14, sx = cx + (kind === 'big' ? -W * .13 : (n % 2 ? 1 : -1) * W * .17),
-        sy = base - H * (kind === 'big' ? .31 : .4)
+        sy = base - H * (kind === 'big' ? .31 : h ? .4 : .34)
   const hill=(f,i)=>{const p=y+i*H*.1;return `<path class="hill h${i}" fill="${f}" d="M${-W*.1} ${p}C${W*.2} ${p-H*.07+v} ${W*.38} ${p+H*.05} ${W*.6} ${p}S${W*.92} ${p-H*.055-v} ${W*1.1} ${p}V${H*1.1}H${-W*.1}z"/>`}
 let stars='';
   if (night)
@@ -318,7 +318,7 @@ export const scene = (title, width = 600, height = 900) =>
   drawing(draw(sceneOf(title), title, width, height));
 
 /** One thing by its name, for a page with nothing on it yet. */
-export const only = thing => (things(), drawing(draw([thing, SKIES[thing][0]], thing, 600, 900)));
+export const only = thing => (things(), drawing(draw([thing, SKIES[thing][0]], thing, 1600, 0)));
 
 /**
  * The inside of a scene for a record, 1600 by 900 with room for the title above it. Every number

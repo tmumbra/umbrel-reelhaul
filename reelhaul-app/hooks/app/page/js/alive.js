@@ -40,7 +40,7 @@ float corn(vec2 p,float n){float m=0.;for(int k=0;k<4;k++){float a=float(k)*1.57
 vec2 scene(vec2 s){float e=0.,h=0.,top=high-350.;vec2 c=vec2(1400.,top);
 e+=.2*exp(-length((s-c)*vec2(1.,.8))/330.);
 for(int i=0;i<12;i++){float n=float(i),r=n/12.,T=7.2,f=fract(t/T+r),k0=floor(t/T+r)*12.-n,x=mix(-1240.,430.,fract(k0*.618+.2));  // one after the other, and the next one always flies somewhere else, so they do not stick together
- vec2 p=vec2(1400.+(r-.5)*230.+x*f,top+20.-(430.+430.*fract(k0*.414+.5))*4.*f*(1.-f)+620.*f*f);
+ vec2 p=vec2(1400.+(r-.5)*230.+x*f,top+20.-(430.+140.*fract(k0*.414+.5))*4.*f*(1.-f)+620.*f*f);
  vec2 away=p-mouse;p+=normalize(away+.01)*150.*exp(-dot(away,away)/26000.)*near;
  float z=30.+28.*hash(n+31.),m=corn(turn(f*7.*(r-.4)+n)*(s-p)/z,n)*smoothstep(0.,.06,f)*smoothstep(1.,.9,f);
  if(m>0.){e=mix(e,.2+.62*m*m,min(1.,m*5.));h=mix(h,m*1.4-.3,min(1.,m*5.));}}
@@ -51,8 +51,8 @@ e=mix(e,(.1+.56*strip)*(.45+.55*round),f)+rim(d)*.3*step(-6.,q.y);h=mix(h,round*
 return vec2(e,h);}`,
   // a wall of sets. The ones you pass switch on
   tv: `
-vec2 scene(vec2 s){vec2 cell=vec2(330.,282.);float row=floor((s.y+40.)/cell.y);vec2 g=vec2(s.x+165.*mod(row,2.)+14.*sin(t*.16+row*2.),s.y+40.),id=floor(g/cell),q=g-(id+.5)*cell-vec2(0.,26.);
-vec2 mid=(id+.5)*cell-vec2(165.*mod(row,2.),14.);float n=hash2(id+4.),nearby=near*exp(-dot(mid-mouse,mid-mouse)/52000.);
+vec2 scene(vec2 s){vec2 cell=vec2(330.,282.);float row=floor((s.y-100.)/cell.y);vec2 g=vec2(s.x+165.*mod(row,2.)+14.*sin(t*.16+row*2.),s.y-100.),id=floor(g/cell),q=g-(id+.5)*cell-vec2(0.,26.);
+vec2 mid=(id+.5)*cell-vec2(165.*mod(row,2.),-126.);float n=hash2(id+4.),nearby=near*exp(-dot(mid-mouse,mid-mouse)/52000.);
 float on=clamp(smoothstep(.15,.5,sin(t*.42+n*31.))+nearby*1.6+call,0.,1.);q=turn(.05*sin(t*3.5+n*9.)*nearby)*q;
 vec2 rim_=abs(g/cell-id-.5)*2.;float soft=smoothstep(1.,.74,rim_.x)*smoothstep(1.,.74,rim_.y);
 float d=box(q,vec2(132.,86.),28.),e=(.05*exp(-max(d,0.)/60.)+on*.18*exp(-max(d,0.)/46.))*soft,f=inside(d),h=f*.3;
@@ -67,7 +67,7 @@ else{vec2 e1=vec2(abs(v.x)-34.,v.y+10.);vec2 to=normalize(mouse-mid+.01)*11.*max
 float roll=fract(t*.23+n);pic*=.9+.3*exp(-pow((v.y+66.)/132.-roll,2.)*90.);pic*=1.-.5*dot(v/110.,v/110.);
 e=mix(e,mix(.05,pic,on),g2);h=mix(h,.9*(1.-dot(v/100.,v/100.)),g2);
 e=mix(e,.5+.3*on,inside(min(length(q-vec2(98.,-38.)),length(q-vec2(98.,2.)))-12.));e+=.35*inside(box(q-vec2(98.,42.),vec2(15.,14.),2.))*step(0.,sin(q.y*.9));
-return vec2(e*.92,h);}`,
+return vec2(e*.92,h)*step(0.,row);}`,
   // the light looks for somebody. Your mouse steers it
   live: `
 vec2 scene(vec2 s){float sea=high-215.;vec2 L=vec2(1440.,high*.27),q=s-L;float e=0.,h=0.;
@@ -104,7 +104,7 @@ float piv=length(s-P);e=mix(e,.36+.3*step(.5,fract(piv/22.)),inside(piv-58.));e+
 return vec2(e,h);}`,
   // she has read everything, and now she looks at you
   books: `
-vec2 scene(vec2 s){float cy=high*.47;if(words.x>1130.)cy=max(cy,words.y+256.);vec2 c=vec2(1420.,cy),q=s-c;float e=0.,h=0.;
+vec2 scene(vec2 s){float cy=high*.545;if(words.x>1130.)cy=max(cy,words.y+256.);vec2 c=vec2(1420.,cy),q=s-c;float e=0.,h=0.;
 vec2 M=s-vec2(1700.,high*.24);float mr=length(M);e=.7*inside(mr-104.)*(.8+.2*sin(M.x*.05)*sin(M.y*.04))+.2*exp(-max(mr-104.,0.)/90.)*(.7+.3*sin(mr*.16-t));
 vec2 g=floor(s/84.),o=vec2(hash2(g),hash2(g+7.))*60.+12.;e+=step(.66,hash2(g+3.))*exp(-dot(s-g*84.-o,s-g*84.-o)/5.)*(.2+.6*pow(.5+.5*sin(t*1.1+hash2(g)*40.),3.));
 q.x+=5.*sin(t*.5);float breathe=1.+.012*sin(t*1.4);

@@ -1,7 +1,6 @@
 // What is behind a page, as a hologram: lines first, then the eyes, then the whole face. It turns,
 // breathes and watches you.
-// Records, books and pages with nothing on them yet have no face, so there it is the thing on their
-// drawing.
+// Records, books and films without a poster have no face, so there it is their whole drawing.
 // This screen draws it: from the poster, or from the best close-up of the film when nobody is on
 // the poster. The server only gives the picture, so it never gets warm from it.
 import {byId} from './dom.js';
@@ -18,10 +17,11 @@ const FOIL = {
 };
 const FRONT =
   'attribute vec2 a;varying vec2 q;void main(){q=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}';
-// all places are those of a screen of 1920 wide. The picture fills the screen, and beside it it
-// goes on as in a mirror. It is light from edge to edge, and quiet right behind the words, the menu
-// and the rows. `tall` is how high the picture is, for a width of 1. `low` is where the words end:
-// 732 beside a poster, 628 above the row of Home
+// all places are those of a screen of 1920 wide. Its light covers the menu, but the picture itself
+// begins under it. The picture fills the screen, and beside it it goes on as in a mirror. It is
+// light from edge to edge, and quiet right behind the words, the menu and the rows. `calm` is 0 for
+// a face, 1 without anybody and 2 for the light alone. `tall` is how high the picture is, for a
+// width of 1. `low` is where the words end: 732 beside a poster, 628 above the row of Home
 const PAINT = `precision highp float;
 varying vec2 q;
 uniform sampler2D m, photo;
@@ -53,14 +53,11 @@ void main() {
   float round = exp(-dot(far, far) * 1.1);
   uv -= look * vec2(1., .825 / tall) * wake * face.z *
         (.115 * round - .03);  // the head turns: the nose goes further than the ears
-  float past = 0.;
-  if (calm < 1.5) {
-    vec2 out_ = max(-uv, vec2(uv.x - 1., -1.));
-    past = max(smoothstep(-.022, .028, out_.x), smoothstep(-.004, .022, out_.y * tall));
-    uv.x = 1. - abs(1. - abs(uv.x));
-    uv.y = max(uv.y, .01);
-  }  // left and right the picture goes on as in a mirror, and what is behind the head goes on above
-     // it
+  vec2 out_ = max(-uv, vec2(uv.x - 1., -1.));
+  float past = max(smoothstep(-.022, .028, out_.x), smoothstep(-.004, .022, out_.y * tall));
+  uv.x = 1. - abs(1. - abs(uv.x));
+  // left and right the picture goes on as in a mirror, and what is behind the head goes on above
+  uv.y = max(uv.y, .01);
   float h = texture2D(m, uv).r * 2. - 1.;
   uv -= look * wake * face.z * h * .012 * round;
   float v = texture2D(m, uv).r * 2. - 1., l = texture2D(photo, uv).r;
@@ -76,6 +73,14 @@ void main() {
     v = mix(v, both.x * .25, past);
     l = mix(l, both.y, past);
   }
+  // the picture begins under the menu, and only its light goes on behind it
+  float menu = smoothstep(165., 84., s.y);
+  v *= 1. - menu;
+  l = mix(l, .5, menu);
+  if (calm > 1.5) {
+    v = .6 * sin(s.x * .0034 + t * .09 + sin(s.y * .0052 - t * .07) * 1.7);
+    l = .5;
+  }
   float fade = tall > .9 ? mix(.12, 1., smoothstep(1040., 1480., s.x))
                          : 1. - .66 * smoothstep(1120., 520., s.x) * smoothstep(90., 230., s.y) *
                                     smoothstep(low + 150., low - 20., s.y);
@@ -84,14 +89,12 @@ void main() {
           (calm < .5 && tall > .9 ? smoothstep(1., .9, uv.y)
                                   : 1.);  // it is light from edge to edge, and only right behind
                                           // the words, the menu and the rows it keeps quiet
-  {
+  if (calm > 1.5)
+    fade = .8 - .62 * smoothstep(60., 620., s.y);
+  else {
     float along = (s.y - low + 33.) / 74.;
     fade *= 1. - .8 * exp(-along * along) * (1. - smoothstep(ends - 60., ends + 220., s.x));
   }  // and along the buttons, as far as they reach
-  if (calm > 1.5)
-    fade *= smoothstep(
-        1., .76, length((uv - .5) / vec2(.5, .36))
-    );  // a drawing has no corners, only its thing
   float p = (s.y + v * 6.) / gap, d = (p - floor(p + .5)) * gap * 2., line = exp(-d * d / 7.);
   vec3 c =
       col(s.x / 950. + s.y / 1050. + v * .17 + l * .10 + t * .006 * wake +
@@ -178,6 +181,10 @@ function texture(pixels, W, H) {
 function load(film) {
   const had = known.get(film.id);
   if (had?.from === film.pictures[0]) return;
+  if (film.light) {
+    const [shape, photo] = [0, 1].map(() => texture(new Uint8Array([128]), 1, 1));
+    return known.set(film.id, {from: film.pictures[0], size: [16, 9], shape, photo});
+  }
   // the film gave a better picture meanwhile
   if (had) [had.shape, had.photo].forEach(each => each && gl.deleteTexture(each));
   const mine = {from: film.pictures[0]};
@@ -232,10 +239,12 @@ function faceIn({cut, found}, film) {
 
 /**
  * Where the picture lies on the screen. It always reaches the edges, and it never comes closer
- * than its dots can carry. `top` is where the hair begins, in parts of the whole picture.
+ * than its dots can carry. A drawing always lies at the same place, so its thing stands between the
+ * menu and the first row on every page. `top` is where the hair begins, in parts of the whole
+ * picture.
  */
 function placeOf(face, low, drawing, {cut, size: [w0, h0], dots}, top) {
-  if (drawing) return [1400 - 450, 445 - (732 - low) * .4 - 675, 900, 1350];
+  if (drawing) return [320, -50, 1600, 900];
   const tall = h0 / w0, flat = tall < .9;
   // nobody there: from the top, so no head is cut
   if (!face)
@@ -312,7 +321,7 @@ function paint(time) {
     gl.bindTexture(gl.TEXTURE_2D, shape);
     gl.uniform4fv(at.at, placeOf(seen, low, drawing, mine, film.face?.[3]));
     gl.uniform1f(at.tall, mine.size[1] / mine.size[0]);
-    gl.uniform1f(at.calm, seen ? 0 : drawing ? 2 : 1);
+    gl.uniform1f(at.calm, seen ? 0 : film.light ? 2 : 1);
     gl.uniform3f(at.face, face[0], face[1], between(face[2], .14, .5));
     gl.uniform1f(at.born, born);
     gl.uniform1f(at.alpha, much * dim);
@@ -365,14 +374,10 @@ export function again(film) {
   if (here.length) load(here[0]);
 }
 
-/**
- * A drawing as a picture for the hologram. `box` is the part of it with the thing in the middle:
- * two wide and three high.
- */
-export function printed(drawing, box) {
-  const [, , width, height] = box.split(' ');
+/** A drawing, 1600 by 900, as a picture for the hologram. */
+export function printed(drawing) {
   for (const [name, value] of Object.entries(
-         {xmlns: 'http://www.w3.org/2000/svg', viewBox: box, width, height}
+         {xmlns: 'http://www.w3.org/2000/svg', width: 1600, height: 900}
        ))
     drawing.setAttribute(name, value);
   return 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(drawing));

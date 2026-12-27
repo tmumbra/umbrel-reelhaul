@@ -26,6 +26,8 @@ const LINES = [
 // every record keeps its painted scene, on every screen, and new ones take turns
 let scenes = new Map();
 const sceneFor = album => scenes.get(album.id) || sceneAt(0);
+// songs without a record. Real records come first
+const LOOSE = 'Loose songs';
 const storyOf = each => LINES[number(each.title + each.artist) % LINES.length];
 function take(found) {
   ({albums, lists, spins, version} = found);
@@ -167,7 +169,7 @@ export const albumTile = each =>
 
 // ---------- the web page: a record fills the screen, exactly like a movie ----------
 const fillWith = (album, own) => screen.fill(
-  'record-' + album.id, drawRecordScene(sceneFor(album)), '733 -150 734 1100', own,
+  'record-' + album.id, drawRecordScene(sceneFor(album)), own,
   album.cover && 'api/sleeve?id=' + album.id
 );
 const plays = all => Boolean(
@@ -187,7 +189,7 @@ function recordStage(each) {
     plays(each.songs)        ? 'You can hear it from here'
       : spins[0] === each.id ? 'Where the needle stopped'
                              : 'Blow off the dust first',
-    each.title, factsOf(each), '', [
+    each.title, factsOf(each), storyOf(each), [
       playKnob(each.songs),
       Object.assign(make('a', 'button', 'Both sides'), {href: addressOf(each)})
     ]
@@ -222,7 +224,7 @@ function showWide() {
   if (!albums.length) return screen.empty('music');
   const recent = [
     ...new Set([...spins.map(id => albums.find(each => each.id === id)).filter(Boolean), ...albums])
-  ];
+  ].sort((a, b) => (a.title === LOOSE) - (b.title === LOOSE));
   let shown = recent[0], stage = recordStage(shown);
   const point = (each, draw = recordStage) => () => {
     if (each === shown) return;
@@ -252,13 +254,19 @@ function showWide() {
                        )]
                      : [make('p', 'dim', 'None yet. Every good road trip starts with one')]
       ),
-      make('h2', 'row-name', 'Still warm'),
-      make(
-        'div', 'row-of-wides',
-        ...recent.slice(0, 4).map(
-          each =>
-            screen.card(addressOf(each), wideRecord(each), each.title, each.artist, point(each))
-        )
+      // the first one is on the screen already
+      ...(
+        recent.length > 1 ? [
+          make('h2', 'row-name', 'Still warm'),
+          make(
+            'div', 'row-of-wides',
+            ...recent.slice(1, 5).map(
+              each =>
+                screen.card(addressOf(each), wideRecord(each), each.title, each.artist, point(each))
+            )
+          )
+        ]
+                          : []
       ),
       make('h2', 'row-name', 'The good records'),
       make(

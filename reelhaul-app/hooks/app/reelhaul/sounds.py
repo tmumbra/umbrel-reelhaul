@@ -521,6 +521,54 @@ def _has_cover(rows, says):
     return bool(any(each.get("picture") for each in says) or _beside(rows))
 
 
+def _bars(dots, side):
+    """How much of a small grey picture is a plain black or white bar: (left and right, above and
+    below), in lines on both sides. A picture on a white page has them all around, and keeps them.
+    """
+
+    def plain(line):
+        return max(line) - min(line) < 24 and (max(line) < 28 or min(line) > 227)
+
+    rows = [dots[at * side:(at + 1) * side] for at in range(side)]
+    found = []
+    for lines in (list(zip(*rows)), rows):
+        ends = [
+            next((i for i, line in enumerate(each) if not plain(line)), side)
+            for each in (lines, lines[::-1])
+        ]
+        found.append(min(ends) if min(ends) < side * .4 else 0)
+    across, high = found
+    return (across, high) if (across < 2) != (high < 2) else (0, 0)
+
+
+def _bare(picture):
+    """The same cover without the bars that somebody left in it. Returns where it is."""
+    side = 100
+    start = [
+        shutil.which("nice") or "nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin",
+        "-loglevel", "error", "-y", "-i", picture, "-frames:v", "1", "-vf"
+    ]
+    quiet = {"stdin": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "timeout": 30}
+    try:
+        dots = subprocess.run(
+            [*start, "scale=%d:%d:flags=area" % (side, side), "-pix_fmt", "gray", "-f", "rawvideo",
+             "-"], stdout=subprocess.PIPE, **quiet
+        ).stdout
+        across, high = _bars(dots, side) if len(dots) == side * side else (0, 0)
+        if not across + high:
+            return picture
+        # one line more, where the bar melts into the picture
+        x, y = [(each + 1) / side if each else 0 for each in (across, high)]
+        better = picture + ".bare.jpg"
+        subprocess.run(
+            [*start, "crop=iw*%.3f:ih*%.3f" % (1 - 2 * x, 1 - 2 * y), "-q:v", "3", better],
+            stdout=subprocess.DEVNULL, **quiet
+        )
+        return better if os.path.isfile(better) and os.path.getsize(better) > 200 else picture
+    except subprocess.SubprocessError:
+        return picture
+
+
 def sleeve(number):
     """(the cover of this album or book, its type) or None."""
     files = _made["groups"].get(str(number))
@@ -530,7 +578,9 @@ def sleeve(number):
     source = _beside([{"file": file} for file in files]) or inside
     if not source:
         return None
-    kept = os.path.join(_SLEEVES, _id("%s|%s|%d" % (number, source, _changed(source))) + ".jpg")
+    kept = os.path.join(
+        _SLEEVES, _id("%s|%s|%d|bare" % (number, source, _changed(source))) + ".jpg"
+    )
     if not os.path.isfile(kept):
         os.makedirs(_SLEEVES, exist_ok=True)
         with _making, tempfile.TemporaryDirectory(dir=_SLEEVES) as folder:
@@ -569,7 +619,7 @@ def sleeve(number):
                 except subprocess.SubprocessError:
                     continue
                 if os.path.isfile(shot) and os.path.getsize(shot) > 200:
-                    os.replace(shot, kept)
+                    os.replace(_bare(shot), kept)
                     break
     try:
         with open(kept, "rb") as f:

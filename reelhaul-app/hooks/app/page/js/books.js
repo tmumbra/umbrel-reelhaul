@@ -193,10 +193,7 @@ function drawFound(place) {
 // ---------- the web page: a book fills the screen, exactly like a movie ----------
 const fillWith = (book, own) => screen.fill(
   'book-' + book.id,
-  ...(
-    classic(book) ? [pictureOf(book), '733 -150 734 1100'] : [scene(book.title), '0 -80 600 900']
-  ),
-  own
+  classic(book) ? pictureOf(book) : scene(book.title, 1600, 0), own
 );
 const factsOf =
   book => [book.by, book.year, long(all(book)), count(book.parts.length, 'chapter')].filter(
@@ -251,15 +248,16 @@ function showWide() {
     stage.replaceWith(next);
     stage = next;
   };
-  const row =
-    (name, className, cards) => [make('h2', 'row-name', name), make('div', className, ...cards)];
+  const row = (name, className, cards) =>
+    (cards.length ? [make('h2', 'row-name', name), make('div', className, ...cards)] : []);
   byId('content').replaceChildren(
     stage,
     make(
       'div', 'rows',
       ...row(
         half.length ? 'Where were we?' : 'Once upon a time', 'row-of-wides',
-        [...half, ...rest].slice(0, 4).map(book => wideBook(book, point))
+        [...half, ...rest].slice(1, 5).map(  // the first one is on the screen already
+          book => wideBook(book, point))
       ),
       ...row('All ears', 'row-of-posters', books.map(book => coverCard(book, point)))
     )

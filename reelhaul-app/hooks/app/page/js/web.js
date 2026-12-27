@@ -74,12 +74,12 @@ addEventListener('scroll', () => (rolled = Date.now()), {passive: true});
  * A record or a book: its own sleeve when it has one, else its drawing. `own` is its own page, and
  * else it ends above a row.
  */
-function fill(id, drawing, box, own, sleeve) {
+function fill(id, drawing, own, sleeve) {
   lonely();
   glow(
     {
       id,
-      pictures: [...(sleeve ? [sleeve] : []), printed(drawing, box)],
+      pictures: [...(sleeve ? [sleeve] : []), printed(drawing)],
       sure: !sleeve,
       strict: true
     },
@@ -92,9 +92,7 @@ function lonely(thing) {
   awake(null);
   document.body.toggleAttribute('data-lonely', Boolean(thing));
   if (thing)
-    glow(
-      {id: 'only ' + thing, pictures: [printed(only(thing), '0 -80 600 900')], sure: true}, true
-    );
+    glow({id: 'only ' + thing, pictures: [printed(only(thing))], sure: true}, true);
 }
 
 /**
@@ -178,7 +176,7 @@ const postersOf = entry =>
 const starOf = entry => taste.stars?.[nameOf(entry)];
 /** These have no poster. Until a picture out of the film is chosen, their drawing stands in. */
 const plain = new Set();
-const drawnOf = ({title}) => printed(scene(title), '0 -80 600 900');
+const drawnOf = ({title}) => printed(scene(title, 1600, 0));
 function filmOf(entry) {
   const id = nameOf(entry), star = starOf(entry), pictures = postersOf(entry),
         known = star || taste.faces[id] || taste.asked?.includes(id);
@@ -239,7 +237,10 @@ function nobody(entry, sure) {
   ).catch(() => {});
 }
 
-const alive = (entry, at_once) => (lonely(), glow(entry ? filmOf(entry) : null, at_once, !at_once));
+/** The film behind the page, or on a page full of posters only the light. */
+const LIGHT = {id: 'light', pictures: [''], sure: true, light: true};
+const alive = (entry, at_once) =>
+  (lonely(), glow(entry ? filmOf(entry) : LIGHT, at_once, !at_once));
 
 /**
  * The app on the Mac can find a face on a poster. A browser takes what a Mac or an Apple TV found

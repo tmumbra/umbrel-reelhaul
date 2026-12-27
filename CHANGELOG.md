@@ -15,6 +15,9 @@
 - One damaged disc image no longer stops Reelhaul from finding new films
 - The address of a private feed and a password inside a stream link stay on the server
 - Rows move evenly, without a bounce
+- The background is the same on every page: its light covers the whole screen, and the picture begins below the menu, always at the same height
+- Album covers are shown without the black or white bars some files contain
+- Music opens with a real album, and the album on screen is no longer repeated in the row below
 
 **Changed**
 
