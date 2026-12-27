@@ -10,7 +10,10 @@ from .net import NO_ANSWER, USER_AGENT, Problem, open_keyed
 from .state import config, problems
 
 _watched = {}        # end of a path -> the names of everybody who saw it to the end
+halfway = {}         # end of a path -> (second, length, when), where somebody stopped
+finished = {}        # end of a path -> when, for what was seen to the end. Only with one user
 _known = {}          # end of a path -> {"id", "poster", "server", "minutes"}
+_TICKS = 10_000_000  # in a second
 _look = threading.Event()
 _scanned = [0.0]     # when Emby was last asked to scan
 
@@ -91,7 +94,13 @@ def look():
         for item in items
         if item.get("Path")
     }
-    watched = _read_watched()
+    watched, *places = _read_people() or (dict(_watched), dict(halfway), dict(finished))
+    if places != [halfway, finished]:
+        for old, now in zip((halfway, finished), places):
+            old.clear()
+            old.update(now)
+        from . import watch
+        watch.follow()
     if new == _known and watched == _watched:
         return False
     for old, now in ((_known, new), (_watched, watched)):
@@ -100,21 +109,38 @@ def look():
     return True
 
 
-def _read_watched():
-    watched = {}
+def _read_people():
+    """Who saw what to the end, where somebody stopped, and what the only user finished. None when
+    Emby does not say: then everything stays as it is.
+    """
+    from . import elsewhere
+    watched, half, done = {}, {}, {}
     try:
         users = json.loads(call("GET", "/Users"))
-        for user in users if isinstance(users, list) else users["Items"]:
+        users = users if isinstance(users, list) else users["Items"]
+        for user in users:
             path = (
-                "/Users/%s/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path&IsPlayed=true"
-                % user["Id"]
+                "/Users/%s/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=Path"
+                "&EnableUserData=true&" % user["Id"]
             )
-            for item in json.loads(call("GET", path))["Items"]:
+            for item in json.loads(call("GET", path + "IsPlayed=true"))["Items"]:
                 if item.get("Path"):
-                    watched.setdefault(_end(item["Path"]), []).append(str(user["Name"]))
-    except (Problem, ValueError, KeyError, TypeError):
-        return dict(_watched)  # posters do not depend on it
-    return watched
+                    end, data = _end(item["Path"]), item.get("UserData") or {}
+                    watched.setdefault(end, []).append(str(user["Name"]))
+                    when = elsewhere.moment(data.get("LastPlayedDate"))
+                    if when and len(users) == 1:
+                        done[end] = max(when, done.get(end, 0))
+            for item in json.loads(call("GET", path + "Filters=IsResumable"))["Items"]:
+                data = item.get("UserData") or {}
+                when = elsewhere.moment(data.get("LastPlayedDate"))
+                if item.get("Path") and when > half.get(_end(item["Path"]), (0, 0, 0))[2]:
+                    half[_end(item["Path"])] = (
+                        (data.get("PlaybackPositionTicks") or 0) / _TICKS,
+                        (item.get("RunTimeTicks") or 0) / _TICKS, when
+                    )
+    except (Problem, ValueError, KeyError, TypeError, AttributeError):
+        return None  # posters do not depend on it
+    return watched, half, done
 
 
 def watched_by(path):

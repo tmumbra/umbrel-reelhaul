@@ -425,7 +425,7 @@ const isSeen = file => done.has(file.key) || (file.seen && !places[file.key]);
 function nextOf(entry) {
   const files = inOrder(playable(entry)),
         half = halves.find(each => each.title === entry.title && each.kind === entry.kind);
-  return files.find(({key}) => key === half?.key) || files.findLast(placeOf)
+  return files.find(({key}) => key === half?.key) || files.findLast(({key}) => places[key]?.[0])
     || files[files.findLastIndex(isSeen) + 1] || files[0];
 }
 
@@ -741,7 +741,7 @@ const setPage = ({title}) => '#set/' + encodeURIComponent(title);
 const yearsOf = set => [...new Set([set[0].year, set.at(-1).year].filter(Boolean))].join(' to ');
 
 /** What came last, with its wide picture. A folder shows its newest film. */
-function freshTile(entry, point) {
+function freshTile(entry, point = () => {}) {
   const shown = entry.set ? newest(entry.set)[0] : entry;
   const tile = card(
     entry.set ? setPage(entry) : pageOf(entry),
@@ -829,18 +829,22 @@ function showAll(kind) {
           (entry.set ? [...new Set(entry.set.flatMap(kindsOf))] : taste.kinds[nameOf(entry)] || []);
   if (!list.length) return empty(kind);
   alive(null);
-  // every film has one place on the page
+  // every film has one place on the page, and the first row always has wide pictures
   const going = goingOn(list),
-        rest = foldersOf(list.filter(entry => !going.some(pair => pair[1] === entry)), list);
+        rest = foldersOf(list.filter(entry => !going.some(pair => pair[1] === entry)), list),
+        first = going.length ? ACROSS : 4;
   const content = make(
     'div', 'rows',
     ...row(
       sentence(kind, 'Go on where you stopped'), 'row-of-wides',
       going.map(([half, entry]) => goOnTile(half, entry))
     ),
-    ...row('Fresh off the reel', 'row-of-posters', rest.slice(0, ACROSS).map(titleTile)),
+    ...row(
+      'Fresh off the reel', going.length ? 'row-of-posters' : 'row-of-wides',
+      rest.slice(0, first).map(entry => (going.length ? titleTile(entry) : freshTile(entry)))
+    ),
     ...rowsOf(
-      rest.slice(ACROSS), kindsOf
+      rest.slice(first), kindsOf
     ).flatMap(([name, films]) => row(sentence(kind, name), 'row-of-posters', films.map(titleTile)))
   );
   byId('content').replaceChildren(content);

@@ -634,6 +634,7 @@ def follow():
     """A film that got another name, came home from Put.io or was replaced by a better copy keeps
     its place and its mark. What is nowhere now stays as it is: its disk may come back.
     """
+    from . import elsewhere
     here, called, undated, twins = set(), {}, {}, set()
     for row in catalog.marked() + catalog.away():
         if not row.get("worse"):
@@ -649,6 +650,7 @@ def follow():
         places = load("watching.json")
         known, seen = places.setdefault("_who", {}), places.setdefault("_seen", {})
         before = json.dumps(places)
+        elsewhere.gather(places)
         for key in [key for key in {**places, **seen} if not key.startswith("_")]:
             if key in here:
                 if key in who_of:
@@ -668,6 +670,7 @@ def follow():
                 known[new] = known.pop(key)
         if json.dumps(places) != before:
             save("watching.json", places)
+    elsewhere.measure()
 
 
 def _move(places, seen, key, new):

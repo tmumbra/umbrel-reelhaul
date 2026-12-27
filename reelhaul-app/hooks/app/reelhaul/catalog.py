@@ -21,14 +21,18 @@ def refresh(only=None, age=0):
     """Ask the connected clouds what they hold. If one fails, its old list stays. A list that is not
     `age` seconds old yet is good enough: somebody else just asked.
     """
+    from . import elsewhere
     with _refreshing:
         if time.time() - view["checked"] < age:
             return
         library.read()
         for source, cloud in CLOUDS.items():
             if config[source + "_key"] and only in (None, source):
+                began = time.time()
                 try:
                     _replace(source, cloud.list_videos())
+                    if source == "putio":
+                        elsewhere.listed[0] = round(began)
                     problems[source] = ""
                 except Problem as problem:
                     problems[source] = str(problem)

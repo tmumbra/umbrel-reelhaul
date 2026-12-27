@@ -15,6 +15,8 @@
 - The web page stands still while it loads: posters appear in their place, and nothing moves up or down afterwards
 - The background picture comes with the page instead of seconds later, and stands clear below the menu
 - Movies and TV shows begin with what is not finished yet, and the newest unfinished show always has a place on Home
+- Movies and TV shows always begin with the same row of wide pictures: what is not finished yet, or else what came last
+- A film or show left half-way in Put.io's own apps or in Emby goes on in Reelhaul from the same place
 - All films of a series share one folder, also when their file names are written differently. A folder shows the posters of its films, on one line with its neighbours
 - A place in a film survives when the file is renamed, moved or replaced by a better copy
 - Large libraries: with 1,800 films and 6,000 episodes the lists arrive in well under a second

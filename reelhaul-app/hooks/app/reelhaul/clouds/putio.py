@@ -41,6 +41,10 @@ def _is_video(f):
     return f.get("file_type") != "FOLDER" and ext_of(name) in VIDEO and not is_sample(name, int(f.get("size") or 0))
 
 
+def _second(start):
+    return int(start) if isinstance(start, (int, float)) and start > 0 else 0
+
+
 def _path(folder_id, folders):
     """The names of the folders a file is in, from the outside in."""
     path = []
@@ -63,7 +67,9 @@ def list_videos():
                      "parent": folders[parent]["name"] if parent in folders else "", "path": _path(parent, folders),
                      "size": int(f.get("size") or 0), "ready": True,
                      "created": f.get("created_at") or "", "picture": _encrypted(f.get("screenshot") or ""),
-                     "shares_folder": in_folder[parent] > 1, "subtitles": subtitles.get(f["id"], [])})
+                     "shares_folder": in_folder[parent] > 1, "subtitles": subtitles.get(f["id"], []),
+                     # where somebody stopped in Put.io's own apps, and when they opened it
+                     "start": _second(f.get("start_from")), "touched": f.get("first_accessed_at") or ""})
     return rows + _plain(files, videos, folders)
 
 
