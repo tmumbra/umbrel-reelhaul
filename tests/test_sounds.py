@@ -358,6 +358,8 @@ class Memory(Private):
         self.assertEqual(watch._audio(found, "Dutch|5.1")["index"], 2)
 
     def test_whoever_watches_again_is_in_the_middle_of_it(self):
+        catalog._local[:] = [{"file": "x", "title": "X", "kind": "movie"}]
+        self.addCleanup(catalog._local.clear)
         watch.note("local:x", 5900, 6000)
         self.assertEqual(watch.places(), ({}, ["local:x"]))
         watch.note("local:x", 600, 6000)

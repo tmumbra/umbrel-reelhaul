@@ -297,6 +297,7 @@ main { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 32px 48px; 
   opacity: 0;
 }
 .cover img.loaded { opacity: 1; }
+[data-web] .cover { background: var(--fill); }  /* quiet, until the picture is there */
 .cover img.whole { object-fit: cover; }
 .cover:not(.tall) img.whole { object-fit: contain; }
 
@@ -2066,7 +2067,6 @@ body, button, input, select, textarea { font-family: -apple-system, BlinkMacSyst
 .row-name:first-child { margin-top: 0; }
 .row-of-wides { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 20px; }
 .cover.wide { aspect-ratio: 16 / 9; border-radius: var(--card-radius); }
-.cover.wide img { opacity: 1; }
 [data-web] .row-of-posters, [data-web] .posters {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 26px 20px;
@@ -3062,6 +3062,7 @@ body:not([data-web], .tv) #content .results.show > .top > button {
 .hit .cover img { object-fit: cover; opacity: 1; }
 .hit > span:last-child { min-width: 0; }
 .hit em, .hit small { display: block; overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.hit em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; white-space: normal; }  /* three films of a series are not the same film */
 .hit small { font-weight: 400; opacity: .62; }
 .hit:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .hit:focus { outline: 0; box-shadow: inset 0 0 0 max(2px, calc(4 * var(--u))) var(--text); }
@@ -3201,6 +3202,8 @@ body:not([data-web], .tv) #content .results.show > .top > button {
   [data-web] .stage .about { flex: none; margin-top: calc(4 * var(--u)); }
   [data-web] .stage .story { width: calc(860 * var(--u)); max-width: none; margin-top: calc(6 * var(--u)); font-size: max(13px, calc(23 * var(--u))); line-height: 1.36; text-wrap: wrap; }
   [data-web] .stage .story.waiting { min-height: 2.72em; }
+  /* a very long title takes two lines, and both are there */
+  [data-web] #content > .stage:not(.first) h1:not(.one-line) { line-height: 1.16; }
   [data-web] .stage .actions { gap: calc(30 * var(--u)); margin-top: calc(24 * var(--u)); }
   /* on a first page every line has its place: the title, the facts, the story and the buttons stay
      where they are, whatever film it is */
@@ -3485,42 +3488,24 @@ body:not(.tv) #player:not(.floating) {
   }
 }
 
-/* A folder: films that belong together. The small posters of the first ones, and how many there
-   are. */
-.poster.family {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
-  gap: 4%;
-  padding: 6%;
-  background: var(--card);
-}
+/* A folder: films that belong together. Their posters lie behind each other like sheets, and the
+   first film is on top. All sheets together are as large as one poster. */
+.poster.family.family { --back: 0; --step: 7%; --all: 2; overflow: visible; background: none; }
+.poster.family.two { --all: 1; }
 .poster.family > .cover.cover {
-  position: relative;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  z-index: calc(3 - var(--back));
+  left: calc(var(--back) * var(--step));
+  top: calc((var(--all) - var(--back)) * var(--step));
+  width: calc(100% - var(--all) * var(--step));
+  height: calc(100% - var(--all) * var(--step));
   min-height: 0;
   aspect-ratio: auto;
-  border-radius: calc(var(--round, 12px) * .5);
+  border-radius: var(--round, 12px);
   overflow: hidden;
 }
-.family .many {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  color: var(--text);
-  font-size: max(12px, calc(20 * var(--u, .67px)));
-  font-weight: 600;
-  line-height: 1.15;
-}
-.family .many strong {
-  font-size: max(24px, calc(56 * var(--u, .67px)));
-  font-weight: 800;
-  line-height: 1;
-}
-.family.two .many { grid-column: 1 / -1; }
+.poster.family > :nth-child(2) { --back: 1; filter: brightness(.72); }
+.poster.family > :nth-child(3) { --back: 2; filter: brightness(.5); }
 [data-web] .title-page.of-set { min-height: calc(480 * var(--u, .67px)); }
 
 /* What's on */
@@ -3760,3 +3745,36 @@ dialog .licence {
   user-select: text;
 }
 dialog .licence p + p { margin-top: 10px; }
+/* a message lies over the page for a moment, so nothing moves up or down */
+[data-web] :is(#lost, #notice):not([hidden]) {
+  position: fixed;
+  z-index: 5;
+  bottom: calc(40 * var(--u));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  margin: 0;
+  padding: 10px 20px;
+  border-radius: var(--round);
+  background: var(--text);
+  color: var(--page);
+  font-size: max(13px, calc(23 * var(--u)));
+  translate: -50%;
+}
+/* the names and stories of the episodes come later, and their place is there */
+[data-web] .tile.tells b { -webkit-line-clamp: 1; }
+[data-web] .tile.tells .dim { min-height: 2lh; }
+/* a page with a scrollbar is as wide as one without */
+html:has(> [data-web]) { scrollbar-gutter: stable; }
+
+/* ---------- a film that does not open says why ---------- */
+#player:focus { outline: 0; }
+.player-ask .why { margin-top: -8px; font-size: 13px; line-height: 18px; text-align: center; }
+.player-ask .why.alone { margin-top: 0; font-size: 15px; line-height: 20px; }
+.player-ask b { text-align: center; }
+.player-ask .pair.one { grid-template-columns: 1fr; }
+.tv .player-ask .why, .tv .player-ask .why.alone { margin-top: 0; font-size: 1em; line-height: 1.3; }
+
+/* every name of the button lies in the same place, each with its own sign */
+:is(.plays, .reads) .both { justify-items: center; gap: inherit; }
+:is(.plays, .reads) .both > span { display: inline-flex; align-items: center; gap: inherit; }

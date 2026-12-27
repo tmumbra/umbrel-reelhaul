@@ -204,9 +204,10 @@ def _start():
 def library():
     """What can be watched: movies, shows with their episodes, and other videos."""
     places = load("watching.json")
+    seen = places.get("_seen", {})
     rows = [
         row
-        for row in catalog.at_home()
+        for row in catalog.marked()
         if ext_of(row["file"]) in VIDEO and row.get("kind") in stage.KINDS and not row.get("worse")
     ]
     return (
@@ -231,7 +232,7 @@ def library():
                 "type": ext_of(row["file"]),
                 "created": row.get("created", ""),
                 "part": _part(places.get("local:" + row["file"])),
-                "seen": shelf.seen_anywhere("local:" + row["file"]),
+                "seen": "local:" + row["file"] in seen or bool(row["watched"]),
             }
             for row in rows
         ]
@@ -260,7 +261,7 @@ def _on_putio(row, places):
         "type": ext_of(row["name"]),
         "created": row["created"],
         "part": _part(place),
-        "seen": watch.seen(row["key"]),
+        "seen": row["key"] in places.get("_seen", {}),
     }
 
 

@@ -122,14 +122,16 @@ function layer(title, pictures) {
 }
 
 const told = new Map();  // key -> the story, so it is asked for once
+/** An answer that failed, or that knows nothing yet, is asked for again next time. */
 export async function about(key) {
-  if (!told.has(key))
-    told.set(
-      key,
-      fetch('api/about?' + new URLSearchParams({key}))
-        .then(answer => answer.json())
-        .catch(() => ({}))
-    );
+  if (!told.has(key)) {
+    const asked = fetch('api/about?' + new URLSearchParams({key}))
+                    .then(answer => (answer.ok ? answer.json() : {}))
+                    .catch(() => ({}));
+    told.set(key, asked);
+    asked.then(({story, episodes = {}}) =>
+        story || Object.keys(episodes).length || told.delete(key));
+  }
   return told.get(key);
 }
 

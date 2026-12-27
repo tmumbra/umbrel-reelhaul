@@ -3,21 +3,25 @@ import {scene} from './scenes.js';
 import {make} from './dom.js';
 import {store} from './store.js';
 
+const KEEP = 400;                // so many good pictures are remembered
 const AGAIN = 4, LATER = 30000;  // a poster that is not there yet is asked for a few more times
 const TRIES = 6;                 // how many episodes to try until one has a good picture
 const SIDE = 24;                 // a small copy is enough to see how dark a picture is
 const LIT = 40;                  // a point brighter than this, of 255, is not black
 const ENOUGH = 0.1;              // the part of a picture that must not be black
+// the first address of a picture -> the picture that was good. A page that is drawn again has all
+// of them at once
+const good = new Map();
 const canvas = make('canvas');
 canvas.width = canvas.height = SIDE;
 const copy = canvas.getContext('2d', {willReadFrequently: true});
 
 /**
- * A sunset made from the title, with a real picture over it if there is a good one. `wanted` is a
- * title whose poster can be looked for.
+ * The real picture, on a quiet ground until it is there. A sunset made from the title when there is
+ * no good one. `wanted` is a title whose poster can be looked for.
  */
 export function cover(className, title, files = [], wanted = null) {
-  const element = make('span', 'cover ' + className, scene(title));
+  const element = make('span', 'cover ' + className);
   const addresses =
     files.filter(file => file.picture)
       .slice(0, TRIES)
@@ -26,37 +30,46 @@ export function cover(className, title, files = [], wanted = null) {
     addresses.unshift(posterOf(wanted));
     element.classList.add('tall');
   }
-  if (addresses.length)
-    element.append(picture(addresses, element.classList.contains('tall') ? AGAIN : 0));
-  return element;
+  return fill(element, () => scene(title), addresses,
+      element.classList.contains('tall') ? AGAIN : 0);
 }
 
 export const posterOf = ({kind, title, year}) =>
   'api/poster?' + new URLSearchParams({kind, title, year: year || ''});
 
-/** Shows the first good picture. If there is none, the sunset behind it stays. */
-function picture(addresses, again = 0) {
-  const image = make('img'), first = addresses[0], box = () => image.parentElement;
+/** Puts the first good picture into the element, or what `painting` makes when there is none. */
+function fill(element, painting, addresses, again = 0) {
+  const [first] = addresses, had = good.get(first), image = make('img');
+  let rest = [...addresses];
+  const paint = () => element.querySelector('svg') || element.prepend(painting());
   const tryNext = () => {
-    if (addresses.length) return void (image.src = addresses.shift());
-    const place = box();
+    if (rest.length) return void (image.src = rest.shift());
+    paint();
     image.remove();
     // the server may still be looking for it
-    if (again) setTimeout(() => place?.isConnected && place.append(picture([first], again - 1)),
+    if (again) setTimeout(() => element.isConnected && fill(element, painting, [first], again - 1),
         LATER);
   };
+  if (!first) return paint(), element;
   image.alt = '';
-  image.loading = 'lazy';
-  image.onload = () => {
-    if (isBlack(image)) return tryNext();
-    if (image.naturalHeight > image.naturalWidth * 1.1) {  // a poster is shown whole
-      image.classList.add('whole');
-    }
-    image.classList.add('loaded');
-  };
   image.onerror = tryNext;
-  tryNext();
-  return image;
+  if (had) {
+    Object.assign(image, {className: had.className, src: had.src});
+    image.onerror = () => (good.delete(first), image.className = '', tryNext());
+  } else {
+    image.loading = 'lazy';
+    image.onload = () => {
+      if (isBlack(image)) return tryNext();
+      // a poster is shown whole
+      image.classList.toggle('whole', image.naturalHeight > image.naturalWidth * 1.1);
+      image.classList.add('loaded');
+      good.set(first, {src: image.src, className: image.className});
+      if (good.size > KEEP) good.delete(good.keys().next().value);
+    };
+    tryNext();
+  }
+  element.append(image);
+  return element;
 }
 
 function isBlack(image) {
@@ -84,26 +97,25 @@ export function bare(title, addresses) {
 }
 
 /**
- * The same title as wide as the screen, or a scene of one episode. `poster` is the last try, and
- * fills the place too. A painting when there is none.
+ * The same title as wide as the screen, or a scene of one episode. `scenes` are pictures out of the
+ * film: they come before the `poster`, which is the last try and fills the place too. A painting
+ * when there is none.
  */
-export function wide(className, title, file = null, poster = false) {
-  const element = make('span', className, scene(title, 960, 540)),
+export function wide(className, title, file = null, poster = false, scenes = []) {
+  const element = make('span', className),
         one = file || store.files.find(each => each.title === title && each.videos > 0 && [
           'Local', 'Put.io'
         ].includes(each.source));
-  if (one)
-    element.append(
-      picture([...(file ? ['still'] : []), 'wide', ...(poster ? ['poster'] : [])]
-                .map(what => 'api/art?' + new URLSearchParams({key: one.key, what}))
-                .concat(poster && ['movie', 'tv'].includes(one.kind) ? posterOf(one) : []))
-    );
-  return element;
+  const art = what => 'api/art?' + new URLSearchParams({key: one.key, what});
+  return fill(element, () => scene(title, 960, 540), one ? [
+    ...(file ? [art('still')] : []), art('wide'), ...scenes,
+    ...(poster ? [art('poster')] : []),
+    ...(poster && ['movie', 'tv'].includes(one.kind) ? [posterOf(one)] : [])
+  ] : []);
 }
 
 /** A stream by its own picture, when it has one. */
 export function wideStream(className, {id, name, picture: has}) {
-  const element = make('span', className, scene(name, 960, 540));
-  if (has) element.append(picture(['api/live/picture?' + new URLSearchParams({id})]));
-  return element;
+  return fill(make('span', className), () => scene(name, 960, 540),
+      has ? ['api/live/picture?' + new URLSearchParams({id})] : []);
 }

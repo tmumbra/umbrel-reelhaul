@@ -77,6 +77,8 @@ void main() {
   float menu = smoothstep(165., 84., s.y);
   v *= 1. - menu;
   l = mix(l, .5, menu);
+  // and under the rows no printed letter disturbs the names of the films
+  v *= mix(.1, 1., smoothstep(low + 260., low + 60., s.y));
   if (calm > 1.5) {
     v = .6 * sin(s.x * .0034 + t * .09 + sin(s.y * .0052 - t * .07) * 1.7);
     l = .5;
@@ -85,7 +87,7 @@ void main() {
                          : 1. - .66 * smoothstep(1120., 520., s.x) * smoothstep(90., 230., s.y) *
                                     smoothstep(low + 150., low - 20., s.y);
   fade *= mix(.46, 1., smoothstep(0., 210., s.y)) *
-          mix(.34, 1., smoothstep(low + 270., low - 40., s.y)) *
+          mix(.24, 1., smoothstep(low + 270., low - 40., s.y)) *
           (calm < .5 && tall > .9 ? smoothstep(1., .9, uv.y)
                                   : 1.);  // it is light from edge to edge, and only right behind
                                           // the words, the menu and the rows it keeps quiet
@@ -93,7 +95,7 @@ void main() {
     fade = .8 - .62 * smoothstep(60., 620., s.y);
   else {
     float along = (s.y - low + 33.) / 74.;
-    fade *= 1. - .8 * exp(-along * along) * (1. - smoothstep(ends - 60., ends + 220., s.x));
+    fade *= 1. - .8 * exp(-along * along) * (1. - smoothstep(ends + 10., ends + 260., s.x));
   }  // and along the buttons, as far as they reach
   float p = (s.y + v * 6.) / gap, d = (p - floor(p + .5)) * gap * 2., line = exp(-d * d / 7.);
   vec3 c =
@@ -130,9 +132,12 @@ const known = new Map();  // the name of a film -> its two pictures on the graph
 const still = matchMedia('(prefers-reduced-motion:reduce)'),
       soft = x => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
       between = (x, a, b) => Math.max(a, Math.min(b, x));
+const LIGHT = {id: 'light', pictures: [''], sure: true, light: true},
+      waiting = [];  // pictures that wait to become a shape
+let lit = true, lamp = 1, doing = null, judge = null;
 let canvas, gl, at = {}, worker, now = null, next = null, before = null, part = 0, old = 0,
                 oldAt = 0, leaves = .8, look = [0, 0], aim = null, wake = 0, clock = 0, last = 0,
-                since = 0, wait = 0, voice = 0, low = 732, floor = 732, ends = 0, hushed = 0,
+                since = 0, wait = 0, voice = 0, floor = 732, ends = 0, hushed = 0,
                 looked = 0, says = null, drawn = false, quiet = () => false;
 
 function program() {
@@ -190,7 +195,7 @@ function load(film) {
   const mine = {from: film.pictures[0]};
   known.set(film.id, mine);
   if (known.size > KEEP) {
-    const [first] = [...known.keys()].filter(id => id !== now?.id && id !== before?.id);
+    const [first] = [...known.keys()].filter(id => ![now?.id, before?.id, LIGHT.id].includes(id));
     const gone = known.get(first);
     known.delete(first);
     [gone.shape, gone.photo].forEach(each => each && gl.deleteTexture(each));
@@ -199,6 +204,10 @@ function load(film) {
   image.onerror = () =>
     (addresses.length ? (image.src = addresses.shift()) : (known.delete(film.id), film.lost?.()));
   image.onload = () => {
+    waiting.push({id: film.id, work: () => (known.get(film.id) === mine ? cut() : null)});
+    turn();
+  };
+  const cut = () => {
     // without the black bars that are inside some films
     const [bar = 0, side = 0] = film.bars || [], wide = image.naturalWidth * (1 - 2 * side),
         high = image.naturalHeight * (1 - 2 * bar), flat = wide > high * 1.2;
@@ -218,12 +227,22 @@ function load(film) {
         (pen.drawImage(image, -left * w - image.naturalWidth * side * z,
         -top * h - image.naturalHeight * bar * z, image.naturalWidth * z, image.naturalHeight * z),
         pen.getImageData(0, 0, W, H).data));
-    worker.postMessage({id: film.id, W, H, film: flat, parts, sharp: image.naturalWidth > 700,
-        face: film.face, strict: film.strict}, parts.map(({buffer}) => buffer));
     mine.nobody ||= film.face ? null : film.nobody;
     film.seen?.(image.src);
+    doing = mine;
+    return [{W, H, film: flat, parts, sharp: image.naturalWidth > 700, face: film.face,
+        sure: film.sure, strict: film.strict}, parts.map(({buffer}) => buffer)];
   };
   image.onerror();
+}
+
+/** One picture after the other becomes a shape, and the one for the screen goes first. */
+function turn() {
+  if (doing || !waiting.length) return;
+  const wanted = waiting.findIndex(({id}) => id === (next || now)?.id),
+        [{work}] = waiting.splice(Math.max(0, wanted), 1), job = work();
+  if (job) worker.postMessage(...job);
+  else turn();
 }
 
 /**
@@ -240,18 +259,18 @@ function faceIn({cut, found}, film) {
 /**
  * Where the picture lies on the screen. It always reaches the edges, and it never comes closer
  * than its dots can carry. A drawing always lies at the same place, so its thing stands between the
- * menu and the first row on every page. `top` is where the hair begins, in parts of the whole
- * picture.
+ * menu and the first row on every page, with some air above it. `top` is where the hair begins, in
+ * parts of the whole picture.
  */
 function placeOf(face, low, drawing, {cut, size: [w0, h0], dots}, top) {
-  if (drawing) return [320, -50, 1600, 900];
+  if (drawing) return [540, 25, 1380, 776.25];
   const tall = h0 / w0, flat = tall < .9;
-  // nobody there: from the top, so no head is cut
+  // nobody there: from right under the menu, so nothing is cut
   if (!face)
-    return ((w = flat ? Math.max(1920, 1080 / tall) : 1240) => [1920 - w, 0, w, w * tall])();
+    return ((w = flat ? Math.max(1920, 980 / tall) : 1240) => [1920 - w, 100, w, w * tall])();
   // it fills the screen, and the whole head with its hair stands between the menu and the end of
   // the words. Where nobody measured it, there is room for a hat
-  const [x, y, wide] = face, first = 112, room = low + 20 - first,
+  const [x, y, wide] = face, first = 152, room = low + 20 - first,
                head = top === undefined ? Math.max(0, y - 1.2 * wide / tall)
                                         : Math.max(0, (top - cut[1]) / cut[3]),
                chin = Math.min(1, y + .6 * wide / tall);
@@ -272,7 +291,7 @@ function paint(time) {
         dim = Math.max(0, 1 - scrollY / (canvas.clientWidth / 1920 * 300)),
         ready = !now || (known.get(now.id)?.shape && !(now.hold > time));
   last = time;
-  if (document.hidden || quiet() || (!now && !before) || dim < .01) {
+  if (document.hidden || quiet() || (!now && !before && !lit) || dim < .01) {
     if (drawn) gl.clear(gl.COLOR_BUFFER_BIT), (drawn = false);
     return;
   }
@@ -284,8 +303,8 @@ function paint(time) {
         k = 1 - Math.exp(-step / (mouse ? 1.1 : 2.2));
   look = [look[0] + (x - look[0]) * k, look[1] + (y - look[1]) * k];
   wake += ((time - since > 250 && !still.matches ? 1 : 0) - wake) * Math.min(1, step * .35);
-  clock += step;
-  low += (floor - low) * (1 - Math.exp(-step * 5));
+  clock += still.matches ? 0 : step;
+  lamp += ((lit ? 1 : 0) - lamp) * (1 - Math.exp(-step * 5));
   if (time - looked > 300) {  // how far the buttons reach
     const last = document.querySelector('.stage .actions')?.lastElementChild;
     looked = time;
@@ -306,19 +325,25 @@ function paint(time) {
   gl.uniform2f(at.look, ...look);
   gl.uniform3fv(at.foil, FOIL[night ? 'night' : 'day'].flat().map(each => each / 255));
   for (const [name, value] of [
-         ['night', night ? 1 : 0], ['t', clock], ['wake', wake], ['voice', voice], ['low', low],
+         ['night', night ? 1 : 0], ['t', clock], ['wake', wake], ['voice', voice],
          ['ends', hushed], ['gap', Math.max(4, 3.4 * 1920 / w)]])
     gl.uniform1f(at[name], value);
+  // the light is there from the first moment, and wherever no picture is
+  const there = 1 - (1 - part) * (1 - part), gone = oldAt * (2 - oldAt),
+        dark = (now && !now.light ? 1 - there : 1)
+          * (before && !before.light ? 1 - soft(old) * gone : 1);
   for (const [film, much, born] of [
-         [before, soft(old), oldAt * (2 - oldAt)], [now, 1, 1 - (1 - part) * (1 - part)]]) {
+         [LIGHT, lamp * dark, 1], [before, soft(old), gone], [now, 1, there]]) {
     const mine = known.get(film?.id) || {}, {shape, photo} = mine;
-    if (!shape || !much || !born) continue;
+    if (!shape || much < .004 || !born || (film.light && film !== LIGHT)) continue;
     const seen = faceIn(mine, film), face = seen || NOBODY,
           drawing = film.pictures[0].startsWith('data:');
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, photo);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shape);
+    const {low = floor} = film;
+    gl.uniform1f(at.low, low);
     gl.uniform4fv(at.at, placeOf(seen, low, drawing, mine, film.face?.[3]));
     gl.uniform1f(at.tall, mine.size[1] / mine.size[0]);
     gl.uniform1f(at.calm, seen ? 0 : film.light ? 2 : 1);
@@ -336,6 +361,9 @@ function paint(time) {
  */
 export const warm = film => gl && load({...film, nobody: null});
 
+/** Only the light, on a page full of posters. */
+export const glowLight = () => glow(LIGHT);
+
 /**
  * This film comes alive behind the page, or nothing does. {id, pictures: addresses of its poster,
  * face: [middle, from the top, width, where the hair begins], bars: black above and below, black
@@ -343,8 +371,8 @@ export const warm = film => gl && load({...film, nobody: null});
  */
 export function glow(film, at_once = false, above = false) {
   if (!gl) return;
+  lit = Boolean(film);
   floor = above ? 628 : 732;
-  if (!now) low = floor;
   clearTimeout(wait);
   next = film;
   if (film) {
@@ -361,9 +389,12 @@ export function glow(film, at_once = false, above = false) {
     return;
   }
   wait = setTimeout(() => {
-    if (film?.id === now?.id) return;
+    const same = film.id === now?.id;
+    // on another page the same film may lie at another height. It fades there, and never slides
+    if (same && (film.light || now.low === floor)) return;
     if (now) [before, old, oldAt, leaves] = [now, 1, part, .4];
-    [now, part, look, since] = [film, 0, [-.95, -.35], performance.now()];
+    [now, part] = [{...film, low: floor}, 0];
+    if (!same) [look, since] = [[-.95, -.35], performance.now()];
   }, at_once ? 0 : 40);
 }
 
@@ -392,6 +423,9 @@ export async function audition(addresses) {
         pen =
           Object.assign(box, {width: W, height: H}).getContext('2d', {willReadFrequently: true}),
         pictures = [];
+  // it has a hand of its own, so the hologram never waits for it
+  judge ||= Object.assign(new Worker('js/shape.js', {type: 'module'}),
+      {onmessage: ({data: {act}}) => heard?.(act)});
   for (const address of addresses) {
     const image = Object.assign(new Image(), {src: address});
     await image.decode();
@@ -411,7 +445,7 @@ export async function audition(addresses) {
          pen.getImageData(0, 0, W, H).data)
     );
     const act = await new Promise(
-      done => ((heard = done), worker.postMessage({look: pixels}, pixels.map(({buffer}) => buffer)))
+      done => ((heard = done), judge.postMessage({look: pixels}, pixels.map(({buffer}) => buffer)))
     );
     if (act.scene > (scene.good || 0))
       scene = {good: act.scene, shot, face: [.5, .5, 0, 0, ...bars]};
@@ -465,17 +499,21 @@ export function startHolo(rest) {
   if (!gl) return;
   quiet = rest;
   worker = new Worker('js/shape.js', {type: 'module'});
-  worker.onmessage = ({data: {id, shape, photo, which, face, act}}) => {
-    if (act !== undefined) return heard?.(act);
-    const mine = known.get(id);
-    if (!mine) return;
-    Object.assign(mine, {found: face, cut: mine.cuts?.[which] || [0, 0, 1, 1],
-        photo: texture(photo, ...mine.size), shape: texture(shape, ...mine.size)});
-    if (!face) mine.nobody?.();
+  worker.onmessage = ({data: {shape, photo, which, face}}) => {
+    const mine = doing;
+    doing = null;
+    if ([...known.values()].includes(mine)) {
+      Object.assign(mine, {found: face, cut: mine.cuts?.[which] || [0, 0, 1, 1],
+          photo: texture(photo, ...mine.size), shape: texture(shape, ...mine.size)});
+      if (!face) mine.nobody?.();
+    }
+    turn();
   };
+  worker.onerror = () => ((doing = null), turn());
+  load(LIGHT);
   canvas.addEventListener('webglcontextlost', event => event.preventDefault());
   canvas.addEventListener(
-    'webglcontextrestored', () => (known.clear(), program(), now && load(now))
+    'webglcontextrestored', () => (known.clear(), program(), load(LIGHT), now && load(now))
   );
   addEventListener('pointermove', event => {
     if (event.pointerType !== 'mouse') return;

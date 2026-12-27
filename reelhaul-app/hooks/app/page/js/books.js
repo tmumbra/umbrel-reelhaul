@@ -5,7 +5,7 @@ import {button, byId, count, headline, make, retitle} from './dom.js';
 import {send} from './api.js';
 import {drawScene} from './bookscenes.js';
 import {drawCover, plainCover} from './covers.js';
-import {addressOfSound, deleteAll, sleeveImage} from './music.js';
+import {addressOfSound, asleep, deleteAll, sleeveImage} from './music.js';
 import {notice} from './notice.js';
 import {clock, slider} from './remote.js';
 import {scene} from './scenes.js';
@@ -72,7 +72,8 @@ export async function freshBooks(wanted, always = false) {
   // asked for once, also when the next look at the server comes before the answer
   if (wanted === asking && !always) return false;
   if (!always) asking = wanted;
-  const found = await send('books').catch(() => null), before = JSON.stringify([books, memory]);
+  const found = await send('books').catch(() => null), before = JSON.stringify([books, memory]),
+        asleep = version < 0;
   if (!found) return (asking = -1), false;
   const mine = now && memory[now.book.id];
   ({books, version} = found);
@@ -83,7 +84,7 @@ export async function freshBooks(wanted, always = false) {
     now.book = books.find(({id}) => id === now.book.id) || now.book;
     now.part = Math.min(now.part, now.book.parts.length - 1);
   }
-  return before !== JSON.stringify([books, memory]);
+  return asleep || before !== JSON.stringify([books, memory]);
 }
 
 const all = book => book.parts.reduce((sum, part) => sum + part.length, 0);
@@ -140,6 +141,7 @@ export function bookTile(book, text = book.by) {
 let screen = null, words = '';
 export const bookTools = tools => (screen = tools);
 const NOTHING = 'No books yet. Put some in your Audiobooks folder, and somebody starts to read';
+const ASLEEP = 'The server fell asleep in chapter one';  // it never answered, so nobody knows
 let redraw = () => {};
 export function showBooks(tools) {
   if (tools) screen = tools;
@@ -161,7 +163,9 @@ export function showBooks(tools) {
       'div', 'head', make('h1', '', 'Audiobooks'),
       make(
         'p', 'dim',
-        books.length ? `${count(books.length, 'book')}, ${long(books.reduce((sum, book) => sum + all(book), 0)).replace(/ \d+ min/, '')} of somebody else reading` : NOTHING
+        books.length ? `${count(books.length, 'book')}, ${long(books.reduce((sum, book) => sum + all(book), 0)).replace(/ \d+ min/, '')} of somebody else reading`
+            : version < 0 ? ASLEEP
+                          : NOTHING
       )
     ),
     found
@@ -191,22 +195,37 @@ function drawFound(place) {
 }
 
 // ---------- the web page: a book fills the screen, exactly like a movie ----------
-const fillWith = (book, own) => screen.fill(
-  'book-' + book.id,
-  classic(book) ? pictureOf(book) : scene(book.title, 1600, 0), own
-);
+function fillWith(book, own) {
+  screen.fill(
+    'book-' + book.id,
+    classic(book) ? pictureOf(book) : scene(book.title, 1600, 0), own
+  );
+  screen.settle?.();
+}
 const factsOf =
   book => [book.by, book.year, long(all(book)), count(book.parts.length, 'chapter')].filter(
                                                                                       Boolean
   ).join('  \u00b7  ');
 const place = book => memory[book.id];
+const readName = book =>
+  (started(book) ? `Go on with chapter ${place(book).part + 1}` : 'Play');
 function readKnob(book, name) {
-  const element = withIcon(
-    name + ' reads', 'play', started(book) ? `Go on with chapter ${place(book).part + 1}` : 'Play',
-    () => (now?.book.id === book.id ? flip() : start(book))
-  );
-  element.book = book.id;
+  const element = named(name + ' reads',
+      [['play', readName(book)], ['pause', 'Pause'], ['play', 'Go on']],
+      () => (now?.book.id === book.id ? flip() : start(book)));
+  element.dress = () => (now?.book.id !== book.id ? element.show(0, readName(book))
+                                                  : element.show(sound.paused ? 2 : 1));
+  element.dress();
   return element;
+}
+
+/** How far this book is, or `none` when nobody began it. It follows the voice. */
+function farLine(className, book, none) {
+  const line = make('p', className + ' how-far');
+  line.dress = () => (line.textContent =
+      started(book) ? `${long(all(book) - gone(book))} to the last page` : none);
+  line.dress();
+  return line;
 }
 
 /** The words over the large picture. On the book's own page there is no button to that page. */
@@ -219,10 +238,7 @@ export function bookStage(book, own = false) {
   fillWith(book, own);
   return make(
     'section', 'stage',
-    make(
-      'p', 'kick',
-      going ? `${long(all(book) - gone(book))} to the last page` : 'Give your eyes the night off'
-    ),
+    farLine('kick', book, 'Give your eyes the night off'),
     headline(book.title), make('p', 'about', factsOf(book)), make('p', 'story', storyOf(book)),
     actions
   );
@@ -237,6 +253,7 @@ export const wideBook = (book, point) => screen.card(
 const coverCard = (book, point) =>
   screen.card('#books/' + book.id, art('poster', book), book.title, book.by, () => point(book));
 function showWide() {
+  if (version < 0) return asleep(ASLEEP, screen);
   if (!books.length) return screen.empty('books');
   const half = listening(), first = half[0] || books[0],
         rest = books.filter(book => !half.includes(book));
@@ -264,14 +281,8 @@ function showWide() {
   );
 }
 
-const withIcon = (className, name, text, press) => {
-  const element = button(className, icon(name), press);
-  element.append(text);
-  return element;
-};
-
 function showBook(book) {
-  const spot = memory[book.id], going = started(book), left = all(book) - gone(book);
+  const going = started(book);
   const back = button('back', icon('back'), () => (location.hash = '#books'));
   back.append('Back to Audiobooks');
   const list =
@@ -297,7 +308,7 @@ function showBook(book) {
         make(
           'div', 'grow', make('h1', '', book.title), make('p', 'dim', factsOf(book)),
           make('p', 'tale', storyOf(book)),
-          make('p', 'dim', going ? `${long(left)} to the last page` : 'Not started yet'),
+          farLine('dim', book, 'Not started yet'),
           ...(actions.length ? [make('div', 'music-actions', ...actions)] : [])
         )
       ),
@@ -311,7 +322,7 @@ function partRow(book, part, i) {
   const press = button(
     'song', make('span', 'at dim', String(i + 1)),
     () =>
-      (now?.book === book && now.part === i
+      (now?.book.id === book.id && now.part === i
          ? flip()
          : start(book, i, memory[book.id]?.part === i ? memory[book.id].at : 0))
   );
@@ -325,19 +336,12 @@ function partRow(book, part, i) {
   return row;
 }
 
-/** While this book is read here, its large button is the pause. */
-function dressRead() {
-  document.querySelectorAll('.reads').forEach(
-    each => each.book === now?.book.id
-      && each.replaceChildren(
-        icon(sound.paused ? 'play' : 'pause'), sound.paused ? 'Go on' : 'Pause'
-      )
-  );
-}
-
-/** Every chapter says whether it was heard, and where you are. */
+/**
+ * Every chapter says whether it was heard, and where you are. While a book is read here, its large
+ * button is the pause.
+ */
 function mark() {
-  dressRead();
+  document.querySelectorAll('.reads, .how-far').forEach(each => each.dress());
   document.querySelectorAll('.song-row[data-book]').forEach(row => {
     const place = now?.book.id === row.dataset.book ? {part: now.part} : memory[row.dataset.book],
         i = Number(row.dataset.part), on = now?.book.id === row.dataset.book && now.part === i,
@@ -373,9 +377,9 @@ export function start(book, part = memory[book.id]?.done ? 0 : memory[book.id]?.
   sound.volume = loud;
   tune();
   sound.play().catch(() => {});
-  show();
   save();
-  if (/^#books\//.test(location.hash)) redraw();
+  show();
+  mark();
 }
 
 /** The file of this chapter, at the right second. Several chapters may be in one file. */
@@ -456,7 +460,8 @@ function roll() {
       const {book} = now;
       stop();
       remember(book.id, {part: 0, at: 0, when: Date.now(), done: true, speed});
-      if (/^#books/.test(location.hash)) redraw();
+      if (location.hash === '#books') redraw();
+      else mark();
       return;
     }
     now.at -= now.book.parts[now.part].length;
@@ -488,6 +493,21 @@ export const knob = (name, label, press) => {
   element.setAttribute('aria-label', label);
   return element;
 };
+
+/**
+ * A button that changes its name. All of them, [icon, words], lie on each other, so it is always
+ * as wide. `show` takes the number of one, and another text for it.
+ */
+export function named(className, names, press) {
+  const each = names.map(([picture, words]) => make('span', '', icon(picture), words)),
+        element = button(className, make('span', 'both', ...each), press);
+  element.show = (now, words = names[now][1]) => {
+    each.forEach((name, i) => name.toggleAttribute('data-off', i !== now));
+    if (each[now].textContent !== words) each[now].lastChild.data = words;
+  };
+  element.show(0);
+  return element;
+}
 
 /** The buttons and the line, once for the bar and once for the large page. */
 function controls() {
@@ -663,11 +683,7 @@ function show() {
   const turned = shownPart.startsWith(book.id) && !shownPart.startsWith(`${book.id} ${part} `);
   shownPart = look;
   if (turned) save();
-  // another chapter: the whole page knows it
-  if (turned && location.hash === '#books/' + book.id)
-    redraw();
-  else
-    mark();
+  mark();
 }
 let shownPart = '';
 sound.onplay = () => show();
@@ -688,7 +704,8 @@ setInterval(() => {
   if (performance.now() - saved > 5000) save();
 }, 250);
 addEventListener('keydown', event => {
-  if (!now) return;
+  // over a film the keys belong to the film
+  if (!now || document.querySelector('#player, #wall')) return;
   if (event.key === 'Escape' && (popped || large)) return popped ? closePop() : closeLarge();
   if (event.target.closest('input:not([type=range]), textarea, dialog')) return;
   if (event.key === ' ' && !event.target.closest('button, a')) event.preventDefault(), flip();

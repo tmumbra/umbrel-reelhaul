@@ -541,11 +541,13 @@ def safe_choice(value):
     )
 
 
-def place(unfinished, path):
+def place(unfinished, path, tell=None):
     """Give a finished download its name in the library, without replacing anything. Returns the
-    final path.
+    final path. `tell` hears that name just before the move, so a power cut in between is no riddle.
     """
     path = _claim_name(path)
+    if tell:
+        tell(path)
     try:
         os.replace(unfinished, path)
     except OSError as error:

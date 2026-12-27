@@ -434,16 +434,16 @@ def _finish(item, torrent):
         path = os.path.realpath(os.path.join(base, name))
         if not path.startswith(base + os.sep):
             raise Problem("This download has an unsafe file name")
-        if name in [done["from"] for done in item["files"]]:
+        noted = next((done for done in item["files"] if done["from"] == name), None)
+        if noted and not os.path.exists(path):
             continue  # saved before the app was interrupted
         if not os.path.isfile(path) or os.path.getsize(path) != size:
             raise Problem("The download is not complete on the disk")
+        if noted:
+            _forget_name(os.path.join(library.ROOT, noted["path"]))
         target = os.path.join(library.ROOT, *place)
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        saved = os.path.relpath(library.place(path, target), library.ROOT)
-        with lock:
-            item["files"].append({"from": name, "path": saved})
-            save_home()
+        library.place(path, target, lambda saved, name=name: _note_file(item, name, saved))
     os.sync()
     shutil.rmtree(base, ignore_errors=True)
     engine.remove(torrent["hashString"])  # only now, with every video in its place
@@ -461,6 +461,21 @@ def _finish(item, torrent):
         item["magnet"],
         item.get("tried", ()),
     )
+
+
+def _note_file(item, name, saved):
+    """Written down just before the move. Whether it moved, the file itself tells."""
+    saved = os.path.relpath(saved, library.ROOT)
+    with lock:
+        item["files"] = [done for done in item["files"] if done["from"] != name]
+        item["files"].append({"from": name, "path": saved})
+        save_home()
+
+
+def _forget_name(path):
+    """The app was interrupted before the move: the empty file that kept the name goes."""
+    if os.path.isfile(path) and not os.path.getsize(path):
+        os.remove(path)
 
 
 def _identify(videos, download_name, answers=None):

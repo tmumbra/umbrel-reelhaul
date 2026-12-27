@@ -212,6 +212,34 @@ class Local(LocalApp):
         self.item("done")
         self.assertEqual(self.read("Movies/Some Film (2011)/Some.Film.2011.mkv"), EPISODE)
 
+    def test_a_power_cut_while_the_files_move_is_no_riddle(self):
+        """One file moved already, of the other only the name was kept."""
+        self.on()
+        self.engine.finished = False
+        names = ["Harbor.S01E0%d.mkv" % number for number in (1, 2)]
+        self.add("Harbor.S01", *((name, EPISODE) for name in names))
+        self.item("downloading")
+        self.stop()
+        path = os.path.join(self.state, "home.json")
+        with open(path) as f:
+            saved = json.load(f)
+        (item,) = saved.values()
+        season = "TV/Harbor/Season 01/"
+        os.makedirs(os.path.join(self.library, season))
+        folder = next(
+            where for where, _, files in os.walk(self.library) if names[0] in files
+        )
+        os.replace(os.path.join(folder, names[0]), os.path.join(self.library, season, names[0]))
+        open(os.path.join(self.library, season, names[1]), "w").close()
+        item["files"] = [{"from": name, "path": season + name} for name in names]
+        with open(path, "w") as f:
+            json.dump(saved, f)
+        self.engine.finished = True
+        self.start()
+        self.assertEqual(sorted(self.item("done")["files"]), [season + name for name in names])
+        for name in names:
+            self.assertEqual(self.read(season + name), EPISODE)
+
     def test_pause_and_remove(self):
         self.on()
         self.engine.finished = False

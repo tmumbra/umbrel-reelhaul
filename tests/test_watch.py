@@ -6,9 +6,11 @@ import signal
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from fakes import APP, PICTURE
@@ -111,8 +113,19 @@ class Watching(Private):
         self.assertIsNone(watch._open[film["id"]]["process"])
         watch.stop(film["id"])
 
+    def film(self, file="Movies/Some Film (2011)/Some.Film.2011.mkv", **more):
+        """A film on the disk, and the name the screens know it by."""
+        row = {
+            "file": file, "name": os.path.basename(file), "title": "Some Film", "year": "2011",
+            "kind": "movie", "season": 0, "episode": 0, "extra": "", "ask": "", "path": [],
+            "size": 1
+        }
+        catalog._local[:] = [dict(row, **more)]
+        self.addCleanup(catalog._local.clear)
+        return "local:" + file
+
     def test_a_film_goes_on_where_it_stopped_and_counts_as_watched_at_the_end(self):
-        key = "local:Movies/Some Film (2011)/Some.Film.2011.mkv"
+        key = self.film()
         watch.note(key, 10, 6000)
         self.assertEqual(watch._position(key), 0)  # the first seconds are not worth remembering
         watch.note(key, 1234.5, 6000)
@@ -123,6 +136,79 @@ class Watching(Private):
         self.assertTrue(watch.seen(key))
         with self.assertRaises(Problem):
             watch.note(key, "soon", 6000)
+
+    def test_only_what_is_here_has_a_place(self):
+        key = self.film()
+        watch.note(key, 5900, 6000)
+        for wrong in ("_seen", "_who", "local:Gone.mkv", "x" * 60000):
+            with self.assertRaises(Problem):
+                watch.note(wrong, 99, 100)
+        self.assertTrue(watch.seen(key))
+
+    def test_a_film_ends_where_its_last_names_begin(self):
+        key = self.film()
+        for begin, seconds, seen in ((5280, 5200, False), (3000, 3100, False), (5280, 5300, True)):
+            with mock.patch(
+                "reelhaul.homework.skip",
+                return_value=[{"what": "end", "from": begin, "to": 6000}],
+            ):
+                watch.note(key, seconds, 6000)
+            self.assertEqual(watch.seen(key), seen, (begin, seconds))
+
+    def test_a_short_look_does_not_undo_the_mark(self):
+        key = self.film()
+        watch.note(key, 5900, 6000)
+        watch.note(key, 290, 6000)
+        self.assertEqual((watch.seen(key), watch._position(key)), (True, 0))
+        watch.note(key, 310, 6000)
+        self.assertEqual((watch.seen(key), watch._position(key)), (False, 310))
+        watch.note(key, 1190, 1200)
+        watch.note(key, 170, 1200)
+        self.assertTrue(watch.seen(key))
+
+    def test_a_place_follows_the_film_to_its_new_name(self):
+        old = self.film()
+        # as an older Reelhaul wrote it
+        state.save(
+            "watching.json", {old: [1234, 6000, time.time()], "_seen": {"local:Gone.mkv": 3}}
+        )
+        watch.follow()
+        new = self.film("Films/Some.Film.1080p.mkv")
+        watch.follow()
+        self.assertEqual(watch._position(new), 1234)
+        self.assertEqual(watch.places()[1], ["local:Gone.mkv"])
+        self.film("Films/Other.mkv", title="Other Film")
+        watch.follow()
+        self.assertEqual(watch.places()[0], {new: [1234, 6000]})
+
+    def test_a_name_that_learns_the_year_keeps_the_place(self):
+        old = self.film("Dune.mkv", title="Dune", year="")
+        state.save("watching.json", {old: [4000, 9000, time.time()]})
+        watch.follow()
+        new = self.film("D/Dune.mkv", title="Dune", year="2021")
+        watch.follow()
+        self.assertEqual(watch.places()[0], {new: [4000, 9000]})
+
+    def test_the_second_part_is_not_seen_because_the_first_was(self):
+        second = self.film("Some.Film.2011.cd2.mkv") and dict(catalog._local[0])
+        first = self.film("Some.Film.2011.cd1.mkv")
+        catalog._local.append(second)
+        state.save("watching.json", {"_seen": {first: 5}})
+        watch.follow()
+        del catalog._local[0]
+        watch.follow()
+        self.assertEqual(watch.places()[1], [first])
+
+    def test_a_better_copy_takes_the_place_over(self):
+        old = self.film(name="Some.Film.2011.720p.mkv")
+        watch.note(old, 5900, 6000)
+        first = dict(catalog._local[0])
+        new = self.film("Films/Some.Film.2011.1080p.mkv", size=9)
+        catalog._local.append(first)
+        watch.follow()
+        self.assertEqual(watch.places(), ({}, [new]))
+        self.assertEqual(watch._note(new, 600, 6000, False, None), None)
+        self.assertEqual(watch.places(), ({new: [600, 6000]}, []))
 
     def test_a_subtitle_beside_the_film_becomes_web_text(self):
         source = os.path.join(self.folder, "Some.Film.2011.en.srt")
@@ -221,6 +307,13 @@ class Places(unittest.TestCase):
         self.assertIsNone(watch._first_seconds("putio:1", None, 0, True))
         watch._put_away(film)
         self.assertEqual(self.ended, [])  # somebody watches it now
+
+
+    def test_a_pause_does_not_end_a_film_that_goes_out_as_it_is(self):
+        now = {"viewers": 1, "used": time.time() - 3600, "direct": True}
+        self.assertFalse(watch._is_left(now))
+        self.assertTrue(watch._is_left(dict(now, viewers=0)))
+        self.assertTrue(watch._is_left(dict(now, direct=False)))
 
 
 class Pace(unittest.TestCase):
@@ -395,6 +488,21 @@ class Sharing(Private):
         ):
             self.assertEqual(self.ask(action, {})[0], 404, action)
 
+    def test_the_worse_of_two_copies_stays_at_home(self):
+        catalog._local[:] = [
+            {
+                "file": "Movies/A/" + name, "name": name, "title": "A", "kind": "movie",
+                "year": "2011", "season": 0, "episode": 0, "extra": "", "ask": "", "path": [],
+                "size": size
+            }
+            for name, size in (("A.720p.mkv", 5), ("A.1080p.mkv", 9))
+        ]
+        self.addCleanup(catalog._local.clear)
+        with mock.patch.object(share, "load", wraps=share.load) as asked:
+            files = share.library()
+        self.assertEqual([file["key"] for file in files], ["local:Movies/A/A.1080p.mkv"])
+        self.assertEqual(asked.call_count, 1)  # one look at the places, not one for every film
+
     def test_only_movies_and_shows_are_listed_and_a_weaker_copy_is_left_out(self):
         catalog._local[:] = [
             {
@@ -416,7 +524,7 @@ class Sharing(Private):
                 "episode": 0,
                 "extra": "",
                 "name": "A.720p.mkv",
-                "worse": True,
+                "size": 1,
             },
             {"file": "Music/Song.mp3", "title": "Song", "kind": "music", "name": "Song.mp3"},
             {
@@ -429,6 +537,8 @@ class Sharing(Private):
                 "name": "B.S01E01.mkv",
             },
         ]
+        for row in catalog._local:
+            row.update({"path": [], "ask": "", "year": "", "size": 9, **row})
         files = json.loads(self.ask("/api/files")[1])["files"]
         self.assertEqual(
             [(file["title"], file["kind"]) for file in files], [("A", "movie"), ("B", "tv")]
@@ -493,6 +603,8 @@ class Sharing(Private):
                 "episode": 0,
                 "extra": name,
                 "name": name,
+                "path": [],
+                "ask": "",
             }
         catalog._local[:] = [other("Example_party.mp4"), other("Example book.epub")]
         self.addCleanup(catalog._local.clear)
@@ -612,6 +724,16 @@ class Sharing(Private):
         self.assertEqual(
             (found["faces"], len(found["kinds"])), ({"movie:A:2011": [.5, .25, .3]}, 2)
         )
+
+    def test_a_heavy_poster_is_made_light_where_nothing_else_may_be_written(self):
+        art = os.path.join(self.folder, "art")
+        def run(command, **_):
+            with open(command[command.index("--out") + 1 if "--out" in command else -1], "wb") as f:
+                f.write(PICTURE)
+        with mock.patch.object(stage, "FOLDER", art), mock.patch.object(
+            tempfile, "gettempdir", side_effect=FileNotFoundError
+        ), mock.patch.object(stage.subprocess, "run", side_effect=run):
+            self.assertEqual(stage._light(PICTURE + bytes(2_000_000)), PICTURE)
 
     def test_old_pictures_make_room(self):
         before = stage.FOLDER, stage.ROOM

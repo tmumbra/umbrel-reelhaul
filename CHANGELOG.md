@@ -5,13 +5,21 @@
 **New**
 
 - The moving background picture now fills the whole screen on every page. It is chosen from the film itself. A title without any picture shows a drawing of its own
-- **Continue watching** comes first on Home. A title can be taken out of the row and brought back
+- **Continue watching** comes first on Movies and TV shows, and has a row on Home. A title can be taken out of the row and brought back
 - Clearer dialogue: a setting in the player that raises voices and leaves loud scenes as they are
 - **End credits**, at the bottom of Settings: the software Reelhaul builds on, with every license in full
 - The pages without content have new illustrations
 
 **Fixed**
 
+- The web page stands still while it loads: posters appear in their place, and nothing moves up or down afterwards
+- The background picture comes with the page instead of seconds later, and stands clear below the menu
+- Movies and TV shows begin with what is not finished yet, and the newest unfinished show always has a place on Home
+- All films of a series share one folder, also when their file names are written differently. A folder shows the posters of its films
+- A place in a film survives when the file is renamed, moved or replaced by a better copy
+- Large libraries: with 1,800 films and 6,000 episodes the lists arrive in well under a second
+- A film that does not open says why, with a way to try again
+- Search shows long titles whole
 - One damaged disc image no longer stops Reelhaul from finding new films
 - The address of a private feed and a password inside a stream link stay on the server
 - Rows move evenly, without a bounce

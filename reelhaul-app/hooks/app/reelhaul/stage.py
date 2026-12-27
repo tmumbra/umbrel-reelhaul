@@ -179,12 +179,19 @@ def _of_emby(item, which):
     return pictures._checked(emby.call("GET", "/Items/%s/Images/%s" % (item, which)))
 
 
+def _desk():
+    """A folder to work in. An Umbrel lets nobody write anywhere else."""
+    folder = FOLDER + "-work"
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
 def _light(data, path=None):
     """Some posters are made for a wall and weigh two megabytes. Here they are made for a screen,
     once, and then every screen has them at once.
     """
     try:
-        with _camera, tempfile.TemporaryDirectory() as folder:
+        with _camera, tempfile.TemporaryDirectory(dir=_desk()) as folder:
             heavy, light = os.path.join(folder, "heavy"), os.path.join(folder, "light.jpg")
             with open(heavy, "wb") as f:
                 f.write(data)
@@ -317,7 +324,7 @@ def _scene(relative):
     a second.
     """
     path = os.path.join(library.ROOT, relative)
-    with _camera, tempfile.TemporaryDirectory() as folder:
+    with _camera, tempfile.TemporaryDirectory(dir=_desk()) as folder:
         seconds = preview.minutes(relative) * 60 or watch._inspect(path)["duration"]
         best = b""
         for number, part in enumerate(_MOMENTS):

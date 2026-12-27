@@ -17,9 +17,13 @@ _looked = [0]  # when a screen asked for news from Put.io
 _local = []  # everything on the disk, identified
 
 
-def refresh(only=None):
-    """Ask the connected clouds what they hold. If one fails, its old list stays."""
+def refresh(only=None, age=0):
+    """Ask the connected clouds what they hold. If one fails, its old list stays. A list that is not
+    `age` seconds old yet is good enough: somebody else just asked.
+    """
     with _refreshing:
+        if time.time() - view["checked"] < age:
+            return
         library.read()
         for source, cloud in CLOUDS.items():
             if config[source + "_key"] and only in (None, source):
@@ -84,6 +88,8 @@ def suggest_all():
         )
         view["version"] += 1
         save_videos()
+    from . import watch
+    watch.follow()
 
 
 def _plain_kind(row):
@@ -218,6 +224,11 @@ def away():
         ]
 
 
+def by_key():
+    """Everything that can be watched here, under the name the screens know it by."""
+    return {row.get("key") or "local:" + row["file"]: row for row in at_home() + away()}
+
+
 def look_away():
     """A screen shows what there is. When nobody opened Reelhaul for a while, Put.io is asked again,
     and the screen does not wait for it.
@@ -232,9 +243,10 @@ def look(sure=False):
     """Somebody opened Reelhaul on the television, or pressed "Jiggle the antenna": look on the disk
     and at Put.io now, and say under which number the list is.
     """
-    if time.time() - view["checked"] > (5 if sure else 60):  # five televisions at once are one look
+    age = 5 if sure else 60  # five televisions at once are one look
+    if time.time() - view["checked"] > age:
         _looked[0] = time.time()
-        refresh("putio")
+        refresh("putio", age)
     return view["version"]
 
 

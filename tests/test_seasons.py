@@ -11,6 +11,7 @@ import time
 import unittest
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 from fakes import APP, AppTest
 
@@ -284,6 +285,42 @@ class Continuing(unittest.TestCase):
             [("A", False), ("B", True)],
         )
         self.assertEqual(found[1]["episode"], 2)
+
+    def test_a_half_watched_episode_stays_when_somebody_else_sees_the_last_one(self):
+        row = {"title": "Some Show", "kind": "tv", "season": 1, "year": "", "extra": "", "size": 1}
+        with mock.patch.object(catalog, "by_key", lambda: {
+                str(i): dict(row, episode=i, file=str(i), name=str(i)) for i in range(1, 5)}):
+            state.save("watching.json", {"2": [1500, 3000, 10], "_seen": {"4": 20}})
+            self.assertEqual(
+                [(each["episode"], each["at"]) for each in shelf.continuing()], [(2, 1500)])
+
+    def test_one_card_for_a_title_and_it_is_the_newest(self):
+        def row(file, title, kind, season=0, episode=0):
+            return {
+                "file": file, "title": title, "kind": kind, "year": "", "season": season,
+                "episode": episode, "extra": "", "name": file
+            }
+        now = time.time()
+        catalog._local[:] = (
+            [row("B%d.mkv" % n, "B", "tv", 1, n) for n in range(1, 8)]
+            + [row("C%d.mkv" % n, "C", "tv", 1, n) for n in range(1, 4)]
+            + [row("A.mkv", "A", "movie"), row("A.cut.mkv", "A", "movie")]
+        )
+        state.save(
+            "watching.json",
+            {
+                "local:B2.mkv": [600, 2400, now - 900],
+                "local:C1.mkv": [100, 2400, now - 800],
+                "local:C2.mkv": [200, 2400, now - 700],
+                "local:A.mkv": [300, 6000, now - 600],
+                "local:A.cut.mkv": [400, 6000, now - 500],
+                "_seen": {"local:B%d.mkv" % n: now - 100 + n for n in (3, 4, 5)},
+            },
+        )
+        self.assertEqual(
+            [(each["title"], each["episode"], each["at"]) for each in shelf.continuing()],
+            [("B", 6, 0), ("A", 0, 400), ("C", 2, 200)],
+        )
 
     def test_let_go_until_somebody_watches_it_again(self):
         """It leaves the unfinished ones, its place stays, and a show from long ago is still there.

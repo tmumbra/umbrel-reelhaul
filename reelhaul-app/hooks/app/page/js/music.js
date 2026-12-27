@@ -1,6 +1,6 @@
 // Music: albums, playlists of your own, and one bar at the bottom that plays.
 import {icon} from './art.js';
-import {closePop, knob} from './books.js';
+import {closePop, knob, named} from './books.js';
 import {send} from './api.js';
 import {button, byId, count, headline, make, retitle} from './dom.js';
 import {ask, attempt, confirmDelete, notice} from './notice.js';
@@ -114,6 +114,7 @@ function withRecord(cover, all) {
 
 // ---------- the pages ----------
 const NOTHING = 'No records yet. Put some in your Music folder, and they turn up here';
+const ASLEEP = 'The server dozed off to a slow song';  // it never answered, so nobody knows
 // what the web page can do: `fill` the screen with a picture, and make a `card` that does so when
 // you point at it
 let screen = null;
@@ -135,7 +136,9 @@ export function showMusic(tools) {
         'div', '', make('h1', '', 'Music'),
         make(
           'p', 'dim',
-          albums.length ? `${count(albums.length, 'album')}, ${count(songs.length, 'song')}` : NOTHING
+          albums.length ? `${count(albums.length, 'album')}, ${count(songs.length, 'song')}`
+            : version < 0 ? ASLEEP
+                          : NOTHING
         )
       ),
       ...(songs.length ? [button('main', 'New playlist', () => nameList())] : [])
@@ -168,10 +171,13 @@ export const albumTile = each =>
   tile(art('poster', each), each.title, each.artist, addressOf(each));
 
 // ---------- the web page: a record fills the screen, exactly like a movie ----------
-const fillWith = (album, own) => screen.fill(
-  'record-' + album.id, drawRecordScene(sceneFor(album)), own,
-  album.cover && 'api/sleeve?id=' + album.id
-);
+function fillWith(album, own) {
+  screen.fill(
+    'record-' + album.id, drawRecordScene(sceneFor(album)), own,
+    album.cover && 'api/sleeve?id=' + album.id
+  );
+  screen.settle?.();
+}
 const plays = all => Boolean(
   now && all.includes(now) && all.length >= queue.length && queue.every(song => all.includes(song))
 );
@@ -198,15 +204,15 @@ function recordStage(each) {
 
 /** Play. While these songs play it is Pause. */
 function playKnob(all, name = 'button go') {
-  const element =
-    withIcon(name + ' plays', 'play', 'Play', () => (plays(all) ? flip() : start(all, 0)));
+  const element = named(name + ' plays', [['play', 'Play'], ['pause', 'Pause']],
+      () => (plays(all) ? flip() : start(all, 0)));
   element.songs = all;
   return element;
 }
 
 function listStage(list) {
   const all = songsOf(list);
-  all.length ? fillWith(albumOf(all[0])) : screen.lonely('disco');
+  all.length ? fillWith(albumOf(all[0])) : (screen.lonely('disco'), screen.settle?.());
   return stageOf(
     plays(all) ? 'You can hear it from here' : 'Taped by you, with love', list.name,
     all.length ? [count(all.length, 'song'), total(all)].filter(Boolean).join('  \u00b7  ')
@@ -220,7 +226,15 @@ function listStage(list) {
   );
 }
 
+/** One line until the server answers. Then the page comes by itself. */
+export function asleep(line, {lonely, settle} = screen) {
+  lonely?.('disco');
+  settle?.();
+  byId('content').replaceChildren(make('section', 'stage', headline(line)));
+}
+
 function showWide() {
+  if (version < 0) return asleep(ASLEEP);
   if (!albums.length) return screen.empty('music');
   const recent = [
     ...new Set([...spins.map(id => albums.find(each => each.id === id)).filter(Boolean), ...albums])
@@ -789,10 +803,9 @@ function mark() {
     kick.textContent = plays(page.querySelector('.record-set').songs) ? 'You can hear it from here'
                                                                       : kick.dataset.still;
   }
-  document.querySelectorAll('.plays').forEach(each => {
-    const on = plays(each.songs) && !sound.paused, name = on ? 'Pause' : 'Play';
-    if (each.textContent !== name) each.replaceChildren(icon(name.toLowerCase()), name);
-  });
+  document.querySelectorAll('.plays').forEach(
+    each => each.show(plays(each.songs) && !sound.paused ? 1 : 0)
+  );
 }
 
 function flipped(event) {
@@ -830,6 +843,7 @@ setInterval(() => {
   lookAhead();
 }, 200);
 addEventListener('keydown', event => {
+  if (document.querySelector('#player, #wall')) return;  // the keys belong to the film
   if (large && event.key === 'Escape') return document.querySelector('.pop') ? closePop()
       : closeLarge();
   if (large && event.key === 'ArrowLeft' && !event.target.closest('input')) step(-1);

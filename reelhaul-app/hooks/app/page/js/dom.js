@@ -53,6 +53,9 @@ export function headline(text = '') {
   return title;
 }
 
+/** The titles of a page that was drawn just now have their size before anybody sees them. */
+export const fitTitles = () => all('#content h1.one-line').forEach(fitTitle);
+
 /** Another text in the same large title. */
 export function retitle(title, text) {
   if (title.textContent === text) return;

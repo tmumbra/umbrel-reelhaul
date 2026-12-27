@@ -81,13 +81,14 @@ function lookAt(parts) {
 
 /**
  * `parts` are the parts of the poster that may be shown: one, or three of a poster that is very
- * wide or very tall. The one with the clearest face wins.
+ * wide or very tall. The one with the clearest face wins. `sure`: nobody is there, so nobody is
+ * looked for.
  */
-onmessage = ({data: {id, parts, sharp, face, look, strict, film, W: w = 720, H: h = 1080}}) => {
+onmessage = ({data: {parts, sharp, face, sure, look, strict, film, W: w = 720, H: h = 1080}}) => {
   [W, H] = [w, h];
   if (look) return postMessage({act: lookAt(look)});
   let found = null, which = parts.length >> 1;
-  if (!face) parts.forEach((part, i) => {
+  if (!face && !sure) parts.forEach((part, i) => {
     const here = faceOn(part);
     if (!here || strict && here.sure < SURE) return;  // on a sleeve, a mountain is soon a face
     const [x, y, wide] = here.face;
@@ -117,5 +118,5 @@ onmessage = ({data: {id, parts, sharp, face, look, strict, film, W: w = 720, H: 
   const power = wide(near.map(each => each * each), 38);
   for (let i = 0; i < near.length; i++) shape[i] = (
       Math.tanh(near[i] / (Math.sqrt(Math.max(0, power[i])) + .035) * .62) + 1) * 127.5;
-  postMessage({id, shape, photo, which, face: found?.face}, [shape.buffer, photo.buffer]);
+  postMessage({shape, photo, which, face: found?.face}, [shape.buffer, photo.buffer]);
 };

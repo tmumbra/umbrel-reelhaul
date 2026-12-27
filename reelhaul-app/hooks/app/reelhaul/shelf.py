@@ -4,6 +4,7 @@ what could go when the disk fills up, and copies of the same film. Nothing here 
 by itself:
 each list ends in a button the user presses.
 """
+import functools
 import json
 import os
 import re
@@ -24,68 +25,76 @@ _LOW_SHARE, _LOW_BYTES = 0.08, 20e9
 _SETS = "sets.json"
 _sets = {}  # movie key -> {"at", "series", "films": [[title, year]]}
 _wake = threading.Event()
+_failed = {}  # movie key -> when Wikidata could not be asked about it
+_sorted, _sorting = {}, threading.Lock()  # the families, and the films they were made from
 
 
 # ---------- continue watching ----------
 def continuing():
     """Half-watched films and episodes, and the next episode of a show that is being watched. Newest
     first, at most 7 films and 7 shows, so that many films never push a show away.
-    What somebody let go stays away until it is watched again.
+    A title is here once, for what happened last with it. What somebody let go stays away until it
+    is watched again.
     """
     rows = {
-        "local:" + row["file"]: row
-        for row in catalog.at_home()
+        key: row
+        for key, row in catalog.by_key().items()
         if row["kind"] in ("movie", "tv") and not row["extra"]
     }
-    rows.update(
-        (row["key"], row)
-        for row in catalog.away()
-        if row["kind"] in ("movie", "tv") and not row["extra"]
-    )
     places = load("watching.json")
     seen = places.get("_seen", {})
-    found = []
+    events = [(when, key) for key, when in seen.items() if key in rows and key not in places]
     for key, place in places.items():
-        if key.startswith("_") or key not in rows:
-            continue
-        seconds, duration, when = place if isinstance(place, list) else (place, 0, 0)
-        found.append((when, _card(key, rows[key], seconds, duration)))
+        if key in rows:
+            events.append((_when(place), key))
     shows, called = {}, {}
     for key, row in rows.items():
         if row["kind"] == "tv":
             if row["title"] not in called:
                 called[row["title"]] = norm(row["title"])
             shows.setdefault(called[row["title"]], []).append((key, row))
-    showing = {row["title"] for _, row in found if row["kind"] == "tv"}
-    for key, when in sorted(seen.items(), key=lambda item: -item[1]):
-        row = rows.get(key)
-        if not row or row["kind"] != "tv" or row["title"] in showing:
+    gone, done, cards = load("letgo.json"), set(), []
+    for when, key in sorted(events, key=lambda event: -event[0]):
+        row = rows[key]
+        name = row["kind"], norm(row["title"]), row.get("year") if row["kind"] == "movie" else ""
+        if name in done:
             continue
-        showing.add(row["title"])
-        after = sorted(
-            (
-                (other_key, other)
-                for other_key, other in shows[called[row["title"]]]
-                if (other["season"], other["episode"]) > (row["season"], row["episode"])
-                and other_key not in seen
-            ),
-            key=lambda pair: (pair[1]["season"], pair[1]["episode"]),
-        )
-        if after:
-            found.append((when, dict(_card(*after[0], 0, 0), next=True)))
-    gone = load("letgo.json")
-    cards = [
-        card
-        for when, card in sorted(found, key=lambda pair: -pair[0])
-        if when > gone.get("%s:%s" % (card["kind"], card["title"]), -1)
-    ]
+        done.add(name)
+        if when <= gone.get("%s:%s" % (row["kind"], row["title"]), -1):
+            continue
+        if key in places:
+            cards.append(_card(key, row, places[key]))
+        elif row["kind"] == "tv":
+            after = [
+                pair
+                for pair in shows[name[1]]
+                if _number(pair[1]) > _number(row) and pair[0] not in seen
+            ]
+            if after:
+                key, row = min(after, key=lambda pair: _number(pair[1]))
+                cards.append(dict(_card(key, row, places.get(key, 0)), next=True))
+                continue
+            # the last one is seen, but somebody else is still in the middle of an earlier one
+            left = [pair for pair in shows[name[1]] if pair[0] in places]
+            if left:
+                key, row = max(left, key=lambda pair: _when(places[pair[0]]))
+                cards.append(_card(key, row, places[key]))
     movies, shows = (
         [card for card in cards if card["kind"] == kind][:7] for kind in ("movie", "tv")
     )
     return [card for card in cards if card in movies or card in shows]
 
 
-def _card(key, row, seconds, duration):
+def _when(place):
+    return place[2] if isinstance(place, list) else 0
+
+
+def _number(row):
+    return row["season"], row["episode"]
+
+
+def _card(key, row, place):
+    seconds, duration = place[:2] if isinstance(place, list) else (place, 0)
     return {"key": key, "title": row["title"], "year": row.get("year", ""), "kind": row["kind"],
             "season": row["season"], "episode": row["episode"], "at": seconds, "duration": duration}
 
@@ -310,15 +319,21 @@ def copies():
 # ---------- complete the set ----------
 def sets():
     """Film series with a part missing: {series, have, missing: [{title, year}]}."""
+    films = [
+        row for row in catalog.at_home() if row["kind"] == "movie" and not row["extra"]
+    ]
+    keys = {movie_key("%s (%s)" % (row["title"], row["year"])) for row in films}
+    # a film may be dated a year earlier or later elsewhere
     have = {
-        movie_key("%s (%s)" % (row["title"], row["year"]))
-        for row in catalog.at_home()
-        if row["kind"] == "movie" and not row["extra"]
+        (norm(row["title"]), int(row["year"]) + step)
+        for row in films
+        if str(row["year"]).isdigit()
+        for step in (-1, 0, 1)
     }
     with lock:
         waited = {norm(wish["title"]) for wish in wishes.values() if wish["kind"] == "movie"}
         known = {
-            key: dict(value) for key, value in _sets.items() if key in have and value.get("series")
+            key: dict(value) for key, value in _sets.items() if key in keys and value.get("series")
         }
     found = {}
     for value in known.values():
@@ -327,9 +342,9 @@ def sets():
         gone = [
             {"title": title, "year": year}
             for title, year in value["films"]
-            if movie_key("%s (%s)" % (title, year)) not in have
+            if year
+            and (norm(title), int(year)) not in have
             and norm(title) not in waited
-            and year
             and int(year) <= time.gmtime().tm_year
         ]
         if gone and len(gone) < len(value["films"]):
@@ -353,83 +368,158 @@ _NUMBER = re.compile(
 
 def families():
     """{"movie:Some Saga 2:1999": "Some Saga"}: films that belong together, when two or more of them
-    are here. One poster stands for all of them.
-
-    Wikidata knows it best. Until it was asked, the names tell: "Some Saga" and "Some Saga 2", or
-    "Some Long Saga The Start" and "Some Long Saga The End".
+    are here. One poster stands for all of them. It is only worked out again when something changed,
+    and once when many screens ask at the same moment.
     """
-    films = {}
-    for row in catalog.at_home() + catalog.away():
-        if row["kind"] == "movie" and not row.get("extra"):
-            films.setdefault(
-                "movie:%s:%s" % (row["title"], row.get("year") or ""),
-                (row["title"], movie_key("%s (%s)" % (row["title"], row.get("year") or ""))),
-            )
-    with lock:
-        known = {key: value.get("series", "") for key, value in _sets.items()}
-    groups = {}
-    for name, (title, key) in films.items():
-        if known.get(key):
-            groups.setdefault(
-                norm(_KIND_OF_SET.sub("", known[key])),
-                {"called": _KIND_OF_SET.sub("", known[key]), "films": set()},
-            )["films"].add(name)
-    for name, (title, key) in films.items():
-        for stem in _stems(
-            title, [other for each, (other, _) in films.items() if each != name], sure=key in known
-        ):
-            group = groups.setdefault(norm(stem), {"called": stem, "films": set()})
-            if not any(name in other["films"] for other in groups.values()):
-                group["films"].add(name)
-            break
-    groups = {called: group for called, group in groups.items() if len(group["films"]) > 1}
+    films = {
+        "movie:%s:%s" % (row["title"], row.get("year") or ""): (row["title"], row.get("year") or "")
+        for row in catalog.at_home() + catalog.away()
+        if row["kind"] == "movie" and not row.get("extra")
+    }
+    with _sorting:
+        with lock:
+            known = {
+                key: (each.get("series", ""), each.get("alone")) for key, each in _sets.items()
+            }
+        if _sorted.get("from") != (films, known):
+            _sorted.update({"from": (films, known), "families": _families(films, known)})
+        return _sorted["families"]
+
+
+def _families(films, known):
+    """Wikidata knows it best. Where it does not know a film, or puts it elsewhere, the names tell:
+    "Some Saga" and "Some Saga 2", or "Some Long Saga The Start" and "Some Long Saga The End".
+    """
+    groups = {}  # its name in one word -> {"called", "films", "sure": Wikidata says so}
+    alone, own = set(), set()
+    for name, (title, year) in films.items():
+        series, no_series = known.get(movie_key("%s (%s)" % (title, year)), ("", False))
+        called = _KIND_OF_SET.sub("", series)
+        words = _words(called)
+        if no_series:
+            alone.add(name)
+        if words:
+            group = groups.setdefault(_joined(words), {"called": called, "films": set()})
+            group.update(sure=True)
+            group["films"].add(name)
+            if _joined(words) in _begins(title):
+                own.add(name)  # the series has the name of the film
+    for key in [key for key, group in groups.items() if len(group["films"]) < 2]:
+        if not groups[key]["films"] <= own:
+            del groups[key]
     placed = {name for group in groups.values() for name in group["films"]}
-    # "Some Saga With a Vengeance" belongs to "Some Saga" and "Some Saga 2"
-    for name, (title, key) in films.items():
-        for group in groups.values() if name not in placed and key not in known else ():
+    for name, stem in _stems(films, placed, alone).items():
+        group = groups.setdefault(
+            _joined(_words(stem)), {"called": stem, "films": set(), "sure": False}
+        )
+        group["films"].add(name)
+    # "Some Saga and the Long End" and its second part belong to "Some Saga"
+    for key in sorted(groups, key=len):
+        group = groups[key]
+        for begin in _begins(group["called"])[:-1]:
+            wide = groups.get(begin)
             if (
-                len(group["called"].split()) > 1
-                and title.lower().startswith(group["called"].lower() + " ")
+                wide
+                and _tells(wide["called"])
+                and (wide["sure"] or not group["sure"] or len(wide["films"]) > 1)
             ):
+                wide["films"] |= groups.pop(key)["films"]
+                break
+    # and so does "Some Saga With a Vengeance"
+    home = {name: key for key, group in groups.items() for name in group["films"]}
+    for name, (title, _) in films.items():
+        for begin in _begins(title):
+            group = groups.get(begin)
+            if not group or home.get(name) == begin:
+                continue
+            if (
+                name not in own and _tells(group["called"])
+                or name not in home
+                and name not in alone
+                and len(group["films"]) > 1
+                and len(group["called"].split()) > 1
+            ):
+                if name in home:
+                    groups[home[name]]["films"].discard(name)
                 group["films"].add(name)
                 break
-    return {name: group["called"] for group in groups.values() for name in group["films"]}
+    return {
+        name: group["called"]
+        for group in groups.values()
+        for name in group["films"]
+        if len(group["films"]) > 1
+    }
 
 
-def _stems(title, others, sure):
-    """What this title shares with another one. `sure`: Wikidata was asked and knows no series, so
-    only a number counts.
+@functools.lru_cache(4096)
+def _words(title):
+    """((word, whether it says something), ...), without the article in front. "Spider-Man" is two
+    words that both do.
     """
-    bare = _NUMBER.split(title, 1)[0].strip()
-    for other in others:
-        if (
-            bare
-            and norm(bare) == norm(_NUMBER.split(other, 1)[0])
-            and norm(title) != norm(other)
-            and (bare != title or _NUMBER.search(other))
-        ):
-            yield bare
-    if sure:
-        return
-    words = title.replace(":", " ").split()
-    best = 0
-    for other in others:
-        same = 0
-        for one, two in zip(words, other.replace(":", " ").split()):
-            if norm(one) != norm(two):
+    found = []
+    for chunk in re.split(r"[\s:]+", title.replace("&", "and")):
+        parts = [part for part in map(norm, re.split("[-\u2013]", chunk)) if part]
+        tells = [part not in _LITTLE for part in parts]
+        found += [(part, any(tells)) for part in parts]
+    return tuple(found[len(found) > 1 and found[0][0] in ("the", "a", "an"):])
+
+
+def _joined(words):
+    return "".join(word for word, _ in words)
+
+
+def _begins(title):
+    """The beginnings of a title, each in one word: "some", "somelong", "somelongsaga"."""
+    words = _words(title)
+    return [_joined(words[:end]) for end in range(1, len(words) + 1)]
+
+
+def _tells(called):
+    """One word that many films begin with is no family."""
+    return sum(tells for _, tells in _words(called)) > 1
+
+
+def _stems(films, placed, alone):
+    """{film: what its title shares with another one}. Of a film that is `alone`, because Wikidata
+    knows it and no series of it, only a number or a film nobody knows says otherwise.
+    """
+    numbers, shared, found = {}, {}, {}
+    for name, (title, _) in films.items():
+        bare = _NUMBER.split(title, 1)[0].strip()
+        numbers.setdefault(_joined(_words(bare)), {}).setdefault(norm(title), bare != title)
+        for begin in _begins(title):
+            whole, open_to = shared.setdefault(begin, (set(), set()))
+            whole.add(_joined(_words(title)))
+            if name not in alone and name not in placed:
+                open_to.add(_joined(_words(title)))
+    for name, (title, _) in films.items():
+        if name in placed:
+            continue
+        bare = _NUMBER.split(title, 1)[0].strip()
+        same = numbers[_joined(_words(bare))]
+        if bare and len(same) > 1 and (bare != title or any(same.values())):
+            found[name] = bare
+            continue
+        words = _words(title)
+        for end in range(len(words), 0, -1):
+            others = shared[_joined(words[:end])][name in alone] - {_joined(words)}
+            if others:
+                while end and not words[end - 1][1]:
+                    end -= 1
+                if sum(tells for _, tells in words[:end]) > 1:
+                    found[name] = _beginning(title, end)
                 break
-            same += 1
-        if (
-            same < len(words)
-            and len(
-                [word for word in words[:same] if word.lower() not in _LITTLE and norm(word)]
-            ) > 1
-        ):
-            best = max(best, same)
-    while best and words[best - 1].lower() in _LITTLE:
-        best -= 1
-    if best:
-        yield " ".join(words[:best]).strip(" -")
+    return found
+
+
+def _beginning(title, end):
+    """The first words of a title as they are written, the article in front not counted."""
+    title = title.replace(":", " ")
+    return next(
+        re.sub(r"\s+", " ", title[:at.start()]).strip(" -\u2013")
+        for at in re.finditer(r"[\s\u2013-]+|$", title)
+        if len(_words(title[:at.start()])) >= end
+    )
 
 
 def worker():
@@ -451,28 +541,41 @@ def _look_one():
         if row["kind"] != "movie" or row.get("extra") or not row.get("year"):
             continue
         key = movie_key("%s (%s)" % (row["title"], row["year"]))
-        if time.time() - _sets.get(key, {}).get("at", 0) < 30 * 86400:
+        now = time.time()
+        if (
+            now - _sets.get(key, {}).get("at", 0) < 30 * 86400
+            or now - _failed.get(key, 0) < 3600
+        ):
             continue
         try:
-            series, films = _series_of(row["title"], row["year"])
-        except (Problem, OSError, ValueError, KeyError):
-            return  # no connection: the next look tries again
+            found = _series_of(row["title"], row["year"])
+        except (Problem, OSError):
+            _failed[key] = now  # no connection, or only not for this one: the others go first
+            return
+        except Exception:  # an answer nobody understands
+            traceback.print_exc()
+            found = None
+        series, films = found or ("", [])
         with lock:
-            _sets[key] = {"at": time.time(), "series": series, "films": films}
+            _sets[key] = {
+                "at": now, "series": series, "films": films, "alone": bool(found) and not series
+            }
             save(_SETS, _sets)
         return
 
 
 def _series_of(title, year):
-    """("Series name", [[title, year], ...]) of the series this film is part of, or ("", [])."""
+    """("Series name", [[title, year], ...]) of the series this film is part of, ("", []) when it is
+    part of none, or None when nobody knows.
+    """
     film = titles.film_entity(title, year)
-    series = (
-        [titles._value(claim).get("id") for claim in film.get("claims", {}).get("P179", [])]
-        if film
-        else []
-    )
-    if not series or not series[0]:
+    if not film:
+        return None
+    series = [titles._value(claim).get("id") for claim in film.get("claims", {}).get("P179", [])]
+    if not series:
         return "", []
+    if not series[0]:
+        return None
     whole = titles.entities([series[0]]).get(series[0], {})
     parts = [titles._value(claim).get("id") for claim in whole.get("claims", {}).get("P527", [])]
     films = []
@@ -486,7 +589,7 @@ def _series_of(title, year):
         if name and dates:
             films.append([name, str(time.gmtime(dates[0]).tm_year)])
     name = titles.label(whole)
-    return (name, sorted(films, key=lambda each: each[1])) if name and len(films) > 1 else ("", [])
+    return (name, sorted(films, key=lambda each: each[1])) if name and len(films) > 1 else None
 
 
 def complete(series):
@@ -526,8 +629,3 @@ def _tell_emby(key):
             )
     except (Problem, ValueError, KeyError, TypeError, OSError):
         pass  # the user can still mark it in Emby
-
-
-def seen_anywhere(key):
-    """Watched in Reelhaul, or by someone in Emby."""
-    return watch.seen(key) or bool(emby.watched_by(key[6:]))

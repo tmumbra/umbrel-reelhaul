@@ -28,9 +28,12 @@ async function request(path, options) {
   return data;
 }
 
-export const getFiles = () => request('api/files');
+/** A server that says nothing for this long is asleep. */
+const soon = seconds => ({signal: AbortSignal.timeout?.(seconds * 1000)});
 
-export async function getStatus() { await showStatus(await request('api/status')); }
+export const getFiles = () => request('api/files', soon(60));
+
+export async function getStatus() { await showStatus(await request('api/status', soon(20))); }
 
 export async function send(action, body = {}) {
   const headers = {'Content-Type': 'application/json', 'X-Reelhaul': '1'};

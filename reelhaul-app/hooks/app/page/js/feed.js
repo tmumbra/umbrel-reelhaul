@@ -29,7 +29,7 @@ function kindOf(start) {
  */
 export function feed(video, address, broken) {
   const media = new MediaSource(), base = address.slice(0, address.lastIndexOf('/') + 1),
-        it = {end: 0, stop: () => (stopped = true)};
+        source = URL.createObjectURL(media), it = {end: 0, stop: () => (stopped = true)};
   let stopped = false, parts = [], whole = false;
   const load = async name => {
     const answer = await fetch(base + name, {cache: 'no-store'});
@@ -46,6 +46,7 @@ export function feed(video, address, broken) {
   };
   const run = async () => {
     await new Promise(done => media.addEventListener('sourceopen', done, {once: true}));
+    URL.revokeObjectURL(source);  // the video has it now
     await list();
     const start = new Uint8Array(await (await load('init.mp4')).arrayBuffer()),
         kind = kindOf(start);
@@ -84,7 +85,7 @@ export function feed(video, address, broken) {
       await wait(250);
     }
   };
-  video.src = URL.createObjectURL(media);
+  video.src = source;
   run().catch(() => !stopped && broken());
   return it;
 }

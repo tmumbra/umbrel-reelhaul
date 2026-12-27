@@ -42,10 +42,13 @@ _SAFE = re.compile(
 _STILLS = {"mjpeg", "png", "gif", "bmp", "webp", "tiff"}
 _PLAYS = {"h264", "hevc"}  # what Apple's player shows on every Apple silicon Mac, iPad and Apple TV
 _DONE = 0.92  # past this part of a film, it counts as watched
+_CREDITS = 0.8  # and so it does when its last names begin, if that is after this part of it
+_AGAIN = 0.05, 180  # whoever saw it watches it again after this part of it, or these seconds
 
 _MOST = 5       # screens in one home that watch different films at the same time
 _PATIENT = 90   # seconds that a film waits, ready, for somebody to press Play
 _IDLE = 600     # seconds after which a film that nobody asks for counts as left
+_PAUSE = 86400  # the same for a film that goes out as it is: waiting costs nothing
 # the same, when somebody else waits for a place. Whoever comes back gets the film again by itself
 _QUIET = 20
 
@@ -147,6 +150,8 @@ def start(
                     "texts": None,
                     "used": time.time(),
                     "viewers": 0,
+                    "key": key,
+                    "chapters": found.get("chapters", ()),
                 }
                 if not os.path.exists(os.path.join(folder, "done")):
                     now["process"] = _package(path, found, folder, chosen, convert)
@@ -266,7 +271,7 @@ def _as_it_is(key, path, found, chosen, at):
         )
         now.update(
             used=time.time(), viewers=now["viewers"] + 1, path=path, name=_name_of(key), key=key,
-            torn=is_torn(path)
+            torn=is_torn(path), direct=True, chapters=found.get("chapters", ())
         )
         save_texts(folder, _texts(path, found, folder, now))
         _forget_strays()
@@ -286,6 +291,12 @@ def _busy():
     return sum(bool("asked" in now or now.get("process")) for now in _open.values())
 
 
+def _is_left(now, patience=_IDLE):
+    """Nobody watches it any more."""
+    quiet = time.time() - now["used"]
+    return now["viewers"] < 1 or quiet > (_PAUSE if now.get("direct") else patience)
+
+
 def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None, ears=()):
     """The film from this moment on, made just ahead of the viewer."""
     os.makedirs(CACHE, exist_ok=True)
@@ -293,10 +304,7 @@ def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None, 
     change = convert or not _is_usual(video, ears)
     with _lock:
         for number, now in list(_open.items()):
-            if (
-                now["viewers"] < 1
-                or time.time() - now["used"] > (45 if change and now.get("heavy") else _IDLE)
-            ):
+            if _is_left(now, 45 if change and now.get("heavy") else _IDLE):
                 _end(number)
         _forget_strays()
         quiet = sorted(
@@ -330,6 +338,7 @@ def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None, 
             "screen": screen,
             "ears": ears,
             "torn": is_torn(path),
+            "chapters": found.get("chapters", ()),
         }
     try:
         texts = _texts(path, found, folder, now, key)
@@ -556,36 +565,123 @@ def note(key, seconds, duration):
         or not isinstance(duration, (int, float))
     ):
         raise Problem("Bad request")
-    for now in list(_open.values()):
-        if now.get("key") == key:
-            # a screen that plays says so now and then, also when it has plenty in store
-            now["used"] = time.time()
-    # nobody has seen the end of a film that stops halfway
-    if not (
-        duration > 0
-        and seconds / duration > _DONE
-        and any(now.get("key") == key and now.get("torn") for now in list(_open.values()))
-    ):
-        with lock:
-            _note(key, seconds, duration)
+    playing = [now for now in list(_open.values()) if now.get("key") == key]
+    row = _row(key)
+    if not playing and not row:
+        raise Problem("This video is gone. Reelhaul will look again.")
+    for now in playing:
+        # a screen that plays says so now and then, also when it has plenty in store
+        now["used"] = time.time()
     from . import homework
-    return {"skip": homework.skip(key)}  # it may have been found since the film began
+    # it may have been found since the film began
+    skip = homework.skip(key, playing[0].get("chapters", ()) if playing else ())
+    done = duration > 0 and seconds > _end_of(duration, skip)
+    # nobody has seen the end of a film that stops halfway
+    if not done or not any(now.get("torn") for now in playing):
+        with lock:
+            _note(key, seconds, duration, done, _who(row))
+    return {"skip": skip}
 
 
-def _note(key, seconds, duration):
+def _end_of(duration, skip):
+    """The second after which a film counts as watched."""
+    names = [part["from"] for part in skip if part["what"] == "end"]
+    return min([duration * _DONE] + [at for at in names if at >= duration * _CREDITS])
+
+
+def _note(key, seconds, duration, done, who):
     places = load("watching.json")
-    if duration > 0 and seconds / duration > _DONE:
+    if who:
+        places.setdefault("_who", {})[key] = who
+    if done:
         places.pop(key, None)
         first = key not in places.get("_seen", {})
         places.setdefault("_seen", {})[key] = time.time()
         if first:
             from . import shelf
             shelf.tell_emby(key)
-    elif seconds > 30:
+    elif seconds > (
+        max(duration * _AGAIN[0], _AGAIN[1]) if key in places.get("_seen", {}) else 30
+    ):
         places[key] = [round(seconds), round(duration), round(time.time())]
         # whoever watches it again is in the middle of it, on every screen
         places.get("_seen", {}).pop(key, None)
     save("watching.json", places)
+
+
+def _row(key):
+    return videos.get(key) or next(
+        (row for row in catalog.at_home() if "local:" + row["file"] == key), None
+    )
+
+
+def _who(row):
+    """What a file holds, whatever it is called. None when that is not certain."""
+    if (
+        not row
+        or row.get("kind") not in ("movie", "tv")
+        or row.get("extra")
+        or row["kind"] == "tv" and not row.get("episode")
+    ):
+        return None
+    return [
+        row["kind"], norm(row["title"]), str(row.get("year") or ""), row.get("season") or 0,
+        row.get("episode") or 0
+    ]
+
+
+def follow():
+    """A film that got another name, came home from Put.io or was replaced by a better copy keeps
+    its place and its mark. What is nowhere now stays as it is: its disk may come back.
+    """
+    here, called, undated, twins = set(), {}, {}, set()
+    for row in catalog.marked() + catalog.away():
+        if not row.get("worse"):
+            key, who = row.get("key") or "local:" + row["file"], _who(row)
+            here.add(key)
+            if who and tuple(who) in called:
+                twins.add(tuple(who))  # two parts of one film: nobody can say which is which
+            if who:
+                called.setdefault(tuple(who), key)
+                undated.setdefault((who[0], who[1], *who[3:]), set()).add((who[2], key))
+    who_of = {key: list(who) for who, key in called.items() if who not in twins}
+    with lock:
+        places = load("watching.json")
+        known, seen = places.setdefault("_who", {}), places.setdefault("_seen", {})
+        before = json.dumps(places)
+        for key in [key for key in {**places, **seen} if not key.startswith("_")]:
+            if key in here:
+                if key in who_of:
+                    known[key] = who_of[key]
+                else:
+                    known.pop(key, None)
+                continue
+            who = known.get(key, ())
+            new = called.get(tuple(who))
+            if who and not new:  # one of the two names may not tell the year
+                same = undated.get((who[0], who[1], *who[3:]), set())
+                if len(same) == 1:
+                    [(year, one)] = same
+                    new = one if not (year and who[2]) else None
+            if new:
+                _move(places, seen, key, new)
+                known[new] = known.pop(key)
+        if json.dumps(places) != before:
+            save("watching.json", places)
+
+
+def _move(places, seen, key, new):
+    """Of two files with the same film, what happened last counts."""
+    events = []
+    for each in (key, new):
+        if each in places:
+            place = places.pop(each)
+            events.append((place[2] if isinstance(place, list) else 0, places, place))
+        if each in seen:
+            when = seen.pop(each)
+            events.append((when, seen, when))
+    _, kept, value = max(events, key=lambda event: event[0])
+    kept[new] = value
 
 
 def seen(key):
@@ -1000,7 +1096,7 @@ def _make_room(path, wanted):
     begun.
     """
     for number, now in list(_open.items()):
-        if now["viewers"] < 1 or time.time() - now["used"] > _IDLE:
+        if _is_left(now):
             _end(number)
     if _busy() >= _MOST:
         raise Problem("%d screens are watching already. Stop one of them first." % _MOST)

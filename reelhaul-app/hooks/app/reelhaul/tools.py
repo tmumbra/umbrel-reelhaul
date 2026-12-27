@@ -89,6 +89,10 @@ def _follow(programs):
                 _obey(switch, launch)
             except Exception:  # one program that does not start must not hold up the other
                 traceback.print_exc()
+        try:
+            _stay_awake()
+        except Exception:
+            traceback.print_exc()
         time.sleep(.5)
 
 
@@ -107,6 +111,27 @@ def _obey(switch, launch):
             process.terminate()
             _end(process)
             del _running[switch]
+
+
+def _stay_awake():
+    """The Mac does not fall asleep while a film goes from here to a screen."""
+    from . import watch  # it needs this file first
+    watching = watch.busy()
+    with _lock:
+        helper = _running.get("awake")
+        if watching and not _leaving.is_set() and (not helper or helper.poll() is not None):
+            _running["awake"] = _caffeinate(os.getpid())
+        elif helper and not watching:
+            helper.terminate()
+            _end(helper)
+            del _running["awake"]
+
+
+def _caffeinate(number):
+    """No sleep as long as this program runs. The helper ends together with it."""
+    return subprocess.Popen(
+        ["/usr/bin/caffeinate", "-i", "-w", str(number)], stdin=subprocess.DEVNULL
+    )
 
 
 def _end(process):
@@ -145,10 +170,7 @@ def _engine(port):
     process = _launch(
         [os.path.join(DIR, "transmission-daemon"), "--foreground", "--config-dir", folder]
     )
-    # The Mac stays awake while something downloads. This helper ends together with the program.
-    subprocess.Popen(
-        ["/usr/bin/caffeinate", "-i", "-w", str(process.pid)], stdin=subprocess.DEVNULL
-    )
+    _caffeinate(process.pid)  # the Mac stays awake while something downloads
     return process
 
 

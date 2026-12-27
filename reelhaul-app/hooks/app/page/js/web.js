@@ -6,8 +6,10 @@ import {getStatus, onStatus, send} from './api.js';
 import {icon} from './art.js';
 import {startArrows} from './arrows.js';
 import {awake, beckon, startAlive} from './alive.js';
-import {all, button, byId, count, headline, make, onEnd} from './dom.js';
-import {again as renew, audition, faceOf, glow, printed, speaks, startHolo, warm} from './holo.js';
+import {all, button, byId, count, fitTitles, headline, make, onEnd} from './dom.js';
+import {
+  again as renew, audition, faceOf, glow, glowLight, printed, speaks, startHolo, warm
+} from './holo.js';
 import {mark} from './loom.js';
 import {
   books,
@@ -40,8 +42,8 @@ const PAGES = {
   movie: {name: 'Movies', show: () => showAll('movie')},
   tv: {name: 'TV shows', show: () => showAll('tv')},
   live: {name: 'Streams', show: showStreams},
-  music: {name: 'Music', show: () => showMusic({fill, lonely, empty, card})},
-  books: {name: 'Audiobooks', show: () => showBooks({fill, empty, card})},
+  music: {name: 'Music', show: () => showMusic({fill, lonely, empty, card, settle})},
+  books: {name: 'Audiobooks', show: () => showBooks({fill, lonely, empty, card, settle})},
 };
 let last = 'home', letGo = new Map(), halves = [], places = {}, done = new Set(), mine = [],
     taste = {kinds: {}, faces: {}}, cameFrom = 'home';
@@ -174,6 +176,7 @@ const postersOf = entry =>
    posterOf(entry)];
 // the best close-up out of the film. It comes before the poster: no letters are in the way there
 const starOf = entry => taste.stars?.[nameOf(entry)];
+const shotsOf = entry => (starOf(entry) ? ['api/shot?id=' + starOf(entry)[0]] : []);
 /** These have no poster. Until a picture out of the film is chosen, their drawing stands in. */
 const plain = new Set();
 const drawnOf = ({title}) => printed(scene(title, 1600, 0));
@@ -238,9 +241,8 @@ function nobody(entry, sure) {
 }
 
 /** The film behind the page, or on a page full of posters only the light. */
-const LIGHT = {id: 'light', pictures: [''], sure: true, light: true};
 const alive = (entry, at_once) =>
-  (lonely(), glow(entry ? filmOf(entry) : LIGHT, at_once, !at_once));
+  (lonely(), entry ? glow(filmOf(entry), at_once, !at_once) : glowLight());
 
 /**
  * The app on the Mac can find a face on a poster. A browser takes what a Mac or an Apple TV found
@@ -331,7 +333,8 @@ function edge() {
 }
 // before anybody sees it, and once more when the letters have their size
 const settle = () =>
-  (queueMicrotask(edge), requestAnimationFrame(() => requestAnimationFrame(edge)));
+  (queueMicrotask(() => (fitTitles(), edge())),
+   requestAnimationFrame(() => requestAnimationFrame(edge)));
 
 /**
  * A card. Point at it, and its title takes the screen; press it, and its page opens. An episode
@@ -383,10 +386,12 @@ function facts(entry, line, tale) {
     (line.textContent = [...known, genres.join(', ')].filter(Boolean).join('  \u00b7  '));
   write([]);
   tale.classList.add('waiting');
+  const began = performance.now();
   tell(file.key).then(({story = '', genres = []}) => {
     write(genres);
     tale.textContent = story;
-    tale.classList.remove('waiting');
+    // the words are on the screen already when it is late, and they stay where they are
+    tale.classList.toggle('waiting', performance.now() - began > 600);
     settle();
     if (tale.scrollHeight > tale.clientHeight + 3) wholeStory(tale);
   });
@@ -441,6 +446,8 @@ function plan(entry) {
 }
 
 /** The words over the big picture. On the title's own page there is no button to that page. */
+let redrawn = false;  // the same page once more, so nothing may move
+const opened = new Map();  // the season that somebody chose on the page of a show
 function stage(entry, own = false) {
   if (entry.set) return setStage(entry, own);
   const {title, kick, press, address, next, place} = plan(entry);
@@ -462,7 +469,7 @@ function stage(entry, own = false) {
       ])
     )
   );
-  if (own) {
+  if (own && !redrawn) {
     // the words come together with their story, so nothing moves up or down afterwards. They do not
     // wait long
     scene.classList.add('hush');
@@ -565,11 +572,16 @@ function saver(entry) {
     look();
     await send('list', {id, on}).catch(() => {});
   });
+  // both lie on each other, so the button is always as wide
+  const say = make('span', 'both'),
+        names = ['+ Save it for Sunday', 'Saved for Sunday'].map(name => make('span', '', name));
   const look = () => {
     const on = mine.includes(id);
-    element.replaceChildren(on ? 'Saved for Sunday' : '+ Save it for Sunday');
+    names.forEach((name, i) => name.toggleAttribute('data-off', i !== Number(on)));
     element.setAttribute('aria-pressed', on);
   };
+  say.append(...names);
+  element.append(say);
   look();
   return element;
 }
@@ -585,7 +597,7 @@ function barOn(picture, file) {
 
 // ---------- pages ----------
 function showHome() {
-  bookTools({fill, empty, card});
+  bookTools({fill, lonely, empty, card, settle});
   const films = titles('movie'), shows = titles('tv'), known = [...films, ...shows],
         taken = new Set();
   if (!known.length && !books.length && !odd().length) return empty('home');
@@ -677,16 +689,18 @@ function newest(list) {
     .map(([, , entry]) => entry);
 }
 
-const goingOn = known =>
-  halves
-    .map(
-      half => [half, known.find(entry => entry.title === half.title && entry.kind === half.kind)]
-    )
-    .filter(pair => pair[1])
-    .slice(0, 4);
+/** The unfinished ones, the newest first. Many films never push the newest show away. */
+function goingOn(known) {
+  const entryOf = ({title, kind}) =>
+    known.find(entry => entry.title === title && entry.kind === kind);
+  const all = halves.map(half => [half, entryOf(half)]).filter(pair => pair[1]),
+        four = all.slice(0, 4), show = all.find(([{kind}]) => kind === 'tv');
+  return show && !four.includes(show) ? [...four.slice(0, 3), show] : four;
+}
 /** Something half-watched: its wide picture, how far it is, and what is left. */
 function goOnTile(half, entry, point = () => {}) {
-  const picture = wide('cover wide full', half.title, null, true), place = placeOf(half);
+  const picture = wide('cover wide full', half.title, null, true, shotsOf(entry)),
+        place = placeOf(half);
   barOn(picture, half);
   const tile = card(
     pageOf(half), picture, half.title,
@@ -728,20 +742,20 @@ function freshTile(entry, point) {
   const shown = entry.set ? newest(entry.set)[0] : entry;
   const tile = card(
     entry.set ? setPage(entry) : pageOf(entry),
-    wide('cover wide full', shown.title, inOrder(playable(shown))[0], true), entry.title,
+    wide('cover wide full', shown.title, inOrder(playable(shown))[0], true, shotsOf(shown)),
+    entry.title,
     entry.set ? count(entry.set.length, 'film') : about(entry), point
   );
   tile.dataset.film = entry.set ? 'set:' + entry.title : nameOf(entry);
   return tile;
 }
 
-/** A folder: the small posters of its first films, and how many there are. */
+/** A folder: the posters of its first films, one behind the other. The first film lies on top. */
 function folderTile(entry) {
-  const {title, set} = entry, two = set.length === 2;
+  const {title, set} = entry;
   const box = make(
-    'span', 'cover poster tall family' + (two ? ' two' : ''),
-    ...set.slice(0, two ? 2 : 3).map(each => cover('poster', each.title, each.files, each)),
-    make('span', 'many', make('strong', '', String(set.length)), make('span', '', 'films'))
+    'span', 'cover poster tall family' + (set.length === 2 ? ' two' : ''),
+    ...set.slice(0, 3).map(each => cover('poster', each.title, each.files, each))
   );
   const tile = card(setPage(entry), box, title, '', () => {});
   tile.classList.add('alone');
@@ -859,12 +873,13 @@ function showOne(title, kind) {
   };
   const seasonName = season => (season ? `Season ${season}` : 'Specials');
   const showSeason = season => {
+    opened.set(title, season);
     [...tabs.children].forEach((tab, i) => tab.setAttribute('aria-pressed', seasons[i] === season));
     grid.replaceChildren(...files.filter(file => file.season === season).map(one));
   };
   if (kind === 'tv') {  // it opens on the season you are in
     tabs.append(...seasons.map(season => button('', seasonName(season), () => showSeason(season))));
-    showSeason(now.season);
+    showSeason(redrawn && seasons.includes(opened.get(title)) ? opened.get(title) : now.season);
   }
   const others = newest(titles(kind)).filter(each => each.title !== title),
         alike = taste.kinds[nameOf(entry)] || [], family = taste.families?.[nameOf(entry)],
@@ -999,6 +1014,7 @@ function sendHome(url) {
   return make('div', 'magnet', line, go);
 }
 
+const PATIENCE = 600;  // for an answer that is nearly always there at once
 async function showStreams() {
   const place = make('div');
   let asked = 0;
@@ -1026,9 +1042,11 @@ async function showStreams() {
     else onEnd(row);
   });
   const load = async () => {
-    const number = ++asked, found = await send('live', {query: '', group: '', skip: 0})
-        .catch(() => ({channels: [], all: 0}));
+    const number = ++asked,
+          found = await send('live', {query: '', group: '', skip: 0}).catch(() => null);
     if (number !== asked || !place.isConnected) return;
+    if (!found) return place.replaceChildren(
+        make('p', 'dim', 'The antenna fell off the roof. Jiggle it'));
     if (!found.channels.length) return empty('live');
     byId('content').querySelector('.head .dim').textContent = count(found.all, 'stream');
     byId('eyes').hidden = !found.all;
@@ -1040,8 +1058,12 @@ async function showStreams() {
   const eyes = button('', 'Four eyes', () => (location.hash = '#four'));
   eyes.id = 'eyes';
   eyes.hidden = true;
-  byId('content').replaceChildren(head('Streams', ' ', eyes), place);
-  load();
+  // without a stream the lighthouse comes, and it needs no other page before it
+  const top = head('Streams', ' ', eyes), show = () => (top.style.visibility = '');
+  top.style.visibility = 'hidden';
+  byId('content').replaceChildren(top, place);
+  setTimeout(show, PATIENCE);
+  load().then(show);
 }
 
 // ---------- the menu on top ----------
@@ -1153,7 +1175,7 @@ function drawTop() {
   const measure = () => document.documentElement.style.setProperty(
     '--u', `${document.documentElement.clientWidth / 1920}px`
   );
-  addEventListener('resize', () => (measure(), settle()));
+  new ResizeObserver(() => (measure(), settle())).observe(document.documentElement);
   measure();
   byId('top').querySelector('.logo').onclick = spin;
   startSpin(() => [...titles('movie'), ...titles('tv')]
@@ -1176,6 +1198,8 @@ function drawTop() {
  * already.
  */
 let goal = 0, before = null;
+for (const by of ['wheel', 'touchmove', 'pointerdown'])
+  addEventListener(by, () => requestAnimationFrame(() => (goal = scrollY)), {passive: true});
 function arrive(element) {
   if (!element) return;
   element.focus({preventScroll: true});
@@ -1245,6 +1269,7 @@ function open() {
   if (!own) leap = null;
   page = location.hash;
   scrollTo(0, 0);
+  goal = 0;
   last = name === 'show' ? 'tv' : name === 'set' ? 'movie' : name;
   if (!own && ['home', 'movie', 'tv'].includes(name)) cameFrom = name;
   document.title = `${PAGES[last].name}, Reelhaul`;
@@ -1264,7 +1289,7 @@ function open() {
   const spot = own ? null : was.get(location.hash);
   if (deep && !spot) return byId('content').querySelector('.go')?.focus({preventScroll: true});
   if (!spot) return;
-  scrollTo(0, spot.scroll);  // back where you were, on the film you came from
+  scrollTo(0, goal = spot.scroll);  // back where you were, on the film you came from
   all('#content [data-film]')
     .find(tile => (tile.dataset.film + ':').startsWith(spot.film + ':'))
     ?.focus({preventScroll: true});
@@ -1276,8 +1301,14 @@ const busy = () => isPlaying() || document.querySelector('#wall, dialog[open]') 
   || spinning() || (last === 'live' && location.hash === '#live')
   || (last === 'home' && scrollY < 40 && byId('content').querySelector('.stage:not(.first)'));
 
+/** What the pages show of the files. Nothing else about them is a reason to draw a page again. */
+const listed = () => JSON.stringify(store.files?.map(
+    ({key, title, year, kind, season, episode, created}) =>
+      [key, title, year, kind, season, episode, created]));
+
 async function draw(status) {
-  const first = !store.status, changed = status.version !== store.version;
+  const first = !store.status, changed = status.version !== store.version,
+        had = changed && !first && listed();
   // the page for the whole house: it can watch, and change nothing else
   if (status.tv) Object.assign(status, {guest: true, tv: false});
   store.status = status;
@@ -1293,11 +1324,13 @@ async function draw(status) {
     status.now?.title && (status.guest || status.now.where === 'cast') && !isPlaying() ? status.now
                                                                                        : null
   );
-  if (!first && (changed || fresh) && !busy()) {
+  if (!first && (changed && had !== listed() || fresh) && !busy()) {
     // something arrived, or a playlist was made on another screen
     const at = scrollY;
+    redrawn = true;
     open();
-    scrollTo(0, at);
+    redrawn = false;
+    scrollTo(0, goal = at);
   }
   if (first) open();
 }
@@ -1328,27 +1361,48 @@ const ask = () => Promise.all([send('shelf'), send('taste').catch(() => null)])
   done = new Set(found.seen);
   mine = found.list || [];
 }).catch(() => {});
+/** The same for the page of one title, which has nothing to do with all the others. */
+const asShown = title => JSON.stringify([
+  halves.filter(half => half.title === title),
+  store.files.filter(file => file.title === title).map(({key}) => [places[key], done.has(key)]),
+  mine.filter(id => id.endsWith(':' + title)),
+  ['kinds', 'families', 'stars', 'speaks'].map(
+      what => Object.entries(taste[what] || {}).filter(([id]) => (id.slice(id.indexOf(':') + 1) + ':').startsWith(title + ':')))
+]);
 const again = async (sure = false) => {
-  const before = asKnown();
+  const title = decodeURIComponent(location.hash.split('/')[1] || ''), was = asShown(title),
+        before = asKnown();
   await Promise.all([freshBooks(-2, true).catch(() => {}), ask()]);
   if (before === asKnown() && !sure) return;
   const [name, id] = location.hash.slice(1).split('/');
+  if (!sure && id && name !== 'set' && decodeURIComponent(id) === title && was === asShown(title))
+    return;
   if (spinning() || seeking() || document.getElementById('flying')) return;
-  const at = document.activeElement, address = at?.closest('#content')
+  const at = document.activeElement;
+  let address = at?.closest('#content')
       && (at.matches('.go') ? '.go' : at.matches('a.tile')
       && `a.tile[href="${CSS.escape(at.getAttribute('href'))}"]`);
+  redrawn = true;
   if (id && name === 'set') showSet(decodeURIComponent(id));
   else if (id && ['movie', 'show'].includes(name)) showOne(decodeURIComponent(id), name === 'show'
       ? 'tv' : 'movie');
   else if (last === 'home' && scrollY < 40 && location.hash.startsWith('#home')) showHome();
   else if (['movie', 'tv'].includes(name) && scrollY < 40) showAll(name);
-  else return;
+  else address = null;
+  redrawn = false;
   if (address) byId('content').querySelector(address)?.focus({preventScroll: true});
 };
 // also right after a film: the page knows the new place
 addEventListener('hashchange', () => /^#(home|show|movie|set)/.test(location.hash) && again());
 // another screen may have gone on meanwhile
 addEventListener('visibilitychange', () => !document.hidden && store.status && again());
-const check = () => getStatus().catch(() => (byId('lost').hidden = false));
+let checking = false;
+/** One question at a time: a slow server gets no second one. */
+async function check() {
+  if (checking) return;
+  checking = true;
+  await getStatus().catch(() => (byId('lost').hidden = false));
+  checking = false;
+}
 check();
 setInterval(() => document.hidden || check(), 5000);
