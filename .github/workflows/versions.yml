@@ -1,0 +1,17 @@
+# Looks every Monday whether something that Reelhaul uses has a newer version.
+name: Versions
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/versions.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
