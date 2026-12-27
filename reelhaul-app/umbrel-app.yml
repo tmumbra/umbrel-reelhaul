@@ -15,7 +15,7 @@ permissions:
   - GPU
 category: media
 name: Reelhaul
-version: "3.6.2"
+version: "3.6.3"
 tagline: Your movies, shows, music and audiobooks, on every screen at home
 description: >-
   Reelhaul is a media server for your home. It keeps your movies, TV shows, music and audiobooks in one library, next to your files on Put.io and Offcloud, and plays them on the screens you already have.

@@ -3226,6 +3226,15 @@ body:not([data-web], .tv) #content .results.show > .top > button {
   [data-web] .stage .actions .go:focus { box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--text), inset 0 0 0 calc(7 * var(--u)) var(--page); }
   [data-web] #content > .back { position: absolute; top: calc(126 * var(--u)); left: calc(60 * var(--u)); height: calc(56 * var(--u)); margin: 0; padding: 0; background: none; color: inherit; font-size: max(13px, calc(21 * var(--u))); font-weight: 600; opacity: .62; }
   [data-web] #content > .back:is(:hover, :focus) { opacity: 1; outline: 0; }
+  /* it stands above the words, on the line where the poster begins */
+  [data-web] #content > .back { top: calc(166 * var(--u)); }
+  [data-web] #content > .back:has(+ .title-page > :is(.poster, .record-set)) {
+    left: calc(120 * var(--u) + var(--sleeve-wide, calc(367 * var(--u))));
+  }
+  [data-web] #content > .back:has(+ .title-page > .record-set) {  /* its record looks out */
+    left: calc(120 * var(--u) + 1.36 * var(--sleeve-tall, calc(550 * var(--u))));
+  }
+  [data-web] .back + .title-page .stage { padding-top: calc(64 * var(--u)); }
   .back .icon { margin-left: -.35em; }
   [data-web] .title-page {
     gap: calc(60 * var(--u));
@@ -3337,7 +3346,7 @@ body:not([data-web], .tv) #content .results.show > .top > button {
   [data-web] .title-page > .poster { width: 187px; height: 280px; }
   [data-web] .title-page > .poster:not(.tall) { height: 187px; }
   #nav { transition: opacity .22s; } #top:has(.logo:is(:hover, :focus, .said)) #nav { opacity: 0; }
-  [data-web] #content > .back { top: calc(60 * var(--u) + var(--sign)); }
+  [data-web] #content > .back { top: calc(106 * var(--u) + var(--sign)); --sleeve-wide: 187px; --sleeve-tall: 280px; }
 }
 @media (prefers-reduced-motion: reduce) { #seek, #drop { transition: none; } }
 /* the recap lies where the story was, so nothing moves */
@@ -3490,7 +3499,7 @@ body:not(.tv) #player:not(.floating) {
 
 /* A folder: films that belong together. Their posters lie behind each other like sheets, and the
    first film is on top. All sheets together are as large as one poster. */
-.poster.family.family { --back: 0; --step: 7%; --all: 2; overflow: visible; background: none; }
+.poster.family.family { --back: 0; --step: 4.5%; --all: 2; overflow: visible; background: none; }
 .poster.family.two { --all: 1; }
 .poster.family > .cover.cover {
   position: absolute;
@@ -3498,7 +3507,7 @@ body:not(.tv) #player:not(.floating) {
   left: calc(var(--back) * var(--step));
   top: calc((var(--all) - var(--back)) * var(--step));
   width: calc(100% - var(--all) * var(--step));
-  height: calc(100% - var(--all) * var(--step));
+  height: calc(100% - (var(--all) - var(--back)) * var(--step));  /* all stand on one line */
   min-height: 0;
   aspect-ratio: auto;
   border-radius: var(--round, 12px);

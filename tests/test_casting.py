@@ -81,14 +81,25 @@ class Audition(unittest.TestCase):
         casting.ask(dict(FILM, sure=True))
         self._shots()
         casting.choose(FILM)
-        self.assertEqual(self._here(), [])
+        self.assertEqual(self._here(), [casting.for_screens()["scenes"][NAME]])  # for its card
         self.assertEqual(casting.for_screens()["asked"], [NAME])
         self.assertEqual(casting._next({NAME: {}}), NAME)  # one more audition, with other moments
         first = casting._known[NAME]["rounds"]
         _, seconds = self._shots()
         self.assertEqual((first, seconds[0], len(seconds)), (1, 300, casting.SHOTS))
         casting.choose(FILM)
-        self.assertEqual((self._here(), casting._next({NAME: {}})), ([], None))
+        self.assertEqual(
+            (self._here(), casting._next({NAME: {}})),
+            ([casting.for_screens()["scenes"][NAME]], None)
+        )
+
+    def test_what_stands_on_the_screens_comes_first(self):
+        other = "movie:B:2012"
+        casting._known[other] = {"asked": 1}
+        self.assertEqual(casting._next({other: {}, NAME: {}}), other)
+        self.assertEqual(casting._next({other: {}, NAME: {}}, {NAME}), NAME)
+        self._shots()
+        self.assertIn(casting.for_screens()["scenes"][NAME], self._here())  # at once, on its card
 
     def test_a_scene_waits_for_somebody(self):
         self._shots()

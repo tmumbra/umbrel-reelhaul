@@ -32,6 +32,7 @@ from .state import config, load, lock, save
 FILE = "casting.json"
 SHOTS = 16              # pictures of one film
 FEWEST = 5              # with less there is no choice
+FRONT = 24              # titles on the wide cards come first
 WAITING = 24            # films whose pictures wait for a screen. They take room on the disk
 # seconds an Apple TV or a Mac has the first choice, before a browser may choose
 PATIENCE = float(os.environ.get("CASTING_PATIENCE", 2 * 86400))
@@ -42,7 +43,7 @@ _MOST = 20000
 _ROUNDS = 2             # auditions of one film
 # name of the film -> {"asked"} and then {"shots", "made", "rounds"} and then {"star": [picture,
 # middle, from the top, width, where the hair begins, black above and below, black left and right]}
-# or {"nobody"}
+# or {"nobody"}. "scene" is the picture on a wide card until there is a star
 _known = {}
 _ready = threading.Event()
 
@@ -180,9 +181,17 @@ def learn(name, row):
         whole = True  # a film that cannot be read has no star
     shots = list(dict.fromkeys(shots))
     if len(shots) >= FEWEST:
+        had = _known.get(name, {}).get("scene")
+        scene = max(shots, key=lambda number: os.path.getsize(_place(number)))  # the most to see
         _keep(
-            name, dict(_known.get(name, {}), shots=shots, made=int(time.time()), rounds=rounds + 1)
+            name,
+            dict(
+                _known.get(name, {}), shots=shots, made=int(time.time()), rounds=rounds + 1,
+                scene=scene
+            )
         )
+        if had and had not in shots:
+            _throw([had])
         return True
     _throw(shots)
     if whole:
@@ -210,14 +219,30 @@ def _titles():
     return found
 
 
+def _front():
+    """What stands on the wide cards of the screens: the unfinished ones and the newest."""
+    from . import shelf, taste
+    newest = sorted(
+        (row for row in catalog.at_home() + catalog.away()
+         if row["kind"] in ("movie", "tv") and row.get("title") and not row.get("extra")),
+        key=lambda row: str(row.get("created")),
+        reverse=True
+    )
+    names = [
+        taste.name_of(row["kind"], row["title"], row.get("year"))
+        for row in shelf.continuing() + newest
+    ]
+    return set(list(dict.fromkeys(names))[:FRONT])
+
+
 def _whole(star):
     """Somebody is on this picture, and it is known where the hair begins."""
     return len(star) > 4 and star[3] > 0
 
 
-def _next(titles):
-    """The film a screen asked for longest ago and then all the others, while there is room for its
-    pictures.
+def _next(titles, front=()):
+    """What stands in `front` on the screens, then the film a screen asked for longest ago, and then
+    all the others, while there is room for its pictures.
     """
     if sum("shots" in each for each in _known.values()) >= WAITING:
         return None
@@ -230,7 +255,9 @@ def _next(titles):
             and not _whole(each.get("star", []))
             and now - each.get("tried", 0) > _AGAIN
         ):
-            waits.append((each.get("rounds", 0), each.get("asked", now), at, name))
+            waits.append((
+                each.get("rounds", 0), name not in front, each.get("asked", now), at, name
+            ))
     return min(waits)[-1] if waits else None
 
 
@@ -247,6 +274,7 @@ def _forget(titles):
             number
             for each in _known.values()
             for number in each.get("shots", []) + each.get("star", [])[:1]
+            + [each.get("scene")]
         }
     for file in os.listdir(_folder()) if os.path.isdir(_folder()) else []:
         if file.endswith(".jpg") and file[:-4] not in kept:
@@ -266,7 +294,7 @@ def worker():
                 and _may()
             ):
                 titles = _titles()
-                name = _next(titles)
+                name = _next(titles, _front())
                 if name:
                     learn(name, titles[name])
                     pause = 30
@@ -331,15 +359,23 @@ def choose(body):
         name,
         dict(
             {each: known[each] for each in ("asked", "sure", "rounds") if each in known},
-            **({"star": star} if star else {"nobody": int(time.time())})
+            **(
+                {"star": star} if star else
+                {"nobody": int(time.time()), "scene": known.get("scene")}
+            )
         ),
     )
-    _throw(number for number in known["shots"] + (had or [])[:1] if not star or number != star[0])
+    stays = star[0] if star else known.get("scene")
+    _throw(
+        number for number in known["shots"] + (had or [])[:1] + [known.get("scene")]
+        if number and number != stays
+    )
 
 
 def for_screens():
     """"stars": {film: [picture, middle, from the top, width, where the hair begins, black above and
-    below, black left and right]}. "casting": {film: its pictures that wait for a choice}. "late":
+    below, black left and right]}. "scenes": {film: the picture for its wide card, while there is no
+    star}. "casting": {film: its pictures that wait for a choice}. "late":
     those that waited long,
     so a browser may choose too. "asked": the posters without anybody on them, so no Apple TV or Mac
     looks at them twice.
@@ -349,6 +385,10 @@ def for_screens():
         waits = {name: each["shots"] for name, each in _known.items() if "shots" in each}
         return {
             "stars": {name: each["star"] for name, each in _known.items() if "star" in each},
+            "scenes": {
+                name: each["scene"] for name, each in _known.items()
+                if each.get("scene") and "star" not in each
+            },
             "casting": waits,
             "late": [name for name in waits if time.time() - _known[name]["made"] >= PATIENCE],
             "asked": [name for name, each in _known.items() if each.get("sure")],

@@ -176,7 +176,10 @@ const postersOf = entry =>
    posterOf(entry)];
 // the best close-up out of the film. It comes before the poster: no letters are in the way there
 const starOf = entry => taste.stars?.[nameOf(entry)];
-const shotsOf = entry => (starOf(entry) ? ['api/shot?id=' + starOf(entry)[0]] : []);
+const shotsOf = entry => {
+  const shot = starOf(entry)?.[0] || taste.scenes?.[nameOf(entry)];
+  return shot ? ['api/shot?id=' + shot] : [];
+};
 /** These have no poster. Until a picture out of the film is chosen, their drawing stands in. */
 const plain = new Set();
 const drawnOf = ({title}) => printed(scene(title, 1600, 0));

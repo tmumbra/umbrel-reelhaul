@@ -15,11 +15,13 @@
 - The web page stands still while it loads: posters appear in their place, and nothing moves up or down afterwards
 - The background picture comes with the page instead of seconds later, and stands clear below the menu
 - Movies and TV shows begin with what is not finished yet, and the newest unfinished show always has a place on Home
-- All films of a series share one folder, also when their file names are written differently. A folder shows the posters of its films
+- All films of a series share one folder, also when their file names are written differently. A folder shows the posters of its films, on one line with its neighbours
 - A place in a film survives when the file is renamed, moved or replaced by a better copy
 - Large libraries: with 1,800 films and 6,000 episodes the lists arrive in well under a second
 - A film that does not open says why, with a way to try again
 - Search shows long titles whole
+- Wide cards show a scene of the film as soon as there is one. What stands on the screens gets its scene first
+- On the page of a film or show, the way back has its own place beside the poster
 - One damaged disc image no longer stops Reelhaul from finding new films
 - The address of a private feed and a password inside a stream link stay on the server
 - Rows move evenly, without a bounce
