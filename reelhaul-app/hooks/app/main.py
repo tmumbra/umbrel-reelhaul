@@ -5,8 +5,8 @@ import traceback
 
 from reelhaul import (
     captions, casting, catalog, downloads, emby, errands, feeds, finder, home, homework, library,
-    live, missing, paths, preview, ready, schedule, share, shelf, sounds, speak, stage, state,
-    taste, tools, updates, web
+    live, missing, paths, preview, ready, schedule, share, sharper, shelf, sounds, speak,
+    stage, state, taste, tools, updates, web
 )
 
 
@@ -80,6 +80,7 @@ def main():
     threading.Thread(target=shelf.worker, daemon=True).start()
     threading.Thread(target=stage.worker, daemon=True).start()
     threading.Thread(target=taste.worker, daemon=True).start()
+    threading.Thread(target=sharper.worker, daemon=True).start()
     threading.Thread(target=sounds.worker, daemon=True).start()
     if live.ready():
         threading.Thread(target=homework.worker, daemon=True).start()

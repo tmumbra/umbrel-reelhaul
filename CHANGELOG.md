@@ -10,12 +10,16 @@
 - **End credits**, at the bottom of Settings: the software Reelhaul builds on, with every license in full
 - The pages without content have new illustrations
 - All pages change with the same calm fade
-- A simpler film player: the time line comes first, and below it stand subtitles, sound and episodes in words. A click on the picture pauses, and the arrow keys jump 10 seconds
+- Sharper posters. Reelhaul looks for the best poster of every title, one at a time, only while the server is cool and nobody is watching
+- A calmer film player: one thin row with the time line, the episodes, and sound and subtitles together in one menu. A click on the picture pauses, and the arrow keys jump 10 seconds
 - The list of episodes marks what you have seen with a green check mark, and shows which one is playing
 - A film series shows how many films it holds, and opens with a choice of film
 
 **Fixed**
 
+- The background picture shows the star of the poster first. A face from inside the film is used only when nobody is on the poster
+- Large faces in the background picture are no longer cut off at the bottom
+- Film descriptions no longer contain the title in other alphabets
 - Film lengths are rounded correctly: 2 h instead of 1 h 60 min
 - The web page stands still while it loads: posters appear in their place, and nothing moves up or down afterwards
 - Pages change faster, and the background picture arrives together with its page. It stands clear below the menu

@@ -277,9 +277,12 @@ function placeOf(face, low, drawing, {cut, size: [w0, h0], dots}, top) {
           flat ? 1920 : 900, 1080 / tall,
           Math.min(room / (chin - head) / tall, dots * (flat ? 1.7 : 5.5), 520 / wide)
         ),
-        h = w * tall;
+        h = w * tall,
+        // a face too large for that goes up, but only until its hair is under the menu
+        hair = top === undefined ? y - .85 * wide / tall : head,
+        up = Math.max(first - hair * h, Math.min(first - head * h, low + 20 - chin * h));
   return [
-    Math.max(1920 - w, (flat ? 1450 : 1390) - x * w), Math.max(1080 - h, first - head * h), w, h
+    Math.max(1920 - w, (flat ? 1450 : 1390) - x * w), Math.max(1080 - h, up), w, h
   ];
 }
 

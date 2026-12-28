@@ -82,20 +82,20 @@ _FILL = "aresample=async=1:first_pts=0"
 
 
 def clear(sound):
-    """Voices forward, explosions softer. In a film for a whole room the voices have a speaker of
-    their own, the third. In a film for two they are what both sides share.
+    """Voices forward, everything else a little back, and always the same: nothing listens along
+    and turns the volume, or the voices would sink after every explosion. In a film for a whole room
+    the voices have a speaker of their own, the third. In a film for two they are what both sides
+    share. No side adds up to more than one, so nothing can crack.
     """
     kind = channels(sound)
     mix = {
-        "5.1": "c0=c2+.45*c0+.2*c4|c1=c2+.45*c1+.2*c5",
-        "7.1": "c0=c2+.45*c0+.15*c4+.15*c6|c1=c2+.45*c1+.15*c5+.15*c7",
-        "6.1": "c0=c2+.45*c0|c1=c2+.45*c1",
-        "5.0": "c0=c2+.45*c0|c1=c2+.45*c1",
-        "stereo": "c0=.8*c0+.35*c1|c1=.8*c1+.35*c0",
+        "5.1": "c0=.5*c2+.3*c0+.15*c4+.05*c3|c1=.5*c2+.3*c1+.15*c5+.05*c3",
+        "7.1": "c0=.5*c2+.3*c0+.08*c4+.07*c6+.05*c3|c1=.5*c2+.3*c1+.08*c5+.07*c7+.05*c3",
+        "6.1": "c0=.5*c2+.3*c0+.05*c4+.1*c5+.05*c3|c1=.5*c2+.3*c1+.05*c4+.1*c6+.05*c3",
+        "5.0": "c0=.5*c2+.3*c0+.2*c3|c1=.5*c2+.3*c1+.2*c4",
+        "stereo": "c0=.75*c0+.25*c1|c1=.75*c1+.25*c0",
     }.get(kind)
-    return (
-        (["pan=stereo|" + mix] if mix else []) + ["loudnorm=I=-17:LRA=6:TP=-2", "aresample=48000"]
-    )
+    return (["pan=stereo|" + mix] if mix else []) + ["aresample=48000"]
 
 
 def way(sound, ears, plain, first=False):

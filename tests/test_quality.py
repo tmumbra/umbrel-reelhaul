@@ -27,12 +27,13 @@ class Inside(unittest.TestCase):
         """Voices forward: the film is mixed anew for two speakers, the voices come from the middle
         one, and it stays 48 kHz.
         """
-        for kind, voice in (("5.1(side)", "c0=c2+"), ("7.1", "c0=c2+"), ("stereo", "c0=.8*c0+")):
+        middle = "c0=.5*c2+"
+        for kind, voice in (("5.1(side)", middle), ("7.1", middle), ("stereo", "c0=.75*c0+")):
             sound = {"codec": "aac", "rest": " (LC), 48000 Hz, %s, fltp" % kind}
             made = quality.way(sound, ("aac", "clear"), "aac", True)
             self.assertNotIn("copy", made)
             self.assertIn(voice, made[1])
-            self.assertIn("loudnorm", made[1])
+            self.assertNotIn("loudnorm", made[1])  # it turns the voices down after a bang
             self.assertEqual(made[-4:], ["-ac", "2", "-ar", "48000"])
         self.assertNotIn(
             "pan",

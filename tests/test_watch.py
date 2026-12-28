@@ -137,6 +137,20 @@ class Watching(Private):
         with self.assertRaises(Problem):
             watch.note(key, "soon", 6000)
 
+    def test_somebody_says_that_a_film_was_seen_or_was_not(self):
+        key = "local:Movies/Some Film (2011)/Some.Film.mkv"
+        row = {"key": key, "kind": "movie", "title": "Some Film", "year": "2011"}
+        with mock.patch.object(watch, "_row", side_effect={key: row}.get):
+            watch.note(key, 1200, 6000)
+            watch.mark(key, True)
+            self.assertTrue(watch.seen(key))
+            watch.mark(key, False)
+            self.assertFalse(watch.seen(key))
+            self.assertNotIn(key, state.load("watching.json"))
+            for wrong in ("local:gone.mkv", None, 7, ["x"]):
+                with self.assertRaises(Problem):
+                    watch.mark(wrong, True)
+
     def test_only_what_is_here_has_a_place(self):
         key = self.film()
         watch.note(key, 5900, 6000)

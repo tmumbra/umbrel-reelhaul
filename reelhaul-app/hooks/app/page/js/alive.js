@@ -159,7 +159,7 @@ return vec2(e,h);}`,
   // she has read everything, and now she looks at you
   books: `
 vec2 scene(vec2 s){float cy=high*.545;if(words.x>1130.)cy=max(cy,words.y+256.);
-  vec2 c=vec2(1420.,cy),q=s-c;float e=0.,h=0.;
+  float foot=high-230.;vec2 c=vec2(1420.,foot+(cy-foot)*.86),q=(s-c)/.86;float e=0.,h=0.;
 vec2 M=s-vec2(1700.,high*.24);float mr=length(M);e=.7*inside(mr-104.)*(.8+.2*sin(M.x*.05)*sin(M.y
   *.04))+.2*exp(-max(mr-104.,0.)/90.)*(.7+.3*sin(mr*.16-t));
 vec2 g=floor(s/84.),o=vec2(hash2(g),hash2(g+7.))*60.+12.;

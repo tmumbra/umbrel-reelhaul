@@ -336,6 +336,7 @@ ACTIONS = {
     "/api/watch/where": lambda body: watch.note(
         body.get("key"), body.get("seconds"), body.get("duration")
     ),
+    "/api/watch/seen": lambda body: watch.mark(body.get("key"), body.get("on") is True),
     "/api/watch/stop": lambda body: watch.stop(body.get("id")),
     "/api/remote": remote.do,
     "/api/remote/now": remote.tell,

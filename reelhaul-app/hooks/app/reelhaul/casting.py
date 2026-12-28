@@ -316,8 +316,10 @@ def ask(body):
     """A screen found nobody on this poster. An Apple TV and a Mac are sure about it, a browser is
     not.
     """
+    from . import taste
     _load()
     name = _name(body)
+    taste.looked(name)
     known = _known.get(name)
     if not known or body.get("sure") is True and not known.get("sure"):
         _keep(
@@ -327,6 +329,14 @@ def ask(body):
                 **({"sure": True} if body.get("sure") is True else {})
             ),
         )
+
+
+def look_again(name):
+    """It has another poster now, and there may be somebody on that one."""
+    _load()
+    known = _known.get(name, {})
+    if "sure" in known:
+        _keep(name, {each: known[each] for each in known if each != "sure"})
 
 
 def choose(body):

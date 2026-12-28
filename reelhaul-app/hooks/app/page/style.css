@@ -1163,7 +1163,7 @@ dialog > .dim + .field { margin-top: 14px; }
 #player.is-live .time { min-width: 0; }
 .next-stream { font-size: 12px; }
 #player.floating .time, #player.floating .sound, #player.floating .next-stream,
-#player.floating .word, #player.floating [aria-label="Watch on"],
+#player.floating [aria-label^="Subtitles and"], #player.floating [aria-label="Watch on"],
 #player.floating .player-top {
   display: none;
 }
@@ -3846,81 +3846,6 @@ body:not(.tv) #player:not(.floating) {
   & .hop { right: var(--edge); bottom: calc(var(--floor) + var(--key) + 16px); }
   & .player-menu:not([hidden]) ~ .hop { visibility: hidden; }
   &:not(.quiet) .words:has(~ .console) { bottom: calc(var(--floor) + var(--key) + 20px); }
-}
-/* A film: the line first, and one step down what else there is, in words. The picture itself is
-   Play and Pause. The same as on the Apple TV. */
-.console .break { display: none; }
-body:not(.tv) #player:not(.floating):not(.is-live) {
-  --floor: max(14px, calc(40 * var(--u)));
-  --words: calc(var(--floor) + var(--key) + 44px);
-  --air: max(10px, calc(18 * var(--u)));  /* a word begins where the line begins */
-  & .player-bar.console { flex-wrap: wrap; row-gap: max(4px, calc(13 * var(--u))); }
-  & .console-line { display: flex; flex: 1 0 100%; order: 0; padding: 0 var(--inside); }
-  & .console-line .time {
-    height: auto;
-    padding: 0;
-    font-size: max(14px, calc(21 * var(--u)));
-    line-height: 1.5;
-  }
-  & .console-line { gap: max(12px, calc(30 * var(--u))); }
-  & .mid-keys { display: none; }
-  & .console .word {
-    order: 1;
-    height: var(--key);
-    margin-right: max(4px, calc(8 * var(--u)));
-    padding: 0 var(--air);
-    border-radius: calc(var(--key) * .27);
-    background: none;
-    color: inherit;
-    font-size: max(15px, calc(25 * var(--u)));
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  & .console .word:first-child { margin-left: calc(var(--inside) - var(--air)); }
-  & .console .word:is(:hover, .on) { background: rgb(255 255 255 / .1); filter: none; }
-  & .loud { order: 2; margin-left: auto; }
-  & .right-keys > .knob { order: 3; }
-  & .console .stop {
-    order: 4;
-    margin-right: calc(var(--inside) - var(--air));
-    padding: 0 var(--air);
-    font-size: max(15px, calc(25 * var(--u)));
-    font-weight: 600;
-  }
-  &.paused .break {
-    position: absolute;
-    left: var(--edge);
-    bottom: calc(var(--floor) + var(--key) + max(34px, calc(54 * var(--u))));
-    display: block;
-    margin: 0;
-    font-size: max(17px, calc(29 * var(--u)));
-  }
-  &.paused:has(.player-menu:not([hidden])) .break { display: none; }
-  & .player-menu {
-    width: min(max(248px, calc(480 * var(--u))), calc(100vw - 32px));
-    max-height: min(max(380px, calc(640 * var(--u))), calc(100vh - 210px));
-    padding: max(6px, calc(12 * var(--u)));
-    border-radius: max(14px, calc(18 * var(--u)));
-  }
-  & .player-menu h3, & .player-menu .detail { font-size: max(12px, calc(20 * var(--u))); }
-  & .player-menu h3 {
-    margin: 0;
-    padding: calc(10 * var(--u)) max(10px, calc(18 * var(--u))) calc(6 * var(--u));
-  }
-  & .player-menu .item {
-    height: max(34px, calc(54 * var(--u)));
-    padding: 0 max(10px, calc(18 * var(--u)));
-    gap: max(8px, calc(16 * var(--u)));
-    border-radius: max(9px, calc(15 * var(--u)));
-    font-size: max(13px, calc(23 * var(--u)));
-  }
-  & .player-menu .item.on { font-weight: 600; }
-  & .player-menu .tick, & .player-menu .tick .icon {
-    width: max(16px, calc(24 * var(--u)));
-    height: max(16px, calc(24 * var(--u)));
-  }
-  & .hop { bottom: calc(var(--words) + 8px); }
-  &:not(.quiet) .words:has(~ .console) { bottom: var(--words); }
 }
 /* the handle comes with the pointer. A finger always sees it */
 @media (hover: hover) {

@@ -161,6 +161,15 @@ class Ready(Search):
             **({"thumbnail": {"source": self.services.url + "/picture/show"}} if picture else {})
         )
 
+    def test_a_story_does_not_begin_with_the_name_in_another_language(self):
+        from reelhaul import posters
+        for told, plain in (
+            ("A Film (Russian: Кино, lit. 'Film') is a film.", "A Film is a film."),
+            ("B (simplified Chinese: 人; lit. 'B') is (still) a film.", "B is (still) a film."),
+            ("C is a film (2019) by somebody.", "C is a film (2019) by somebody."),
+        ):
+            self.assertEqual(posters.plain(told), plain)
+
     def test_posters_come_from_the_right_page(self):
         self.services.pages = [
             self.page("Some Film", "2011 film by somebody"),

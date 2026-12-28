@@ -25,7 +25,7 @@ import {
 } from './books.js';
 import {albumTile, findAlbums, firstScene, freshMusic, hush, showMusic} from './music.js';
 import {attempt} from './notice.js';
-import {bare, cover, posterOf, wide, wideStream} from './pictures.js';
+import {bare, cover, nameOf, posterOf, sharp, wide, wideStream} from './pictures.js';
 import {canPlay, closePlayer, isPlaying, playAddress, showLive, showPlayer} from './player.js';
 import {remoteCard} from './remote.js';
 import {ACROSS, rowsOf, sentence} from './rows.js';
@@ -167,13 +167,19 @@ function empty(name, kick, buttons) {
   awake(name, words);
 }
 
-const nameOf = ({kind, title, year}) =>
-    `${kind}:${title}${kind === 'movie' ? `:${year || ''}` : ''}`;
 const postersOf = entry =>
-  ['api/art?' + new URLSearchParams({key: inOrder(playable(entry))[0].key, what: 'poster'}),
-   posterOf(entry)];
-// the best close-up out of the film. It comes before the poster: no letters are in the way there
-const starOf = entry => taste.stars?.[nameOf(entry)];
+  [posterOf(entry),
+   'api/art?' + new URLSearchParams({key: inOrder(playable(entry))[0].key, what: 'poster'})];
+/**
+ * The best close-up out of the film, when the poster has nobody to look at. A poster knows best who
+ * the film is about: out of the film itself it may be anybody.
+ */
+const starOf = entry => {
+  const id = nameOf(entry), star = taste.stars?.[id], printed = taste.faces[id];
+  // nobody looked at its new poster yet
+  if (!printed && taste.again?.includes(id)) return;
+  return printed?.[2] >= .12 || printed && !star?.[3] ? undefined : star;
+};
 const shotsOf = entry => {
   const shot = starOf(entry)?.[0] || taste.scenes?.[nameOf(entry)];
   return shot ? ['api/shot?id=' + shot] : [];
@@ -232,8 +238,9 @@ function lost(entry, star) {
  * else to do.
  */
 function nobody(entry, sure) {
-  const id = nameOf(entry);
-  if (told.has(id) || taste.asked?.includes(id)) return;
+  const id = nameOf(entry), again = taste.again?.includes(id);
+  if (again) taste.again = taste.again.filter(each => each !== id);
+  if (told.has(id) && !again || taste.asked?.includes(id)) return;
   told.add(id);
   if (sure) (taste.asked ||= []).push(id);
   mention(
@@ -1359,11 +1366,18 @@ addEventListener('hashchange', () => {
 });
 
 const asKnown = () =>
-  JSON.stringify([halves, places, [...done], mine, taste.kinds, taste.families]);
+  JSON.stringify([halves, places, [...done], mine, taste.kinds, taste.families,
+                  taste.sharp]);
 /** Where everybody stopped, what waits for Sunday, and what kind of film everything is. */
 const ask = () => Promise.all([send('shelf'), send('taste').catch(() => null)])
     .then(([found, kinds]) => {
-  if (kinds) taste = kinds;
+  if (kinds) {
+    taste = kinds;
+    for (const id of taste.sharp || []) {
+      if (!sharp.has(id)) sought.delete(id);  // the face is somewhere else on the new poster
+      sharp.add(id);
+    }
+  }
   halves = found.continuing || [];
   halves.forEach(half => letGo.delete(`${half.kind}:${half.title}`));  // somebody watched it again
   places = found.places || Object.fromEntries(

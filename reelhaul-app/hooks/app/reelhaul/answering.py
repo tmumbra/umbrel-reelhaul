@@ -6,11 +6,12 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-from . import pictures, sending, stage
+from . import pictures, sending, sharper
 from .net import Problem
 
 _SORRY = "That did not work. Try again in a moment. Even computers need a breather."
 _A_WEEK = "private, max-age=604800"
+_AN_HOUR = "private, max-age=3600"  # a better one may come
 
 
 class Answering(BaseHTTPRequestHandler):
@@ -49,9 +50,9 @@ class Answering(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def reply_picture(self, picture):
+    def reply_picture(self, picture, stays=True):
         if picture:
-            self.reply(200, *picture, cache=_A_WEEK)
+            self.reply(200, *picture, cache=_A_WEEK if stays else _AN_HOUR)
         else:
             self.reply(404, {"error": "No picture"})
 
@@ -66,7 +67,7 @@ class Answering(BaseHTTPRequestHandler):
             self.reply_picture(pictures.get(asked.get("key")))
         elif path == "/api/poster":
             self.reply_picture(
-                stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
+                *sharper.get(asked.get("kind"), asked.get("title"), asked.get("year"))
             )
         else:
             return False

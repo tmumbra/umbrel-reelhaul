@@ -279,16 +279,31 @@ def _kept(name, make):
         return None
     if name.startswith("poster ") and len(found[0]) > _HEAVY:
         found = _any(_light(found[0])) or found
+    put(name, found[0])  # on a full disk it is not kept, and the picture still shows
+    return found
+
+
+def put(name, data):
+    """Keeps a picture. False on a full disk."""
+    path = _path(name)
     with _tidy:
         try:
             os.makedirs(FOLDER, exist_ok=True)
             with open(path + ".new", "wb") as f:
-                f.write(found[0])
+                f.write(data)
             os.replace(path + ".new", path)
             _make_room()
         except OSError:
-            pass  # a full disk: the picture still shows
-    return found
+            return False
+    return True
+
+
+def used():
+    """How many bytes the pictures take."""
+    try:
+        return sum(entry.stat().st_size for entry in os.scandir(FOLDER))
+    except OSError:
+        return 0
 
 
 def _make_room():

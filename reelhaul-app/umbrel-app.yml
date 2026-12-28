@@ -15,7 +15,7 @@ permissions:
   - GPU
 category: media
 name: Reelhaul
-version: "3.6.7"
+version: "3.6.8"
 tagline: Your movies, shows, music and audiobooks, on every screen at home
 description: >-
   Reelhaul is a media server for your home. It keeps your movies, TV shows, music and audiobooks in one library, next to your files on Put.io and Offcloud, and plays them on the screens you already have.
@@ -31,7 +31,7 @@ description: >-
 
 
   Free for noncommercial use. Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: "A simpler film player: the time line first, then subtitles, sound and episodes in words. Episodes you have seen carry a green check mark, and a film series says how many films it holds. Settings and library stay as they are."
+releaseNotes: "Sharper posters, found one at a time and only while the server is cool and nobody is watching. The moving background picture shows the star of the poster first. Episodes you have seen carry a green check mark, and a film series says how many films it holds. Settings and library stay as they are."
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []

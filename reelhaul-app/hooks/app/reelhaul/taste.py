@@ -112,7 +112,8 @@ def worker():
 
 def for_screens():
     """{"kinds": {"movie:Some Film:1982": ["Action"]}, "faces": {the same name: [middle, from the
-    top, width]}}
+    top, width]}}. "sharp": those with the best poster there is, which has an address of its own.
+    "again": those where nobody looked at it yet.
     """
     _load()
     with lock:
@@ -123,6 +124,8 @@ def for_screens():
                 for name, each in _known.items()
                 if each.get("face") and each["face"][2] != _EYE
             },
+            "sharp": [name for name, each in _known.items() if each.get("sharp")],
+            "again": [name for name, each in _known.items() if each.get("again")],
         }
 
 
@@ -141,4 +144,16 @@ def face(body):
     name = name_of(kind, title, body.get("year")) if fine else ""
     if not fine or name not in _titles():
         raise Problem("Bad request")
-    _keep(name, face=[round(each, 3) for each in at])
+    _keep(name, face=[round(each, 3) for each in at], again=False)
+
+
+def new_poster(name):
+    """It has another poster now, so a screen looks for the face again."""
+    _keep(name, sharp=True, again=True, face=None)
+
+
+def looked(name):
+    """A screen looked at the new poster and found nobody."""
+    _load()
+    if _known.get(name, {}).get("again"):
+        _keep(name, again=False)

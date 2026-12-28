@@ -34,8 +34,13 @@ export function cover(className, title, files = [], wanted = null) {
       element.classList.contains('tall') ? AGAIN : 0);
 }
 
-export const posterOf = ({kind, title, year}) =>
-  'api/poster?' + new URLSearchParams({kind, title, year: year || ''});
+export const nameOf = ({kind, title, year}) =>
+  kind + ':' + title + (kind === 'movie' ? ':' + (year || '') : '');
+/** The titles with the best poster there is. It has an address of its own, so it shows at once. */
+export const sharp = new Set();
+export const posterOf = one => 'api/poster?' + new URLSearchParams({
+  kind: one.kind, title: one.title, year: one.year || '', ...sharp.has(nameOf(one)) && {best: 1}
+});
 
 /** Puts the first good picture into the element, or what `painting` makes when there is none. */
 function fill(element, painting, addresses, again = 0) {

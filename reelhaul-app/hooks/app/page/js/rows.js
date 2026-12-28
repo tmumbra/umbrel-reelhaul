@@ -9,7 +9,7 @@ const SAY = {
     ],
     'Action': [
       'Yippee-ki-yay', 'Go ahead, make my day', 'Hasta la vista, baby', 'I feel the need for speed',
-      'Say hello to my little friend', 'Get to the chopper', 'Are you not entertained?',
+      'Shaken, not stirred', 'Get to the chopper', 'Are you not entertained?',
       'This is Sparta!', 'Welcome to the party, pal', 'I live my life a quarter mile at a time'
     ],
     'Comedy': [
@@ -18,7 +18,7 @@ const SAY = {
       'It’s just a flesh wound', 'The Dude abides', 'Party on, Wayne', 'These go to eleven'
     ],
     'Drama': [
-      'You can’t handle the truth', 'Show me the money', 'You had me at hello',
+      'You can’t handle the truth', 'Say hello to my little friend', 'You had me at hello',
       'Frankly, my dear, I don’t give a damn', 'I coulda been a contender',
       'An offer he can’t refuse', 'Life was like a box of chocolates', 'Carpe diem',
       'You talkin’ to me?', 'I’m the king of the world'
@@ -26,7 +26,8 @@ const SAY = {
     'Scary': [
       'I see dead people', 'Here’s Johnny!', 'They’re here', 'Be afraid. Be very afraid',
       'It’s alive!', 'We all go a little mad sometimes', 'Do you like scary movies?',
-      'You’re gonna need a bigger boat', 'A boy’s best friend is his mother', 'Redrum'
+      'You’re gonna need a bigger boat', 'Whatever you do, don’t fall asleep',
+      'They’re coming to get you, Barbara'
     ],
     'Fantasy': [
       'You shall not pass', 'My precious', 'One does not simply walk into Mordor', 'As you wish',
@@ -63,12 +64,12 @@ const SAY = {
     'Drama': [
       'I am the one who knocks', 'Say my name', 'Clear eyes, full hearts, can’t lose',
       'You come at the king, you best not miss', 'That’s what the money is for',
-      'What is a weekend?', 'Pick me. Choose me. Love me', 'Better call Saul',
+      'What is a weekend?', 'Pick me. Choose me. Love me', 'Everybody lies',
       'Not great, not terrible', 'Who shot J.R.?'
     ],
     'Scary': [
-      'Friends don’t lie', 'The owls are not what they seem', 'Who killed Laura Palmer?',
-      'Tonight’s the night', 'Coffee and contemplation', 'You just crossed into the Twilight Zone',
+      'Friends don’t lie', 'The owls are not what they seem', 'Hello, boils and ghouls',
+      'The rest is confetti', 'Coffee and contemplation', 'You just crossed into the Twilight Zone',
       'Look at the flowers', 'Good evening', 'Red light, green light', 'Don’t open. Dead inside'
     ],
     'Fantasy': [

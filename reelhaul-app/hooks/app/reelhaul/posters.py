@@ -307,10 +307,15 @@ def story(title, year=""):
     return _told(page)
 
 
+def plain(story):
+    """Without the brackets that say what the name is in another language: (Russian: ...)."""
+    return re.sub(r"^(.{1,100}?) \((?:[A-Za-z]+ )?[A-Z][a-z]+: [^()]*\)", r"\1", story)
+
+
 def _told(page):
     return (
         {
-            "story": re.sub(r"\s+", " ", page["extract"]).strip(),
+            "story": plain(re.sub(r"\s+", " ", page["extract"]).strip()),
             "from": "Wikipedia",
             "genres": [],
             "episodes": {},

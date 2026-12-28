@@ -585,6 +585,22 @@ def note(key, seconds, duration):
     return {"skip": skip}
 
 
+def mark(key, on):
+    """Somebody says that a film was seen, or was not."""
+    row = _row(key) if isinstance(key, str) else None
+    if not row:
+        raise Problem("This video is gone. Reelhaul will look again.")
+    with lock:
+        if on:
+            _note(key, 0, 0, True, _who(row))
+            return {}
+        places = load("watching.json")
+        places.pop(key, None)
+        places.get("_seen", {}).pop(key, None)
+        save("watching.json", places)
+    return {}
+
+
 def _end_of(duration, skip):
     """The second after which a film counts as watched."""
     names = [part["from"] for part in skip if part["what"] == "end"]
