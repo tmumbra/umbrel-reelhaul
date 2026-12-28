@@ -161,6 +161,7 @@ function empty(name, kick, buttons) {
   words.dataset.scene = name;
   lonely();
   document.body.toggleAttribute('data-lonely', true);
+  settle();
   glow(null);
   content.replaceChildren(words);
   awake(name, words);
@@ -320,15 +321,26 @@ function chosen(id, shot, face) {
 addEventListener('star', ({detail: {id, shot, at}}) => chosen(id, shot, at));
 
 /** The first letter begins exactly at the edge, whatever its shape is. */
-const pen = document.createElement('canvas').getContext('2d');
+const pen = document.createElement('canvas').getContext('2d'), airs = new Map();
+function air(letter, font) {
+  const name = letter + font;
+  if (!airs.has(name)) {
+    pen.font = font;
+    airs.set(name, pen.measureText(letter).actualBoundingBoxLeft);
+  }
+  return airs.get(name);
+}
+
 function edge() {
-  all('#content :is(.kick, .stage h1, .about, .story, .row-name)').forEach(each => {
+  const words = '.kick, .stage h1, .about, .story, .row-name, .tile > b, .tile > .dim';
+  // first look at all of them, then move them: the page is laid out once
+  [...all(`#content :is(${words})`)].map(each => {
+    const letter = each.textContent.trim()[0];
+    if (!letter) return () => {};
     const {fontWeight, fontSize, fontFamily} = getComputedStyle(each),
-        letter = each.textContent.trim()[0];
-    if (!letter) return;
-    pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-    each.style.marginLeft = `${pen.measureText(letter).actualBoundingBoxLeft}px`;
-  });
+        left = `${air(letter, `${fontWeight} ${fontSize} ${fontFamily}`)}px`;
+    return () => (each.style.marginLeft = left);
+  }).forEach(move => move());
 }
 // before anybody sees it, and once more when the letters have their size
 const settle = () =>
@@ -751,7 +763,8 @@ function folderTile(entry) {
   const {title, set} = entry;
   const box = make(
     'span', 'cover poster tall family' + (set.length === 2 ? ' two' : ''),
-    ...set.slice(0, 3).map(each => cover('poster', each.title, each.files, each))
+    ...set.slice(0, 3).map(each => cover('poster', each.title, each.files, each)),
+    make('span', 'many', count(set.length, 'film'))
   );
   const tile = card(setPage(entry), box, title, '', () => {});
   tile.classList.add('alone');
@@ -760,30 +773,21 @@ function folderTile(entry) {
   return tile;
 }
 
-/** The words over a folder, and the film that is next. */
+/** The words over a folder, with the picture of the film that is next. Which one it is, you say. */
 function setStage({title, set}, own) {
   const next = set.find(each => placeOf(nextOf(each)))
-    || set.find(each => !playable(each).some(isSeen)) || set[0],
-        begun = set.some(each => playable(each).some(isSeen) || placeOf(nextOf(each)));
-  const all = set.every(each => playable(each).some(isSeen)),
-        play = make(
-          'a', 'button go', icon('play'),
-          all       ? 'Once more, from the top'
-            : begun ? 'On to the next one'
-                    : 'Start at the beginning'
-        );
-  play.href = playAddress(nextOf(next), true);
-  const more = button('button', 'Show them all', () => (location.hash = setPage({title})));
+    || set.find(each => !playable(each).some(isSeen)) || set[0];
+  const pick = make('a', 'button go', 'Take your pick');
+  pick.href = setPage({title});
   alive(next, own);
   settle();
-  const words = make(
+  return make(
     'section', 'stage', make('p', 'kick', 'The whole family'), headline(title),
     make(
       'p', 'about', [count(set.length, 'film'), yearsOf(set)].filter(Boolean).join('  \u00b7  ')
     ),
-    make('div', 'actions', play, ...(own ? [] : [more]))
+    ...(own ? [] : [make('div', 'actions', pick)])
   );
-  return words;
 }
 
 /** A folder that was opened: every film of it, in the order they came out. */

@@ -1093,6 +1093,7 @@ dialog > .dim + .field { margin-top: 14px; }
 .player-menu .item + .item { margin-top: 2px; }
 .player-menu button.item:hover { background: rgb(255 255 255 / .12); filter: none; }
 .player-menu .tick { display: grid; place-items: center; width: 16px; flex: none; }
+.player-menu .tick.watched { color: #2fc4b2; }
 .player-menu .item .grow {
   min-width: 0;
   overflow: hidden;
@@ -1162,7 +1163,7 @@ dialog > .dim + .field { margin-top: 14px; }
 #player.is-live .time { min-width: 0; }
 .next-stream { font-size: 12px; }
 #player.floating .time, #player.floating .sound, #player.floating .next-stream,
-#player.floating [aria-label^="Subtitles and"], #player.floating [aria-label="Watch on"],
+#player.floating .word, #player.floating [aria-label="Watch on"],
 #player.floating .player-top {
   display: none;
 }
@@ -3061,7 +3062,8 @@ body:not([data-web], .tv) #content .results.show > .top > button {
   --round: calc(18 * var(--u));
   --plate: #fff;
   --card-radius: var(--round);
-  --ring: inset 0 0 0 calc(6 * var(--u)) var(--text), inset 0 0 0 calc(10 * var(--u)) var(--page);
+  /* you are here: one orange ring, by day and by night, with a thin line of cream in it */
+  --ring: inset 0 0 0 calc(7 * var(--u)) #ff8420, inset 0 0 0 calc(9 * var(--u)) #fdf5e4;
   overflow-x: clip;
 }
 .night [data-web] { --plate: #3a231a; --text: #fdf0d3; --brown: #ffa15c; }
@@ -3103,7 +3105,7 @@ body:not([data-web], .tv) #content .results.show > .top > button {
 }
 #top .logo:is(:hover, :focus, .said) .asks { opacity: 1; transform: none; }
 #top .logo:focus { outline: 0; }
-#top .logo:focus-visible #sun svg { outline: 3px solid #ffc52e; outline-offset: -3px; }
+#top .logo:focus-visible #sun svg { outline: 3px solid #ff8420; outline-offset: -3px; }
 #nav { position: absolute; display: flex; }
 #nav a {
   position: relative;
@@ -3119,6 +3121,10 @@ body:not([data-web], .tv) #content .results.show > .top > button {
 #nav a::before { content: attr(data-name); grid-area: 1 / 1; font-weight: 700; visibility: hidden; }
 #nav a > span { grid-area: 1 / 1; text-align: center; }
 #nav a:is(:hover, :focus, [aria-current]) { opacity: 1; outline: 0; }
+#nav a:focus-visible, .season-tabs.season-tabs button:focus-visible {
+  border-radius: var(--round, 12px);
+  box-shadow: inset 0 0 0 max(2px, calc(5 * var(--u))) #ff8420;
+}
 #nav a[aria-current] { font-weight: 700; }
 #nav a[aria-current]::after, .season-tabs button[aria-pressed=true]::after {
   content: "";
@@ -3136,9 +3142,11 @@ body:not([data-web], .tv) #content .results.show > .top > button {
 }
 #right .round:focus {
   outline: 0;
-  box-shadow: inset 0 0 0 max(2px, calc(4 * var(--u))) var(--text);
+  box-shadow: inset 0 0 0 max(2px, calc(5 * var(--u))) #ff8420;
 }
-#right .round:hover { box-shadow: inset 0 0 0 max(2px, calc(4 * var(--u))) var(--text); }
+#right .round:hover:not(:focus) {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 25%, transparent);
+}
 .seeking #right .round { opacity: 0; pointer-events: none; }
 #seek {
   position: absolute;
@@ -3207,7 +3215,7 @@ body:not([data-web], .tv) #content .results.show > .top > button {
 }  /* three films of a series are not the same film */
 .hit small { font-weight: 400; opacity: .62; }
 .hit:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.hit:focus { outline: 0; box-shadow: inset 0 0 0 max(2px, calc(4 * var(--u))) var(--text); }
+.hit:focus { outline: 0; box-shadow: inset 0 0 0 max(2px, calc(5 * var(--u))) #ff8420; }
 #drop p { font-weight: 600; text-wrap: balance; }
 #holo { position: fixed; z-index: -1; pointer-events: none; }
 /* a page with nothing on it yet: a living scene over the whole window */
@@ -3481,11 +3489,11 @@ body:not([data-web], .tv) #content .results.show > .top > button {
   .stage .go .icon { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
   [data-web] .stage .actions :is(.button, button):focus {
     outline: 0;
-    box-shadow: inset 0 0 0 max(2px, calc(4 * var(--u))) var(--text);
+    box-shadow: inset 0 0 0 max(2px, calc(5 * var(--u))) #ff8420;
   }
   [data-web] .stage .actions .go:focus {
-    box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--text),
-      inset 0 0 0 calc(7 * var(--u)) var(--page);
+    box-shadow: inset 0 0 0 calc(5 * var(--u)) #ff8420,
+      inset 0 0 0 calc(7 * var(--u)) #fdf5e4;
   }
   [data-web] #content > .back {
     position: absolute;
@@ -3588,7 +3596,7 @@ body:not([data-web], .tv) #content .results.show > .top > button {
   [data-web] {
     --side-room: 16px;
     --round: 12px;
-    --ring: inset 0 0 0 3px var(--text), inset 0 0 0 5px var(--page);
+    --ring: inset 0 0 0 3px #ff8420, inset 0 0 0 4px #fdf5e4;
   }
   #top .logo { left: 16px; top: 12px; height: 40px; font-size: 21px; }
   #top .logo .name b { left: 50px; line-height: 40px; }
@@ -3839,6 +3847,81 @@ body:not(.tv) #player:not(.floating) {
   & .player-menu:not([hidden]) ~ .hop { visibility: hidden; }
   &:not(.quiet) .words:has(~ .console) { bottom: calc(var(--floor) + var(--key) + 20px); }
 }
+/* A film: the line first, and one step down what else there is, in words. The picture itself is
+   Play and Pause. The same as on the Apple TV. */
+.console .break { display: none; }
+body:not(.tv) #player:not(.floating):not(.is-live) {
+  --floor: max(14px, calc(40 * var(--u)));
+  --words: calc(var(--floor) + var(--key) + 44px);
+  --air: max(10px, calc(18 * var(--u)));  /* a word begins where the line begins */
+  & .player-bar.console { flex-wrap: wrap; row-gap: max(4px, calc(13 * var(--u))); }
+  & .console-line { display: flex; flex: 1 0 100%; order: 0; padding: 0 var(--inside); }
+  & .console-line .time {
+    height: auto;
+    padding: 0;
+    font-size: max(14px, calc(21 * var(--u)));
+    line-height: 1.5;
+  }
+  & .console-line { gap: max(12px, calc(30 * var(--u))); }
+  & .mid-keys { display: none; }
+  & .console .word {
+    order: 1;
+    height: var(--key);
+    margin-right: max(4px, calc(8 * var(--u)));
+    padding: 0 var(--air);
+    border-radius: calc(var(--key) * .27);
+    background: none;
+    color: inherit;
+    font-size: max(15px, calc(25 * var(--u)));
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  & .console .word:first-child { margin-left: calc(var(--inside) - var(--air)); }
+  & .console .word:is(:hover, .on) { background: rgb(255 255 255 / .1); filter: none; }
+  & .loud { order: 2; margin-left: auto; }
+  & .right-keys > .knob { order: 3; }
+  & .console .stop {
+    order: 4;
+    margin-right: calc(var(--inside) - var(--air));
+    padding: 0 var(--air);
+    font-size: max(15px, calc(25 * var(--u)));
+    font-weight: 600;
+  }
+  &.paused .break {
+    position: absolute;
+    left: var(--edge);
+    bottom: calc(var(--floor) + var(--key) + max(34px, calc(54 * var(--u))));
+    display: block;
+    margin: 0;
+    font-size: max(17px, calc(29 * var(--u)));
+  }
+  &.paused:has(.player-menu:not([hidden])) .break { display: none; }
+  & .player-menu {
+    width: min(max(248px, calc(480 * var(--u))), calc(100vw - 32px));
+    max-height: min(max(380px, calc(640 * var(--u))), calc(100vh - 210px));
+    padding: max(6px, calc(12 * var(--u)));
+    border-radius: max(14px, calc(18 * var(--u)));
+  }
+  & .player-menu h3, & .player-menu .detail { font-size: max(12px, calc(20 * var(--u))); }
+  & .player-menu h3 {
+    margin: 0;
+    padding: calc(10 * var(--u)) max(10px, calc(18 * var(--u))) calc(6 * var(--u));
+  }
+  & .player-menu .item {
+    height: max(34px, calc(54 * var(--u)));
+    padding: 0 max(10px, calc(18 * var(--u)));
+    gap: max(8px, calc(16 * var(--u)));
+    border-radius: max(9px, calc(15 * var(--u)));
+    font-size: max(13px, calc(23 * var(--u)));
+  }
+  & .player-menu .item.on { font-weight: 600; }
+  & .player-menu .tick, & .player-menu .tick .icon {
+    width: max(16px, calc(24 * var(--u)));
+    height: max(16px, calc(24 * var(--u)));
+  }
+  & .hop { bottom: calc(var(--words) + 8px); }
+  &:not(.quiet) .words:has(~ .console) { bottom: var(--words); }
+}
 /* the handle comes with the pointer. A finger always sees it */
 @media (hover: hover) {
   body:not(.tv) .console .slide:not(:hover, :active, :focus-visible)::-webkit-slider-thumb {
@@ -3888,6 +3971,20 @@ body:not(.tv) #player:not(.floating) {
   aspect-ratio: auto;
   border-radius: var(--round, 12px);
   overflow: hidden;
+}
+.poster.family > .many {  /* or it looks like one film */
+  position: absolute;
+  z-index: 4;
+  left: calc(15 * var(--u, .67px));
+  bottom: calc(15 * var(--u, .67px));
+  height: calc(39 * var(--u, .67px));
+  padding: 0 calc(15 * var(--u, .67px));
+  border-radius: calc(12 * var(--u, .67px));
+  background: #f6dfae;
+  color: #2b150d;
+  font-size: max(11px, calc(21 * var(--u, .67px)));
+  font-weight: 600;
+  line-height: calc(39 * var(--u, .67px));
 }
 .poster.family > :nth-child(2) { --back: 1; filter: brightness(.72); }
 .poster.family > :nth-child(3) { --back: 2; filter: brightness(.5); }
@@ -4160,7 +4257,7 @@ body:not(.tv) .whatson .bar button { padding: 0 14px; }
 .sign-menu .icon { width: max(20px, calc(33 * var(--u))); height: max(20px, calc(33 * var(--u))); }
 .sign-menu b { font-size: max(14px, calc(23 * var(--u))); font-weight: 600; line-height: 1.2; }
 #right #sign[aria-expanded=true] {
-  box-shadow: inset 0 0 0 max(2px, calc(4 * var(--u))) var(--text);
+  box-shadow: inset 0 0 0 max(2px, calc(5 * var(--u))) #ff8420;
 }
 .sign-menu .ears { transform-origin: 12px 9px; }
 .sign-menu .busy .ears { animation: jiggle .5s ease-in-out infinite alternate; }

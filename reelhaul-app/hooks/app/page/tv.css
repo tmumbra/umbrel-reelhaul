@@ -22,7 +22,7 @@ body.tv main { width: 100%; max-width: none; margin: 0; padding: 0; }
 .tv .dim { color: var(--dim); font-size: .9em; line-height: 1.4; }
 .tv :focus { outline: none; }
 .tv :focus-visible {
-  outline: calc(var(--r) * .4) solid var(--text);
+  outline: calc(var(--r) * .4) solid #ff8420;
   outline-offset: calc(var(--r) * .4);
 }
 .tv button { height: 2.6em; padding: 0 1.2em; border-radius: var(--corner); }
@@ -228,7 +228,7 @@ body.tv main { width: 100%; max-width: none; margin: 0; padding: 0; }
 .tv .press.main:focus-visible {
   background: var(--text);
   color: var(--page);
-  box-shadow: 0 0 0 calc(var(--r) * .4) var(--page), 0 0 0 calc(var(--r) * .8) var(--text);
+  box-shadow: 0 0 0 calc(var(--r) * .4) var(--page), 0 0 0 calc(var(--r) * .8) #ff8420;
 }
 
 /* ---------- cards ---------- */
@@ -544,7 +544,7 @@ body.tv > .remote .icon { width: 18px; height: 18px; }
     font-size: calc(var(--r) * 2);
   }
   .tv #player button.stop:focus-visible, .tv #player .knob:focus-visible {
-    outline: calc(var(--r) * .4) solid #fdf0d3;
+    outline: calc(var(--r) * .4) solid #ff8420;
     outline-offset: calc(var(--r) * .3);
   }
   .tv #player:not(.floating) .words:has(~ .console) { bottom: calc(var(--r) * 24); }

@@ -90,6 +90,10 @@ export function round(name, label, press) {
   return element;
 }
 
+/** What stands in words under the line of the film. A TV with its own browser has the sign. */
+const word = (picture, name, press) =>
+  (store.status.tv ? round(picture, name, press) : button('word', name, press));
+
 /** The last picture of the film stays for a moment and fades into the page. */
 function leavePicture({video, box}) {
   if (!store.status.tv || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -134,9 +138,9 @@ function build(key) {
   volume.classList.add('sound');
   const play = round('play', 'Play', toggle);
   const mute = round('sound', 'Mute', () => setMuted(!video.muted));
-  const texts = round('captions', 'Subtitles and sound', () => toggleMenu('texts'));
+  const texts = word('captions', 'Subtitles and sound', () => toggleMenu('texts'));
   const where = round('cast', 'Watch on', () => toggleMenu('where'));
-  const chapters = round('list', 'Pick an episode', () => toggleMenu('chapters'));
+  const chapters = word('list', 'Episodes', () => toggleMenu('chapters'));
   chapters.hidden = true;
   const small = round('small', 'Small window', toggleSmall);
   const full = round('full', 'Full screen', toggleFull);
@@ -153,9 +157,10 @@ function build(key) {
     make('div', 'console-keys', make('div', 'left-keys', stop, ...(tv ? [mute, volume] : [])),
         make('div', 'mid-keys', back, play, ahead),
       make('div', 'right-keys', ...(tv ? [chapters, texts, where, small, full]
-          : [make('div', 'loud', mute, make('div', 'loud-line', volume)), texts, rest, small,
-          full]))),
+          : [texts, chapters, make('div', 'loud', mute, make('div', 'loud-line', volume)), rest,
+          small, full]))),
     make('div', 'console-line', passed, track, left));
+  if (!tv) bar.append(make('p', 'break', 'We’re on a break'));
   const menu = make('div', 'player-menu');
   menu.hidden = true;
   const box = make(
@@ -210,12 +215,15 @@ function build(key) {
     screens: null,
     cards: []
   };
+  // a finger first calls the controls, and then it is a click like any other
+  let asleep = false;
+  video.onpointerdown = () => (asleep = box.classList.contains('quiet'));
   video.onclick = () =>
-    (playing.menuName                            ? toggleMenu('')
-       : matchMedia('(pointer: coarse)').matches ? box.classList.toggle('quiet')
-                                                 : toggle());
+    (playing.menuName                                       ? toggleMenu('')
+       : asleep && matchMedia('(pointer: coarse)').matches ? playing.wake()
+                                                            : toggle());
   video.ondblclick = toggleFull;
-  video.addEventListener(
+  if (store.status.tv) video.addEventListener(
     'pause',
     () => playing?.video === video && !playing.card && !video.ended && !video.seeking
       && length() - place() > 2
@@ -311,8 +319,11 @@ function draw() {
   const {video, play, passed, left, line, live, film} = playing;
   play.look(video.paused ? 'play' : 'pause', video.paused ? 'Play' : 'Pause');
   play.dataset.say = video.paused ? 'Back to it' : 'Tea break';
-  playing.rest.hidden = playing.chapters.hidden && playing.where.hidden && playing.small.hidden;
+  playing.rest.hidden = playing.where.hidden && playing.small.hidden;
   if (live) return drawLive();
+  playing.box.classList.toggle(
+    'paused', Boolean(playing.begun) && video.paused && !video.ended && !video.seeking
+  );
   const all = length();
   const at = playing.aim ?? place();
   if (!line.held) passed.textContent = clock(at);
@@ -908,8 +919,8 @@ const episodesOf = film => {
 };
 
 /**
- * Every episode, without leaving the film. The one that plays is in the middle, and a tick says
- * what was seen.
+ * Every episode, without leaving the film. The one that plays is in the middle, and a green
+ * tick says what was seen.
  */
 async function drawChapters() {
   const now = playing, {menu, film} = now, list = episodesOf(film);
@@ -921,10 +932,13 @@ async function drawChapters() {
       const line = item(file.key === film.key,
           `${file.episode}. ${name || 'Episode ' + file.episode}`, file.key === film.key
           ? 'You are here' : at ? `${Math.max(1, Math.round((all - at) / 60))} min left`
-          : seen.includes(file.key) ? 'Seen it' : '', () => {
+          : '', () => {
         toggleMenu('');
         if (file.key !== film.key) swap(playAddress(file, true));
       });
+      const watched = seen.includes(file.key), tick = line.querySelector('.tick');
+      tick.classList.toggle('watched', watched);
+      tick.replaceChildren(...(watched ? [icon('check')] : []));
       const heads = file.season === season ? []
           : [make('h3', '', file.season ? `Season ${file.season}` : 'Specials')];
       season = file.season;
@@ -1131,7 +1145,7 @@ function toggleMenu(name) {
   where.classList.toggle('on', playing.menuName === 'where');
   chapters.classList.toggle('on', playing.menuName === 'chapters');
   streams?.classList.toggle('on', playing.menuName === 'streams');
-  rest.classList.toggle('on', ['rest', 'where', 'chapters'].includes(playing.menuName));
+  rest.classList.toggle('on', ['rest', 'where'].includes(playing.menuName));
   menu.classList.toggle('wide', playing.menuName === 'chapters');
   playing.more = false;
   if (playing.menuName === 'texts') drawTexts();
@@ -1146,12 +1160,11 @@ function toggleMenu(name) {
 
 /** The button that a menu belongs to. */
 const knobOf = name =>
-  (!store.status.tv && ['where', 'chapters'].includes(name) ? playing.rest : playing[name]);
+  (!store.status.tv && name === 'where' ? playing.rest : playing[name]);
 
 function drawRest() {
-  const {menu, chapters, where, small} = playing;
-  menu.replaceChildren(...[[chapters, 'Pick an episode', () => toggleMenu('chapters')],
-      [where, 'Watch on…', () => toggleMenu('where')],
+  const {menu, where, small} = playing;
+  menu.replaceChildren(...[[where, 'Watch on…', () => toggleMenu('where')],
       [small, 'Small window', () => (toggleMenu(''), toggleSmall())]]
     .filter(([knob]) => !knob.hidden).map(([, name, press]) => {
       const line = button('item', make('span', 'grow', name), press);
@@ -1167,7 +1180,9 @@ function beside(knob) {
   const all = box.getBoundingClientRect(), at = knob.getBoundingClientRect(),
         half = menu.offsetWidth / 2 + 16;
   const middle = at.left + at.width / 2 - all.left;
-  menu.style.left = `${Math.max(half, Math.min(all.width - half, middle))}px`;
+  // over a word it begins where the word begins
+  const spot = knob.matches('.word') ? at.left - all.left + menu.offsetWidth / 2 : middle;
+  menu.style.left = `${Math.max(half, Math.min(all.width - half, spot))}px`;
   menu.style.bottom = `${all.bottom - bar.getBoundingClientRect().top + 8}px`;
   // the subtitles stay low and make room beside the menu
   const room = parseFloat(menu.style.left) - menu.offsetWidth / 2 - 16;
@@ -1211,11 +1226,8 @@ function drawTexts() {
       ...(sounds.length ? [] : [make('h3', '', 'Sound')]),
       item(Boolean(film.choice?.clear), 'Speak up, darling', '', speakUp)
     );
-  // with a mouse, what is chosen most often stands closest to the button
   menu.replaceChildren(...(
-    sounds.length ? (store.status.tv ? [...choices, make('hr'), ...sounds]
-                                     : [...sounds, make('hr'), ...choices])
-                  : choices
+    sounds.length ? [...choices, make('hr'), ...sounds] : choices
   ));
 }
 

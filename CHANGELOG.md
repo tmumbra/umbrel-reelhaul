@@ -10,6 +10,9 @@
 - **End credits**, at the bottom of Settings: the software Reelhaul builds on, with every license in full
 - The pages without content have new illustrations
 - All pages change with the same calm fade
+- A simpler film player: the time line comes first, and below it stand subtitles, sound and episodes in words. A click on the picture pauses, and the arrow keys jump 10 seconds
+- The list of episodes marks what you have seen with a green check mark, and shows which one is playing
+- A film series shows how many films it holds, and opens with a choice of film
 
 **Fixed**
 
@@ -30,6 +33,7 @@
 - The address of a private feed and a password inside a stream link stay on the server
 - Rows move evenly, without a bounce
 - Every page fades in the same calm way
+- Titles, rows and names begin exactly on the same line on every page
 - The background is the same on every page: its light covers the whole screen, and the picture begins below the menu, always at the same height
 - Album covers are shown without the black or white bars some files contain
 - Music opens with a real album, and the album on screen is no longer repeated in the row below
