@@ -3,7 +3,10 @@ page of many in no time, but on a TV it is soft. Emby or an encyclopedia often h
 
 It is looked for once, slowly and one after the other, while this machine is cool and nobody
 watches. All screens ask for posters in one place, so all of them get it.
+
+They have a folder of their own: the one of all other pictures is always full in a large library.
 """
+import hashlib
 import os
 import time
 import traceback
@@ -11,19 +14,49 @@ import traceback
 from . import calm, casting, catalog, stage, taste, watch
 
 _AGAIN = 6 * 3600   # until one that nobody could give is asked for again
-_ROOM = .7          # of the room for pictures. More would push others out, and they would come back
+ROOM = 60_000_000   # bytes of posters that are kept
 _WIDE = 1000        # as wide as any screen shows a poster
 _later = {}         # name -> when it could not be found
 
 
-def _name(title):
-    return "best %s" % list(title)
+def _folder():
+    return stage.FOLDER + "-best"
+
+
+def _path(title):
+    return os.path.join(_folder(), hashlib.sha256(repr(list(title)).encode()).hexdigest()[:24])
+
+
+def _keep(title, data):
+    """False on a full disk."""
+    path = _path(title)
+    try:
+        os.makedirs(_folder(), exist_ok=True)
+        with open(path + ".new", "wb") as f:
+            f.write(data)
+        os.replace(path + ".new", path)
+    except OSError:
+        return False
+    return True
+
+
+def _room(titles):
+    """Is there room for one more? The posters of what is gone leave first."""
+    try:
+        kept = {entry.path: entry.stat().st_size for entry in os.scandir(_folder())}
+    except OSError:  # nothing is kept yet
+        return True
+    if sum(kept.values()) > ROOM:
+        for path in set(kept) - set(map(_path, titles)):
+            os.remove(path)
+            del kept[path]
+    return sum(kept.values()) <= ROOM
 
 
 def _saved(title):
     """The best one, b"" when the small one is the best, or None when nobody looked yet."""
     try:
-        with open(stage._path(_name(title)), "rb") as f:
+        with open(_path(title), "rb") as f:
             return f.read()
     except OSError:
         return None
@@ -63,7 +96,7 @@ def better(large, small):
 
 def _next():
     """Looks at one title. False when there is nothing left to do now."""
-    if not calm.rested() or watch.busy() or stage.used() > _ROOM * stage.ROOM:
+    if not calm.rested() or watch.busy():
         return False
     titles = {}
     for row in catalog.at_home() + catalog.away():
@@ -72,11 +105,10 @@ def _next():
                 (row["kind"], row["title"][:200], str(row.get("year") or "")),
                 row.get("key") or "local:" + row["file"],
             )
+    if not _room(titles):
+        return False
     for title, key in titles.items():
-        if (
-            time.time() - _later.get(title, 0) < _AGAIN
-            or os.path.exists(stage._path(_name(title)))
-        ):
+        if time.time() - _later.get(title, 0) < _AGAIN or os.path.exists(_path(title)):
             continue
         small = stage.small(*title)
         large = stage.picture(key, "poster")
@@ -86,7 +118,7 @@ def _next():
         best = large[0] if not small or better(large[0], small[0]) else b""
         if size(best)[0] > _WIDE:
             best = stage._light(best)  # made for a wall, and slow on a page of many
-        if stage.put(_name(title), best) and best:
+        if _keep(title, best) and best:
             # what the screens found on the other one does not count for this one
             name = taste.name_of(*title)
             taste.new_poster(name)

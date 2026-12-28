@@ -73,7 +73,7 @@ class Sharper(unittest.TestCase):
 
     def test_a_wide_or_a_smaller_picture_takes_no_place(self):
         for self.large in (jpeg(1280, 720), jpeg(200, 300), png(364, 274), b"GIF8 nothing"):
-            shutil.rmtree(stage.FOLDER, ignore_errors=True)
+            shutil.rmtree(sharper._folder(), ignore_errors=True)
             self.assertTrue(sharper._next())
             self.assertEqual(self.shown(), (self.small, True))
 
@@ -100,7 +100,7 @@ class Sharper(unittest.TestCase):
                 self.assertEqual(NAME in taste.for_screens()[list_], again)
             self.assertIn(NAME, taste.for_screens()["kinds"])
             self.assertIn(NAME, casting.for_screens()["stars"])
-            shutil.rmtree(stage.FOLDER)
+            shutil.rmtree(sharper._folder())
 
     def test_somebody_who_looked_at_the_new_poster_says_so(self):
         body = {"kind": "movie", "title": "Some Film", "year": "2011"}
@@ -116,9 +116,26 @@ class Sharper(unittest.TestCase):
             self.assertFalse(sharper._next())
         with mock.patch.object(sharper.watch, "busy", lambda: True):
             self.assertFalse(sharper._next())
-        with mock.patch.object(stage, "used", lambda: stage.ROOM):
-            self.assertFalse(sharper._next())
         self.assertEqual(self.asked, [])
+
+    def test_it_begins_when_the_other_pictures_fill_their_room(self):
+        os.makedirs(stage.FOLDER)
+        with open(os.path.join(stage.FOLDER, "other"), "wb") as f:
+            f.write(bytes(500))
+        with mock.patch.object(stage, "ROOM", 500):
+            self.assertTrue(sharper._next())
+        self.assertEqual(self.shown(), (self.large, True))
+
+    def test_the_posters_of_what_is_gone_make_room(self):
+        with mock.patch.object(sharper, "ROOM", 10):
+            sharper._keep(("movie", "Gone Film", "1999"), self.large)
+            self.assertTrue(sharper._next())
+            self.assertEqual(self.shown(), (self.large, True))
+            other = dict(FILM, title="Other Film", file="Movies/B.mkv")
+            with mock.patch.object(catalog, "at_home", lambda: [FILM, other]):
+                self.assertFalse(sharper._next())
+        self.assertEqual(len(os.listdir(sharper._folder())), 1)
+        self.assertEqual(len(self.asked), 1)
 
     def test_one_that_nobody_has_is_not_asked_for_all_the_time(self):
         self.large = None

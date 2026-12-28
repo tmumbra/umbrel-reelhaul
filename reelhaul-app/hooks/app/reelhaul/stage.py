@@ -298,14 +298,6 @@ def put(name, data):
     return True
 
 
-def used():
-    """How many bytes the pictures take."""
-    try:
-        return sum(entry.stat().st_size for entry in os.scandir(FOLDER))
-    except OSError:
-        return 0
-
-
 def _make_room():
     files = sorted(
         (entry.stat().st_mtime, entry.stat().st_size, entry.path) for entry in os.scandir(FOLDER)
