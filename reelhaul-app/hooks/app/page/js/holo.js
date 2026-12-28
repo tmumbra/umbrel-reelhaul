@@ -5,7 +5,7 @@
 import {byId} from './dom.js';
 
 // seconds until it is all there. What it does afterwards stays slow
-const W = 720, H = 1080, KEEP = 12, NOBODY = [.5, .5, .5], ENTRY = .7;
+const W = 720, H = 1080, KEEP = 12, NOBODY = [.5, .5, .5], ENTRY = .7, QUICK = .2;
 const FOIL = {
   day:
     [[62, 134, 124], [134, 132, 92], [186, 132, 68], [190, 104, 62], [164, 84, 76], [122, 92, 112]],
@@ -137,7 +137,7 @@ let lit = true, lamp = 1, doing = null, judge = null;
 let canvas, gl, at = {}, worker, now = null, next = null, before = null, part = 0, old = 0,
                 oldAt = 0, leaves = .8, look = [0, 0], aim = null, wake = 0, clock = 0, last = 0,
                 since = 0, wait = 0, voice = 0, floor = 732, ends = 0, hushed = 0,
-                looked = 0, says = null, drawn = false, quiet = () => false;
+                looked = 0, says = null, drawn = false, quiet = () => false, lands = 0;
 
 function program() {
   const made = gl.createProgram();
@@ -296,7 +296,10 @@ function paint(time) {
   }
   old = Math.max(0, old - step / leaves);
   if (!old) before = null;
-  if (ready) part = Math.min(1, part + step / ENTRY);  // it comes while the one before goes
+  if (ready && now) {  // it comes while the one before goes, and together with its page
+    now.pace ||= now.lands ? between((now.lands - time) / 1000, QUICK, ENTRY) : ENTRY;
+    part = Math.min(1, part + step / now.pace);
+  }
   const mouse = aim && time - aim[2] < 6000, x = mouse ? aim[0] : Math.sin(clock * .26),
         y = mouse ? aim[1] : Math.sin(clock * .17) * .5,
         k = 1 - Math.exp(-step / (mouse ? 1.1 : 2.2));
@@ -392,10 +395,13 @@ export function glow(film, at_once = false, above = false) {
     // on another page the same film may lie at another height. It fades there, and never slides
     if (same && (film.light || now.low === floor)) return;
     if (now) [before, old, oldAt, leaves] = [now, 1, part, .4];
-    [now, part] = [{...film, low: floor}, 0];
+    [now, part] = [{...film, low: floor, lands: performance.now() < lands ? lands : 0}, 0];
     if (!same) [look, since] = [[-.95, -.35], performance.now()];
   }, at_once ? 0 : 40);
 }
+
+/** The page is there after so many milliseconds, and its hologram arrives at the same moment. */
+export const together = time => (lands = performance.now() + time);
 
 /** This film is on the screen, or on its way there, and there is news about its picture. */
 export function again(film) {

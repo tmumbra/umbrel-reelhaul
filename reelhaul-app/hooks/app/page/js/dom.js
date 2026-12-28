@@ -185,6 +185,8 @@ export function onEnd(parent, more) {
 }
 
 /** Every page comes in the same way, in the back office too: a short breath, then it fades in. */
+const BREATH = 50, FADE = 300;
+export const ARRIVES = BREATH + FADE;
 let coming = null;
 export function comeIn() {
   coming?.cancel();
@@ -192,7 +194,7 @@ export function comeIn() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   coming = byId('content').animate(
     [{opacity: 0}, {opacity: 1}],
-    {duration: 600, delay: 200, easing: 'ease-in-out', fill: 'backwards'}
+    {duration: FADE, delay: BREATH, easing: 'ease-in-out', fill: 'backwards'}
   );
 }
 

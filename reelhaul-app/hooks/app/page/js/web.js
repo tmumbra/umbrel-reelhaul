@@ -6,10 +6,10 @@ import {icon} from './art.js';
 import {startArrows} from './arrows.js';
 import {awake, beckon, startAlive} from './alive.js';
 import {
-  all, button, byId, comeIn, count, fitTitles, headline, long, make, onEnd, wait
+  all, ARRIVES, button, byId, comeIn, count, fitTitles, headline, long, make, onEnd, wait
 } from './dom.js';
 import {
-  again as renew, audition, faceOf, glow, glowLight, printed, speaks, startHolo, warm
+  again as renew, audition, faceOf, glow, glowLight, printed, speaks, startHolo, together, warm
 } from './holo.js';
 import {mark} from './loom.js';
 import {
@@ -23,7 +23,7 @@ import {
   showBooks,
   wideBook
 } from './books.js';
-import {albumTile, findAlbums, freshMusic, hush, showMusic} from './music.js';
+import {albumTile, findAlbums, firstScene, freshMusic, hush, showMusic} from './music.js';
 import {attempt} from './notice.js';
 import {bare, cover, posterOf, wide, wideStream} from './pictures.js';
 import {canPlay, closePlayer, isPlaying, playAddress, showLive, showPlayer} from './player.js';
@@ -73,21 +73,17 @@ const episodeName = ({season, episode}) =>
 // ---------- the picture behind everything ----------
 let soon = 0, near = null, mouse = '', rolled = 0;
 addEventListener('scroll', () => (rolled = Date.now()), {passive: true});
-/**
- * A record or a book: its own sleeve when it has one, else its drawing. `own` is its own page, and
- * else it ends above a row.
- */
+/** A record or a book: its own sleeve when it has one, else its drawing. */
+const sleeveOf = (id, drawing, sleeve) => ({
+  id,
+  pictures: [...(sleeve ? [sleeve] : []), printed(drawing)],
+  sure: !sleeve,
+  strict: true
+});
+/** It fills the screen. `own` is its own page, and else it ends above a row. */
 function fill(id, drawing, own, sleeve) {
   lonely();
-  glow(
-    {
-      id,
-      pictures: [...(sleeve ? [sleeve] : []), printed(drawing)],
-      sure: !sleeve,
-      strict: true
-    },
-    own, !own
-  );
+  glow(sleeveOf(id, drawing, sleeve), own, !own);
 }
 
 /** Something without a picture of its own has one thing behind it, so it never looks forgotten. */
@@ -656,16 +652,17 @@ function showHome() {
 
 /**
  * The holograms of what is on the first screen are ready before anybody points at them: one after
- * the other, and only while this page is still there.
+ * the other, and only while this page is still there. The first record of Music comes last.
  */
 async function soonAlive(entries) {
   const page = byId('content').firstElementChild;
-  for (const entry of entries) {
+  for (const entry of [...entries, null]) {
     await pause(.5);
     if (!byId('content').querySelector('.rows') || last !== 'home' || document.hidden || isPlaying()
         || !page)
       return;
-    warm(filmOf(entry));
+    const record = !entry && firstScene();
+    if (entry || record) warm(entry ? filmOf(entry) : sleeveOf(...record));
   }
 }
 
@@ -911,6 +908,7 @@ function showOne(title, kind) {
   land();
 }
 
+const FLIGHT = 420;
 /** The picture of the card that was pressed glides to its place on the page of the film. */
 function land() {
   const from = leap, poster = byId('content').querySelector('.title-page .poster');
@@ -930,11 +928,11 @@ function land() {
   byId('content').querySelector(
                    '.title-page .stage'
   ).animate([{opacity: 0, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}], {
-    duration: 420,
+    duration: FLIGHT,
     easing: 'ease-out'
   });
-  flying.animate([at(from.rect), at(to)],
-      {duration: 420, easing: 'cubic-bezier(.22,.8,.24,1)'}).finished.catch(() => {}).then(() => {
+  const glide = {duration: FLIGHT, easing: 'cubic-bezier(.22,.8,.24,1)'};
+  flying.animate([at(from.rect), at(to)], glide).finished.catch(() => {}).then(() => {
     poster.style.opacity = '';
     flying.remove();
   });
@@ -1284,7 +1282,9 @@ function open() {
   else
     PAGES[name].show();
   // only a poster that glides to its own page has its own way there
-  if (fresh && !byId('flying')) comeIn();
+  const flying = byId('flying');
+  if (fresh && !flying) comeIn();
+  if (fresh) together(flying ? FLIGHT : ARRIVES);
   all('[data-page]')
     .forEach(
       link =>

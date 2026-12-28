@@ -15,7 +15,7 @@
 
 - Film lengths are rounded correctly: 2 h instead of 1 h 60 min
 - The web page stands still while it loads: posters appear in their place, and nothing moves up or down afterwards
-- The background picture comes with the page instead of seconds later, and stands clear below the menu
+- Pages change faster, and the background picture arrives together with its page. It stands clear below the menu
 - Movies and TV shows begin with what is not finished yet, and the newest unfinished show always has a place on Home
 - Movies and TV shows always begin with the same row of wide pictures: what is not finished yet, or else what came last
 - A film or show left half-way in Put.io's own apps or in Emby goes on in Reelhaul from the same place

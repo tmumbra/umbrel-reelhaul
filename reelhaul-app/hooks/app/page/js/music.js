@@ -169,13 +169,22 @@ export const albumTile = each =>
   tile(art('poster', each), each.title, each.artist, addressOf(each));
 
 // ---------- the web page: a record fills the screen, exactly like a movie ----------
+/** Its name, its drawing, and its own sleeve when it has one. */
+const sceneOf = album => [
+  'record-' + album.id, drawRecordScene(sceneFor(album)),
+  album.cover && 'api/sleeve?id=' + album.id
+];
 function fillWith(album, own) {
-  screen.fill(
-    'record-' + album.id, drawRecordScene(sceneFor(album)), own,
-    album.cover && 'api/sleeve?id=' + album.id
-  );
+  const [name, drawing, sleeve] = sceneOf(album);
+  screen.fill(name, drawing, own, sleeve);
   screen.settle?.();
 }
+/** The records, and the one that was heard last comes first. */
+const recentOnes = () => [
+  ...new Set([...spins.map(id => albums.find(each => each.id === id)).filter(Boolean), ...albums])
+].sort((a, b) => (a.title === LOOSE) - (b.title === LOOSE));
+/** What fills the screen when Music opens, so it can be ready before that. */
+export const firstScene = () => (albums.length ? sceneOf(recentOnes()[0]) : null);
 const plays = all => Boolean(
   now && all.includes(now) && all.length >= queue.length && queue.every(song => all.includes(song))
 );
@@ -234,9 +243,7 @@ export function asleep(line, {lonely, settle} = screen) {
 function showWide() {
   if (version < 0) return asleep(ASLEEP);
   if (!albums.length) return screen.empty('music');
-  const recent = [
-    ...new Set([...spins.map(id => albums.find(each => each.id === id)).filter(Boolean), ...albums])
-  ].sort((a, b) => (a.title === LOOSE) - (b.title === LOOSE));
+  const recent = recentOnes();
   let shown = recent[0], stage = recordStage(shown);
   const point = (each, draw = recordStage) => () => {
     if (each === shown) return;
