@@ -1,0 +1,19 @@
+# Used once, to bring in the code of Die Hard 1 as one change. Removed afterwards.
+name: Unpack
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "5e3abd5bbb55705a24a1c58402c689fa4db811552a669628c386e4f651c7bcff  new-code.tgz" | sha256sum -c -
+          tar xzf new-code.tgz --no-same-owner
+          rm new-code.tgz
+          git config user.name tmumbra
+          git config user.email tmumbra@users.noreply.github.com
+          git add -A
+          git commit -m "Calm fade on every page, and tidier code"
+          git push
