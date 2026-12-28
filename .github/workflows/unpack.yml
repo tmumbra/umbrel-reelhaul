@@ -1,0 +1,19 @@
+# Used once, to bring in the code of Die Hard 1 as one change. Removed afterwards.
+name: Unpack
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "d7fe865d66f2576adbb44cd17b96989c8b0bc0f4b6493303a5539c6521b0d2b2  new-code.tgz" | sha256sum -c -
+          tar xzf new-code.tgz --no-same-owner
+          rm new-code.tgz
+          git config user.name tmumbra
+          git config user.email tmumbra@users.noreply.github.com
+          git add -A
+          git commit -m "Show the whole face behind the page on every poster"
+          git push
