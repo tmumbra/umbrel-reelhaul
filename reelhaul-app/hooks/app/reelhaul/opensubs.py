@@ -2,9 +2,8 @@
 Film.en.srt.
 
 The account needs three things: a key from its own page of API consumers, the user name and the
-password.
-They are kept in the settings of this app, readable only by the user, and sent only to Open
-Subtitles.
+password. They are kept in the settings of this app, readable only by the user, and sent only to
+Open Subtitles.
 """
 import json
 import os
@@ -84,7 +83,7 @@ def _search(row, language, path):
     asked = {"languages": language}
     try:
         asked["moviehash"] = _hash(path)
-    except OSError:
+    except OSError:  # then it is found by its name
         pass
     numbers = episode(row["name"])
     if row.get("kind") == "tv" and (row.get("season") or numbers):

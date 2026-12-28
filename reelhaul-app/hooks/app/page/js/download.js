@@ -1,5 +1,5 @@
 // The page that finds a title or takes a magnet link, and shows what is on its way.
-import {send} from './api.js';
+import {mention, send} from './api.js';
 import {icon} from './art.js';
 import {arrivedCard} from './arrived.js';
 import {button, byId, make, segmented} from './dom.js';
@@ -28,7 +28,7 @@ export function showDownload() {
   field.spellcheck = false;
   field.oninput = () => read(field.value);
   // the search is ready when the title is typed
-  field.onfocus = () => send('search/wake').catch(() => {});
+  field.onfocus = () => mention('search/wake');
   // Return searches
   const form = make('form', 'finder', make('label', 'find', icon('search'), field));
   form.onsubmit = event => {
@@ -151,7 +151,8 @@ function offer(link, {title, details, kind: guess}) {
   const saves = make('p', 'dim');
   const picture = cover('mini', title || 'Download', [], {kind: guess, title});
   const draw = () => {
-    saves.textContent = `Saves to ${[store.status.root, store.status.folders[kind]].filter(Boolean).join(' / ')}`;
+    const place = [store.status.root, store.status.folders[kind]].filter(Boolean);
+    saves.textContent = `Saves to ${place.join(' / ')}`;
   };
   const off = !store.status.home.on;
   const go = button('main', off ? 'Turn on and download' : 'Download', async () => {

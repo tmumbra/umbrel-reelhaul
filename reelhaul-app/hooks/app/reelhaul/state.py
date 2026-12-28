@@ -9,27 +9,40 @@ from .net import Problem
 STATE_DIR = paths.STATE
 
 lock = threading.RLock()
-config = {"putio_key": "", "offcloud_key": "", "emby_url": "http://localhost:8096" if paths.ON_MAC else "http://emby_server_1:8096", "emby_key": "",
-          "home_on": False, "home_speed": "fast" if paths.ON_MAC else "night", "home_vpn": "", "vpn_settings": {},
-          # inside the media folder. "" is the media folder itself, and kinds may share a folder. A
-          # Mac starts with everything in Downloads.
-          "folders": dict.fromkeys(("movie", "tv", "music", "books", "other"), "") if paths.ON_MAC else {"movie": "Movies", "tv": "TV", "music": "Music", "books": "Audiobooks", "other": "Other"},
-          "clean_cloud": False, "notify": True, "updates": True, "share": False, "feed": "",
-          "missing": True,  # look for episodes that are missing
-          "recap": True,  # where were we, for whoever was away
-          "speaks": True,  # the poster says one line of its film, when somebody presses the button
-          # the user's own free key for the pages with what is on, and the country
-          "tmdb_key": "", "region": "",
-          # the key, user name and password of the user's own Open Subtitles account
-          "opensubtitles": {},
-          "space_guard": True,  # warns before the disk is full
-          "subtitles": [],  # languages that every video should have
-          "quality": "1080p", "sources": {},  # where a title is searched: source -> its name
-          "answers": {},
-          "moved": {},  # what the user moved to another group: key of a cloud file -> its kind
-          # 2: folders as since 2.5  # what the user said about unclear titles: compared name ->
-          # "movie" or "tv"
-          "layout": 2}
+config = {
+    "putio_key": "",
+    "offcloud_key": "",
+    "emby_url": "http://localhost:8096" if paths.ON_MAC else "http://emby_server_1:8096",
+    "emby_key": "",
+    "home_on": False,
+    "home_speed": "fast" if paths.ON_MAC else "night",
+    "home_vpn": "",
+    "vpn_settings": {},
+    # inside the media folder. "" is the media folder itself, and kinds may share a folder. A Mac
+    # starts with everything in Downloads.
+    "folders": dict.fromkeys(("movie", "tv", "music", "books", "other"), "") if paths.ON_MAC else {
+        "movie": "Movies", "tv": "TV", "music": "Music", "books": "Audiobooks", "other": "Other"
+    },
+    "clean_cloud": False,
+    "notify": True,
+    "updates": True,
+    "share": False,
+    "feed": "",
+    "missing": True,  # look for episodes that are missing
+    "recap": True,    # where were we, for whoever was away
+    "speaks": True,   # the poster says one line of its film, when somebody presses the button
+    # the user's own free key for the pages with what is on, and the country
+    "tmdb_key": "",
+    "region": "",
+    "opensubtitles": {},  # the key, user name and password of the user's own account
+    "space_guard": True,  # warns before the disk is full
+    "subtitles": [],      # languages that every video should have
+    "quality": "1080p",
+    "sources": {},        # where a title is searched: source -> its name
+    "answers": {},        # what the user said about unclear titles: its name -> "movie" or "tv"
+    "moved": {},          # what the user moved to another group: key of a cloud file -> its kind
+    "layout": 2,          # 2: folders as since 2.5
+}
 videos = {}  # key -> one row in the file list
 jobs = {}    # id -> one download
 home = {}    # id -> one magnet that is downloaded at home
@@ -51,6 +64,16 @@ def load(name):
             return json.load(f)
     except FileNotFoundError:
         return {}
+
+
+def load_once(name, known, ready):
+    """Puts a file into `known` the first time somebody needs it. `ready` tells that it is there."""
+    if ready.is_set():
+        return
+    with lock:
+        if not ready.is_set():
+            known.update(load(name))
+            ready.set()
 
 
 def save(name, value):

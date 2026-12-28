@@ -1,9 +1,9 @@
 // The extras of the Overview: a nearly full disk, copies of the same film and film series with a
-// gap.
-// And the Calendar page. Each list ends in one button, and nothing happens until it is pressed.
+// gap. And the Calendar page. Each list ends in one button, and nothing happens until it is
+// pressed.
 import {send} from './api.js';
 import {icon} from './art.js';
-import {button, byId, checkbox, count, make, readable} from './dom.js';
+import {button, byId, checkbox, count, label, make, readable} from './dom.js';
 import {ask, attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {looks} from './schedule.js';
@@ -37,7 +37,6 @@ export async function drawShelf(place, kind = '', now = false) {
       .filter(Boolean));
 }
 
-const label = (title, ...end) => make('div', 'label', make('h2', '', title), ...end);
 const named = ({title, kind, season, episode}) =>
   (kind === 'tv' && season ? `${title}, Season ${season}, Episode ${episode}` : title);
 
@@ -82,8 +81,10 @@ function space(disk, again) {
       make(
         'p', 'dim say',
         disk.watched.length
-          ? 'These were watched already, biggest first. Tick what can go, and the disk can breathe again.'
-          : 'You have not watched a thing, so there is nothing to throw out. The disk is still nearly full. We are not judging'
+          ? 'These were watched already, biggest first. '
+            + 'Tick what can go, and the disk can breathe again.'
+          : 'You have not watched a thing, so there is nothing to throw out. '
+            + 'The disk is still nearly full. We are not judging'
       ),
       make('div', 'episodes one', ...rows), ...(rows.length ? [make('div', 'end-line', go)] : [])
     )
@@ -92,6 +93,7 @@ function space(disk, again) {
 
 function copies(groups, again) {
   if (!groups.length) return null;
+  const told = each => `${each.name}, ${readable(each.size)}`;
   return make('section', '', label('Seeing double', make('span', 'dim', 'The same film twice')),
       make('div', 'card list', ...groups.map(group => {
     const keep = button('wide', 'Keep the better one',
@@ -99,7 +101,7 @@ function copies(groups, again) {
       group.go.length > 1 ? count(group.go.length, 'copy') : 'the other copy', again));
     return make('div', 'row', make('span', 'badge', icon(group.kind === 'tv' ? 'tv' : 'movie')),
         make('div', 'grow', make('b', '', named(group)),
-      make('p', 'dim', `Keeps ${group.keep.name}, ${readable(group.keep.size)}. Deletes ${group.go.map(each => `${each.name}, ${readable(each.size)}`).join('; ')}`)),
+      make('p', 'dim', `Keeps ${told(group.keep)}. Deletes ${group.go.map(told).join('; ')}`)),
     make('div', 'end', keep));
   })));
 }
@@ -108,6 +110,7 @@ function sets(list, again) {
   if (!list.length) return null;
   return make('section', '', label('So close to complete'),
       make('div', 'card list', ...list.map(set => {
+    const gone = set.missing.map(film => `${film.title} (${film.year})`).join(', ');
     const go = button('wide', `Schedule ${count(set.missing.length, 'film')}`, async () => {
       try {
         const {added} = await send('sets/complete', {series: set.series});
@@ -119,7 +122,8 @@ function sets(list, again) {
     });
     return make('div', 'row', make('span', 'badge', icon('movie')),
         make('div', 'grow', make('b', '', set.series),
-      make('p', 'dim', `You have ${set.have} of ${set.have + set.missing.length}. Missing: ${set.missing.map(film => `${film.title} (${film.year})`).join(', ')}`)),
+      make('p', 'dim',
+          `You have ${set.have} of ${set.have + set.missing.length}. Missing: ${gone}`)),
     make('div', 'end', go));
   })));
 }

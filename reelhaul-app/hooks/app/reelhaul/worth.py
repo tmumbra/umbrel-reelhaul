@@ -67,7 +67,10 @@ def refusal(name, kind):
     text = spaced(name)
     if kind in ("movie", "tv"):
         if is_filmed(name):
-            return "Somebody filmed this one in a cinema, heads and coughing included. Reelhaul waits for the real thing"
+            return (
+                "Somebody filmed this one in a cinema, heads and coughing included. Reelhaul waits "
+                "for the real thing"
+            )
         if quality_of(name) and quality_of(name) not in SHARP:
             return "This one is less than 720p. Your television deserves better"
     if (

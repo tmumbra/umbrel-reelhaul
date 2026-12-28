@@ -1,6 +1,6 @@
 """What a show or a film is, before anything is downloaded: the seasons and episodes of a show, from
-TVmaze,
-and when a film comes out, from Wikidata. Neither needs an account. Answers are kept for a day.
+TVmaze, and when a film comes out, from Wikidata. Neither needs an account. Answers are kept for
+a day.
 """
 import calendar
 import json

@@ -2,8 +2,8 @@
 for one.
 
 A channel can have other streams in reserve. When the one that plays stops, Reelhaul goes on with
-the next by itself.
-Nothing is recorded: only the last minutes are kept while somebody watches, so a pause works.
+the next by itself. Nothing is recorded: only the last minutes are kept while somebody watches, so a
+pause works.
 """
 import gzip
 import hashlib
@@ -98,7 +98,8 @@ def alike(name):
     name = re.sub(r"^\s*(?:\|?[A-Z]{2,3}\|?\s*[:|\-]\s*|\[[A-Z]{2,3}\]\s*)", "", name)
     name = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", name)
     name = re.sub(
-        r"(?i)\b(?:u?hd|fhd|sd|4k|8k|hevc|h ?26[45]|\d{3,4}[pi]|\d\d ?fps|raw|vip|backup|alt|multi)\b|[◉●ᴴᴰ⁴ᴷ]",
+        r"(?i)\b(?:u?hd|fhd|sd|4k|8k|hevc|h ?26[45]|\d{3,4}[pi]|\d\d ?fps|raw|vip|backup|alt"
+        r"|multi)\b|[◉●ᴴᴰ⁴ᴷ]",
         " ",
         name,
     )
@@ -586,7 +587,7 @@ def remove(list_id):
                 kept.pop(key, None)
         try:
             os.remove(os.path.join(STATE_DIR, "channels-%s.json" % each["id"]))
-        except OSError:
+        except OSError:  # there was none
             pass
         _save()
     return each["name"]
@@ -757,14 +758,10 @@ def picture_of(row):
         web = _web(row)
         if not web:
             return "", ""
-        return (
-            "wide",
-            "https://i.ytimg.com/vi/%s/hq720.jpg" % web[
-                "id"
-            ] if web["site"] == "YouTube" else "https://static-cdn.jtvnw.net/previews-ttv/live_user_%s-640x360.jpg" % web[
-                "id"
-            ].lower(),
-        )
+        if web["site"] == "YouTube":
+            return "wide", "https://i.ytimg.com/vi/%s/hq720.jpg" % web["id"]
+        site = "https://static-cdn.jtvnw.net/previews-ttv/live_user_%s-640x360.jpg"
+        return "wide", site % web["id"].lower()
     return ("logo", row["logo"]) if row.get("logo") else ("", "")
 
 
@@ -1141,7 +1138,8 @@ def _made_anew():
             ["-init_hw_device", "vaapi=v:" + pieces.chip(), "-filter_hw_device", "v"],
             [
                 "-vf",
-                "bwdif=deint=interlaced,format=nv12,hwupload,scale_vaapi=w='min(1920,iw)':h=-2:format=nv12",
+                "bwdif=deint=interlaced,format=nv12,hwupload,scale_vaapi=w='min(1920,"
+                "iw)':h=-2:format=nv12",
                 "-c:v",
                 "h264_vaapi",
                 "-b:v",
@@ -1199,7 +1197,7 @@ def _package(row, folder, how, show):
         else ([], ["-c:v", "copy"] + (["-tag:v", "hvc1"] if how else []))
     )
     command = (
-        ([] if paths.ON_MAC else [shutil.which("nice") or "nice", "-n", "10"])
+        ([] if paths.ON_MAC else paths.gentle(10))
         + [watch.FFMPEG]
         + before
         + [

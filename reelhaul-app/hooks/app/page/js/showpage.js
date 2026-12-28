@@ -1,9 +1,8 @@
 // A show from a search: its seasons, what is out and what is coming, and each season's episodes in
-// the chosen quality.
-// A film that is not out yet: when it comes, and a schedule for that day.
+// the chosen quality. A film that is not out yet: when it comes, and a schedule for that day.
 import {send} from './api.js';
 import {icon} from './art.js';
-import {button, byId, checkbox, count, make, readable, segmented} from './dom.js';
+import {button, byId, checkbox, count, label, make, readable, segmented} from './dom.js';
 import {attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {CLOUDS, here, store} from './store.js';
@@ -42,8 +41,6 @@ function versionsOf(parts, season) {
 
 const qualitiesIn = versions =>
   QUALITIES.filter(quality => versions.some(version => sameQuality(version, quality)));
-
-const label = (title, ...end) => make('div', 'label', make('h2', '', title), ...end);
 
 /** The page of a show. `back` draws the results again. */
 export async function openShow(found, back) {
@@ -146,7 +143,8 @@ function drawSeason(show, season, found, back) {
     const sizes = [...picked].map(number => versionFor(number)?.size
         || (pack ? pack.size / season.episodes.length : 0));
     const total = sizes.reduce((a, b) => a + b, 0);
-    about.textContent = `${show.title}${show.year ? ', ' + show.year : ''}. ${count(season.episodes.length, 'episode')}`
+    about.textContent = `${show.title}${show.year ? ', ' + show.year : ''}. `
+      + count(season.episodes.length, 'episode')
       + (season.have ? `, ${season.have} in your library` : '')
       + (missing.length && season.have ? `. The other ${missing.length} are` : missing.length
           ? `. All of them are` : '. All of them are here')
@@ -167,9 +165,10 @@ function drawSeason(show, season, found, back) {
       });
       box.disabled = !episode.out || episode.have;
       return make('label', 'episode', box,
-          make('span', 'name', `Episode ${episode.episode}${episode.name ? ', ' + episode.name : ''}`),
-        make('span', 'dim size', detail), make('span', 'have', episode.have ? 'In your library'
-            : ''));
+          make('span', 'name',
+              [`Episode ${episode.episode}`, episode.name].filter(Boolean).join(', ')),
+          make('span', 'dim size', detail),
+          make('span', 'have', episode.have ? 'In your library' : ''));
     }));
   };
   const qualities = segmented('Quality', QUALITIES.map(each => [each, each]), quality, value => {
@@ -199,7 +198,8 @@ function drawSeason(show, season, found, back) {
     });
     if (worked) {
       const got = all.length - later.length;
-      const text = `${show.title}: ${got ? `${count(got, 'episode')} on the way` : `${count(later.length, 'episode')} scheduled`}`
+      const text = `${show.title}: ${count(got || later.length, 'episode')} `
+        + (got ? 'on the way' : 'scheduled')
         + (got && later.length ? `, ${later.length} more when found`
              : got             ? ''
                                : ', until they are found');
@@ -261,7 +261,8 @@ export async function comingFilm(query) {
     cover('poster', film.title, [], {kind: 'movie', title: film.title, year: film.year}),
     make(
       'div', 'grow', make('h1', '', film.title),
-      make('p', 'dim', `Movie, ${film.year}. In cinemas on ${day(film.date)}. Reelhaul downloads it as soon as it is out`),
+      make('p', 'dim', `Movie, ${film.year}. In cinemas on ${day(film.date)}. `
+        + 'Reelhaul downloads it as soon as it is out'),
       make(
         'div', 'actions',
         segmented(

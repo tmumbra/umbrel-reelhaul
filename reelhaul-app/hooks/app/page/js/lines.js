@@ -1,6 +1,6 @@
 // What the screen says while a film loads. Forty lines, at most five words and 28 letters each, and
-// no names of brands or real people.
-// EVERY RELEASE GETS FORTY NEW ONES: replace the lines below, nothing else has to change.
+// no names of brands or real people. To change them, replace the lines
+// below: nothing else depends on them.
 const LINES = `
 Rewinding with a pencil
 Untangling the headphones

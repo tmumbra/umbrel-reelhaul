@@ -11,12 +11,15 @@ from .names import (
 )
 
 _EXTRAS_FOLDER = re.compile(
-    r"(?i)^(?:featurettes?|extras?|bonus(?: (?:disc|dis[ck]s?|features?|material))?|specials? features?"
+    r"(?i)^(?:featurettes?|extras?|bonus(?: (?:disc|dis[ck]s?|features?|material))?|specials? "
+    r"features?"
     r"|behind the scenes|deleted scenes|interviews?|trailers?|shorts|scenes|bloopers)(?: \d+)?$"
 )
 _EXTRA_NAME = re.compile(
-    r"(?i)\b(?:gag reels?|bloopers?|deleted (?:and extended )?scenes?|behind the scenes|featurettes?"
-    r"|(?:theatrical|official|teaser|movie)[ -]trailer|trailer$|making of|interviews? with|music video|menu art)\b"
+    r"(?i)\b(?:gag reels?|bloopers?|deleted (?:and extended )?scenes?|behind the scenes"
+    r"|featurettes?"
+    r"|(?:theatrical|official|teaser|movie)[ -]trailer|trailer$|making of|interviews? with|music "
+    r"video|menu art)\b"
 )
 _TV_FOLDER = re.compile(r"(?i)^(?:tv|tv ?shows?|shows|(?:tv )?series|television)$")
 _MOVIE_FOLDER = re.compile(r"(?i)^(?:movies?|films?|filmes|peliculas|cinema)$")
@@ -25,7 +28,8 @@ _SEASON_MARK = re.compile(r"(?i)(?:^|[ (\[-])(?:s\d{1,2}|seasons? \d{1,2})(?![\d
 _WHOLE_SHOW = re.compile(r"(?i)\b(?:the )?complete (?:tv )?(?:series|seasons?|collection)\b")
 _NAME_AND_YEAR = re.compile(r"^(.+?) ?[(\[]((?:19|20)\d\d)[)\]]$")
 _SAYS_NOTHING = re.compile(
-    r"(?i)^(?:(?:new |my )?(?:video|movie|film|clip|file|untitled)|img|vid|mvi|dsc|cd|disc|title|track"
+    r"(?i)^(?:(?:new |my )?(?:video|movie|film|clip|file|untitled)|img|vid|mvi|dsc|cd|disc|title"
+    r"|track"
     r"|part)?[ -]*\d*$"
 )
 _PART = re.compile(r"(?i)\b(?:part|pt|episode|ep|e)[ ._]?(\d{1,3})\b|^(\d{1,3})(?=[ ._-])")

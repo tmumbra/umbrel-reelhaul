@@ -38,17 +38,20 @@ SHARP = QUALITIES[:3]  # nothing else is ever downloaded
 _LINES = re.compile(r"(?i)(?:2160|1080|720|480)p")
 _FOUR_K = re.compile(r"(?i)\b(?:4k|uhd)\b")
 _FILMED = re.compile(
-    r"(?i)\b(?:hd ?cam|cam ?rip|cam|hd ?ts|ts ?rip|telesync|telecine|hd ?tc|screener|dvd ?scr|workprint)\b|(?<=\w )TS\b"
+    r"(?i)\b(?:hd ?cam|cam ?rip|cam|hd ?ts|ts ?rip|telesync|telecine|hd ?tc|screener|dvd ?scr"
+    r"|workprint)\b|(?<=\w )TS\b"
 )
 _PROPER = re.compile(r"(?i)\b(?:web[ -]?dl|web[ -]?rip|web|blu-?ray|b[dr]rip|remux|hdtv)\b")
 _TWO_EPISODES = re.compile(r"(?i)s\d{1,2}[ ._]?e(\d{1,3})(?:[ ._]?-[ ._]?e?|e)(\d{1,3})(?![\dp])")
 _SEASON = re.compile(
-    r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,2}))?(?![\da-z])"
+    r"(?i)(?:^|[ (\[-])(?:s(\d{1,2})|seasons? (\d{1,2}))(?: ?- ?(?:s|season )?(\d{1,"
+    r"2}))?(?![\da-z])"
 )
 _YEAR_IN_BRACKETS = re.compile(r"[(\[](?:19|20)\d\d[)\]]")
 _SAMPLE_NAME = re.compile(r"(?i)^(sample|sample-.+|.+[-.]sample)$")
 _READ_NAME = re.compile(
-    r"(?i)\baudio[ ._-]?(?:books?|boek(?:en)?)\b|\bh(?:ö|oe)rb(?:ü|ue)cher\b|\blivres? audio\b|\baudiolibros?\b|\b(?:un)?abridged\b"
+    r"(?i)\baudio[ ._-]?(?:books?|boek(?:en)?)\b|\bh(?:ö|oe)rb(?:ü|ue)cher\b|\blivres? audio\b"
+    r"|\baudiolibros?\b|\b(?:un)?abridged\b"
 )
 _LARGEST_SAMPLE = 100 * 1000 ** 2
 

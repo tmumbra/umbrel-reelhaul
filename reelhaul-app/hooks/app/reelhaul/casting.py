@@ -2,18 +2,15 @@
 they are in the way of the words of a page.
 
 This machine takes a few pictures of every film and show, and an Apple TV or a Mac chooses the star
-among them. One picture stays, and the others
-are thrown away. When nobody was good enough there is one more audition with other moments, and then
-the film is never opened for this again.
-A screen that finds no face on a poster asks for its film, so that one comes first.
+among them. One picture stays, and the others are thrown away. When nobody was good enough there is
+one more audition with other moments, and then the film is never opened for this again. A screen
+that finds no face on a poster asks for its film, so that one comes first.
 
 This machine must stay cool, so it only does what costs next to nothing. It works at night, one film
-at a time, with one thread and a rest after
-every picture, and before each one it asks again whether it is cool and nobody watches. It never
-decodes a scene, only the one picture that is
-stored whole. A film stores one where the camera cuts, so a moment in which somebody speaks often
-gives the one who speaks.
-Everything is from the first third: a hologram gives no ending away.
+at a time, with one thread and a rest after every picture, and before each one it asks again whether
+it is cool and nobody watches. It never decodes a scene, only the one picture that is stored whole.
+A film stores one where the camera cuts, so a moment in which somebody speaks often gives the one
+who speaks. Everything is from the first third: a hologram gives no ending away.
 """
 import hashlib
 import os
@@ -27,7 +24,7 @@ import traceback
 from . import calm, catalog, discs, homework, library, paths, pieces, speak, watch
 from .names import norm
 from .net import Problem
-from .state import config, load, lock, save
+from .state import config, load_once, lock, save
 
 FILE = "casting.json"
 SHOTS = 16              # pictures of one film
@@ -49,11 +46,7 @@ _ready = threading.Event()
 
 
 def _load():
-    if not _ready.is_set():
-        with lock:
-            if not _ready.is_set():
-                _known.update(load(FILE))
-                _ready.set()
+    load_once(FILE, _known, _ready)
 
 
 def _keep(name, told):
@@ -76,7 +69,7 @@ def _throw(numbers):
     for number in numbers:
         try:
             os.remove(_place(number))
-        except OSError:
+        except OSError:  # it was never made
             pass
 
 

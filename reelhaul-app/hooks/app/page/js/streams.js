@@ -11,7 +11,9 @@ export function followed({on, title, starts}) {
   if (on) return `On air${title ? `: ${title}` : ''}`;
   if (!starts) return 'YouTube, tells you when it is live';
   const when = new Date(starts * 1000), today = when.toDateString() === new Date().toDateString();
-  return `Live ${today ? 'today' : when.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'})} at ${when.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}${title ? `: ${title}` : ''}`;
+  const day = when.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+  const time = when.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+  return `Live ${today ? 'today' : day} at ${time}${title ? `: ${title}` : ''}`;
 }
 
 const isOff = ({follow, reserve}) => Boolean(follow && !follow.on && !reserve);
@@ -107,8 +109,9 @@ export async function showStreams(place, head) {
     const cards = found.channels.map(streamCard);
     if (more) grid.append(...cards);
     else grid.replaceChildren(...(cards.length ? cards
-        : [make('p', 'dim', group === '*' ? `No favourites yet. Press the star in Reelhaul on your ${here()}`
-        : 'Not here. Perhaps it changed its name')]));
+        : [make('p', 'dim', group === '*'
+            ? `No favourites yet. Press the star in Reelhaul on your ${here()}`
+            : 'Not here. Perhaps it changed its name')]));
     onEnd(list, rows.length < found.total && found.channels.length && (() => load(true)));
   };
   field.oninput = () => {

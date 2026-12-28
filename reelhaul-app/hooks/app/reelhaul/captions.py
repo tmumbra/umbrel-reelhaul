@@ -1,6 +1,6 @@
 """Missing subtitles, newest videos first. Fetched with the user's own Open Subtitles account when
-it is connected
-in Reelhaul, otherwise found and saved by Emby with the account the user has there.
+it is connected in Reelhaul, otherwise found and saved by Emby with the account the user has
+there.
 """
 import json
 import os
@@ -161,7 +161,8 @@ def _get(row, item, language):
         emby.call("POST", path + urllib.parse.quote(best["Id"], safe=""), timeout=60)
     except Problem:
         raise Problem(
-            "Emby could not download subtitles. Sign in to Open Subtitles in Emby, or wait until tomorrow.",
+            "Emby could not download subtitles. Sign in to Open Subtitles in Emby, or wait until "
+            "tomorrow.",
             code=429,
         )
     return True

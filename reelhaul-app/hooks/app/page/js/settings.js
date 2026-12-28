@@ -101,7 +101,8 @@ function chooseFeed() {
     'Feed',
     [
       [
-        'Open the site where you follow shows and copy its feed link, called RSS. Think of it as a paper round'
+        'Open the site where you follow shows and copy its feed link, called RSS. '
+          + 'Think of it as a paper round'
       ],
       ['Paste it here. Whatever lands in it from now on is brought to the door']
     ],
@@ -197,6 +198,9 @@ export function showSettings() {
   drawn = settingsOf(status);
   const {home, services, search} = status;
   const speedText = make('p', 'dim', SPEEDS[home.speed][1]);
+  const news = !status.updates ? 'It does not look by itself'
+    : status.mac ? 'A newer one comes in by itself, when nobody is watching'
+                 : 'You will hear when there is a newer one';
   const vpn = home.vpn in VPNS ? home.vpn : 'other';
   const vpnText = make(
     'p', 'dim',
@@ -221,7 +225,8 @@ export function showSettings() {
     make('div', 'head', make('h1', '', 'Settings'),
         make('p', 'dim', 'Changes save themselves. There is no button to forget')),
     ...group('Home sweet folder', ...folderRows(status)),
-    ...(shared ? [make('p', 'note', 'Want Movies, TV shows, Music and Audiobooks apart? Press Change and give each its own folder. '
+    ...(shared ? [make('p', 'note', 'Want Movies, TV shows, Music and Audiobooks apart? '
+      + 'Press Change and give each its own folder. '
       + 'What is already downloaded stays where it is.')] : []),
     ...group('The art of fetching',
       row('search', 'Search sources', Object.values(search.sources).join(', ')
@@ -261,7 +266,8 @@ export function showSettings() {
           () => connectPosters()))),
     ...group('More rooms, same films',
       ...shareRow(status.share),
-      row('ask', 'Where was I?', 'Away for a week? Three lines about the episodes before yours, no spoilers',
+      row('ask', 'Where was I?',
+          'Away for a week? Three lines about the episodes before yours, no spoilers',
           option('recap', 'Where was I?')),
       row('sound', 'Posters with a big mouth', 'They only talk when you ask. Unlike some people',
           option('speaks', 'Posters with a big mouth')),
@@ -269,7 +275,7 @@ export function showSettings() {
           segmented('Appearance', [['day', 'Light'], ['night', 'Dark']], theme(),
           name => setTheme(name)))),
     ...group('Fresh from the projector',
-      row('up', 'Updates', `This is Reelhaul “${status.running}”. ${status.updates ? status.mac ? 'A newer one comes in by itself, when nobody is watching' : 'You will hear when there is a newer one' : 'It does not look by itself'}`,
+      row('up', 'Updates', `This is Reelhaul “${status.running}”. ${news}`,
         ...(status.updates ? [checkNow()] : []), option('updates', 'Updates'))),
     ...(more ? group('Under the bonnet',
       row('list', 'Feed', status.feed.problem
@@ -282,7 +288,8 @@ export function showSettings() {
             option('clean_cloud', 'Clean up the cloud'))] : []),
       row('tv', 'Missing episodes', 'Compares your shows with TVmaze and tells you what is missing',
           option('missing', 'Missing episodes')),
-      row('disk', 'Space guard', 'Speaks up before the disk is full, and points at what you have seen',
+      row('disk', 'Space guard',
+          'Speaks up before the disk is full, and points at what you have seen',
           option('space_guard', 'Space guard')),
       row('bookmark', 'Watchlist', 'Bring your Letterboxd or IMDb list',
           button('quiet', 'Import', importWatchlist)),
@@ -290,7 +297,8 @@ export function showSettings() {
           option('notify', 'Notifications')),
       row('bookmark', 'Your setup', 'Your choices and shows in one small file, without the keys',
           button('quiet', 'Use one', useSetup), button('quiet', 'Save', saveSetup)),
-      row('ask', 'Something is wrong?', 'A short note for whoever helps you, without titles or names',
+      row('ask', 'Something is wrong?',
+          'A short note for whoever helps you, without titles or names',
           button('quiet', 'Make a report', makeReport))) : []),
     ...group('Roll credits',
       row('star', 'End credits', 'Nobody makes a film alone. These people did the hard parts',
@@ -442,7 +450,8 @@ function importWatchlist() {
     const text = await file.files[0]?.text();
     if (!text) return;
     const items = readWatchlist(text);
-    if (!items.length) return notice('No films in this file. Somebody handed you the shopping list');
+    if (!items.length)
+      return notice('No films in this file. Somebody handed you the shopping list');
     try {
       const {added, had} = await send('watchlist', {items});
       notice(`${added} scheduled${had ? `. ${had} you already have, or wait for` : ''}`);
@@ -525,8 +534,11 @@ function chooseLanguages() {
     'Subtitles',
     make(
       'p', 'dim',
-      store.status.opensubtitles.set ? 'Missing subtitles in these languages come along with the film. No more leaning in and asking what he said'
-                                     : 'Missing subtitles in these languages arrive with the film. Connect Open Subtitles below, or let Emby fetch them with its own.'
+      store.status.opensubtitles.set
+        ? 'Missing subtitles in these languages come along with the film. '
+          + 'No more leaning in and asking what he said'
+        : 'Missing subtitles in these languages arrive with the film. '
+          + 'Connect Open Subtitles below, or let Emby fetch them with its own.'
     ),
     make('div', 'folder-list', ...rows), said,
     make('div', 'pair', button('', 'Cancel', () => byId('dialog').close()), save)

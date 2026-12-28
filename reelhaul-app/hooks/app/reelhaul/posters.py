@@ -2,9 +2,8 @@
 for movies.
 
 Neither needs an account. They receive nothing but the title. The app asks them, so the browser
-contacts only the app.
-Both allow only some questions in a minute, so every answer is remembered, and Wikipedia gets one
-question for many titles.
+contacts only the app. Both allow only some questions in a minute, so every answer is remembered,
+and Wikipedia gets one question for many titles.
 """
 import json
 import os

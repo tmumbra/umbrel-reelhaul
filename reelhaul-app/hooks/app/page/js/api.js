@@ -39,9 +39,15 @@ export async function send(action, body = {}) {
   const headers = {'Content-Type': 'application/json', 'X-Reelhaul': '1'};
   const {result, ...status} =
     await request('api/' + action, {method: 'POST', headers, body: JSON.stringify(body)});
-  // The action worked. If drawing the result fails, the next status check draws it again.
-  // To another screen the server answers with the result alone, and that is no news about anything
+  // The action worked. If drawing the result fails, the next status check draws it again. To
+  // another screen the server answers with the result alone, and that is no news about anything
   // else.
   if ('version' in status) await Promise.resolve(showStatus(status)).catch(console.error);
   return result;
 }
+
+/**
+ * Says something that nobody waits for. When Reelhaul does not hear it, nothing is lost: it is said
+ * again the next time, or it ends by itself.
+ */
+export const mention = (path, body) => send(path, body).catch(() => {});

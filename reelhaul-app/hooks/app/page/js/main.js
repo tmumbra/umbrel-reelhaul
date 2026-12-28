@@ -1,9 +1,9 @@
 // Starts the page, shows the right part of it, and keeps it up to date.
-import {getStatus, onStatus, send, SIGN_IN} from './api.js';
+import {getStatus, mention, onStatus, SIGN_IN} from './api.js';
 import {drawArrived, readyTitles} from './arrived.js';
 import {icon} from './art.js';
 import {mark} from './loom.js';
-import {all, button, byId, make} from './dom.js';
+import {all, button, byId, comeIn, make} from './dom.js';
 import {openMagnet, refreshDownload, showDownload, startPaste} from './download.js';
 import {activeDownloads, drawDownloads} from './downloads.js';
 import {
@@ -13,8 +13,7 @@ import {
   showCloud,
   searchHere,
   showShelf,
-  showTitle,
-  soft
+  showTitle
 } from './library.js';
 import {showOnDock, tellMac, tellShare} from './mac.js';
 import {showManual} from './manual.js';
@@ -158,8 +157,8 @@ function open() {
   if (name === 'live' && id && store.status.mac !== false) return showLive(id);
   closePlayer();
   const title = name === 'open' && id;
-  if (!title
-      && (!PAGES[name] || (CLOUDS[name] && !isConnected(name)) || (name === 'live' && !store.status.live)))
+  const away = CLOUDS[name] ? !isConnected(name) : name === 'live' && !store.status.live;
+  if (!title && (!PAGES[name] || away))
     return history.replaceState(null, '', '#overview'), open();
   if (byId('dialog').open) byId('dialog').close();
   if (title) {
@@ -183,7 +182,7 @@ function open() {
   pageTitle = `${title ? 'Title' : PAGES[last].name}, Reelhaul`;
   nameTab();
   scrollTo(0, 0);
-  soft();
+  comeIn();
 }
 
 // ---------- news ----------
@@ -247,7 +246,7 @@ async function tellReady(status) {
       || !(last === 'download' || news.places.has(last)))
     return;
   seeing = true;
-  await send('seen').catch(() => {});  // the next check tries again
+  await mention('seen');  // the next check tries again
   seeing = false;
 }
 
@@ -268,7 +267,7 @@ async function draw(status) {
   if (first) {
     open();
     startJourney();
-    send('refresh').catch(() => {});
+    mention('refresh');
   } else if (fresh && ['music', 'books'].includes(last) && !byId('dialog').open
              && !location.hash.startsWith('#open')) {
     const at = scrollY;
@@ -288,7 +287,7 @@ let looked = Date.now();
 addEventListener('focus', () => {
   if (!store.status?.mac || Date.now() - looked < 15000) return;
   looked = Date.now();
-  send('refresh', {disk: true}).catch(() => {});
+  mention('refresh', {disk: true});
 });
 
 async function check() {
@@ -309,21 +308,7 @@ startMenu();
 onStatus(draw);
 startPaste();
 field.oninput = event => searchHere(event.target.value);
-/** One page flows into the next, and the menu stays where it is. A film has its own way to open. */
-function turnPage() {
-  if (!store.status) return;
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches
-      || /^#(play|live\/|four|get)/.test(location.hash)
-      || document.querySelector('#player, #wall, .music-bar'))
-    return open();
-  const turning = document.startViewTransition(() => {
-    open();
-    all('.enter').forEach(each => each.classList.remove('enter'));  // the page itself moves already
-  });
-  turning.ready.catch(() => {});  // a quick second press skips the first movement
-  turning.updateCallbackDone.catch(console.error);
-}
-addEventListener('hashchange', turnPage);
+addEventListener('hashchange', () => store.status && open());
 check();
 setInterval(check, CHECK_EVERY);
 document.addEventListener('visibilitychange', () => document.hidden || check());

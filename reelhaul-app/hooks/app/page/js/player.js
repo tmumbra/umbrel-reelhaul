@@ -1,11 +1,10 @@
 // The player: a film or a live channel fills the window. One thin bar, which leaves when nobody
-// needs it.
-// Space pauses, the arrows jump and change the volume, F fills the screen, M is silence, Esc
-// closes.
+// needs it. Space pauses, the arrows jump and change the volume, F fills the screen, M is silence,
+// Esc closes.
 import {Painted, paint} from './painted.js';
-import {send} from './api.js';
+import {mention, send} from './api.js';
 import {icon} from './art.js';
-import {button, make} from './dom.js';
+import {button, isWeb, make, playOn, wait} from './dom.js';
 import {feed} from './feed.js';
 import {curtainIfSlow, whileStuck} from './loom.js';
 import {cover} from './pictures.js';
@@ -14,6 +13,12 @@ import {findScreens, shareCard} from './screens.js';
 import {store} from './store.js';
 import {about} from './theatre.js';
 import {joinWall} from './wall.js';
+
+// one subtitle: from when, until when, and its words
+const A_LINE = new RegExp([
+  /(?:(\d+):)?(\d\d):(\d\d\.\d{3}) --> /, /(?:(\d+):)?(\d\d):(\d\d\.\d{3})[^\n]*\n/,
+  /((?:[^\n]+\n?)*)/
+].map(each => each.source).join(''), 'g');
 
 let playing = null;  // what is open: {key, video, box, film or live, ...}
 const app = window.webkit?.messageHandlers?.reelhaul;  // the small Mac app around the page
@@ -429,7 +434,7 @@ function toggle() {
   const {video} = playing;
   if (playing.card) return;
   if (video.paused)
-    video.play().catch(() => {});
+    playOn(video);
   else
     video.pause();
 }
@@ -441,7 +446,8 @@ function seek(seconds) {
         here = wanted - (playing.film?.from || 0);
   const ready = readyTo(playing);
   if (playing.film?.pieces
-      && (playing.aim !== undefined || here < 0 || here > ready + 1 || here < video.currentTime - 240))
+      && (playing.aim !== undefined || here < 0 || here > ready + 1
+          || here < video.currentTime - 240))
     makeFrom(wanted);
   else if (here > ready + 1)
     startAt(wanted);  // that part is still being prepared
@@ -578,7 +584,7 @@ export async function showPlayer(key, go = false) {
       'watch', {key, screen, ...hears(), hevc: hasHevc(video), ...(go === 'new' ? {at: 0} : {})}
     );
     // the viewer left before it opened
-    if (playing !== now) return void send('watch/stop', {id: film.id}).catch(() => {});
+    if (playing !== now) return void mention('watch/stop', {id: film.id});
     use(film);
     call(now, film.title);
     now.next = after(film);
@@ -743,7 +749,7 @@ async function makeFrom(seconds, stuck = false) {
     for (let film, target; now.aim !== undefined;) {
       do {
         target = now.aim;
-        await new Promise(done => setTimeout(done, 350));
+        await wait(350);
         if (playing !== now) return;
       } while (now.aim !== target);
       film = await send('watch', {
@@ -756,7 +762,7 @@ async function makeFrom(seconds, stuck = false) {
         hevc: hasHevc(video),
         instead: now.film.id
       });
-      if (playing !== now) return void send('watch/stop', {id: film.id}).catch(() => {});
+      if (playing !== now) return void mention('watch/stop', {id: film.id});
       // the viewer is already on the way to another place
       if (now.aim !== target)
         now.film.id = film.id;
@@ -833,7 +839,7 @@ async function cannot(now) {
       sound: now.film.sound,
       ...(now.film.pieces ? {instead: old} : {})
     });
-    if (!now.film.pieces) send('watch/stop', {id: old}).catch(() => {});
+    if (!now.film.pieces) mention('watch/stop', {id: old});
     if (playing !== now) return;
     use(film, at);
     begin(at, still);
@@ -1020,7 +1026,7 @@ function grow(text, on) {
     asked = Date.now();
     const words = await fetch(`watch/${film.id}/${text.file}`, {cache: 'no-store'})
         .then(answer => (answer.ok ? answer.text() : '')).catch(() => '');
-    const found = [...words.matchAll(/(?:(\d+):)?(\d\d):(\d\d\.\d{3}) --> (?:(\d+):)?(\d\d):(\d\d\.\d{3})[^\n]*\n((?:[^\n]+\n?)*)/g)];
+    const found = [...words.matchAll(A_LINE)];
     // the last one may still be half written
     const sure = words === last ? found.length : found.length - 1;
     last = words;
@@ -1160,7 +1166,8 @@ function beside(knob) {
   if (!knob) return void (menu.style.left = menu.style.bottom = '');
   const all = box.getBoundingClientRect(), at = knob.getBoundingClientRect(),
         half = menu.offsetWidth / 2 + 16;
-  menu.style.left = `${Math.max(half, Math.min(all.width - half, at.left + at.width / 2 - all.left))}px`;
+  const middle = at.left + at.width / 2 - all.left;
+  menu.style.left = `${Math.max(half, Math.min(all.width - half, middle))}px`;
   menu.style.bottom = `${all.bottom - bar.getBoundingClientRect().top + 8}px`;
   // the subtitles stay low and make room beside the menu
   const room = parseFloat(menu.style.left) - menu.offsetWidth / 2 - 16;
@@ -1182,7 +1189,7 @@ function drawTexts() {
   const pick = text => {
     const words = text ? `${text.language || 'on'}/${text.role || ''}` : 'off';
     keep('words', words);
-    send('watch/choice', {key: film.key, words}).catch(() => {});
+    mention('watch/choice', {key: film.key, words});
     showTrack(text);
     if (store.status.tv) drawTexts();
     else toggleMenu('');  // chosen is done: one press opens, one press chooses
@@ -1269,7 +1276,7 @@ async function otherSound(sound, chosen, words) {
       convert: Boolean(now.converted),
       ...(pieces ? {instead: old} : {})
     });
-    if (!pieces) send('watch/stop', {id: old}).catch(() => {});
+    if (!pieces) mention('watch/stop', {id: old});
     if (playing !== now) return;
     const still = isResting(now);
     use(film, at);
@@ -1297,7 +1304,7 @@ function drawWhere() {
     drawWhere();
   };
   menu.replaceChildren(make('h3', '', 'Watch on'),
-      item(!away, tv || document.body.dataset.web ? 'This screen' : 'This Mac', '',
+      item(!away, tv || isWeb() ? 'This screen' : 'This Mac', '',
       () => (away ? airPlay() : toggleMenu(''))),
     ...(app || now.air ? [item(away, 'AirPlay', airplay.join(', ') || 'Apple TV', airPlay)] : []),
     ...screens.map(each => item(false, each.name, 'Chromecast', () => castTo(each))),
@@ -1309,7 +1316,7 @@ function drawWhere() {
       toggleMenu('');
     })] : [item(false, 'Chromecast', looking ? 'Looking…' : 'Nobody home. Knock again',
         () => looking || again())]),
-    ...(tv || document.body.dataset.web ? []
+    ...(tv || isWeb() ? []
         : [make('hr'), ...(share.on && now.code
         ? [make('h3', '', 'Phone, tablet or TV'), shareCard()]
       : [item(false, 'Phone or tablet', 'Show code', async () => {
@@ -1341,7 +1348,7 @@ async function airPlay() {
     });
     video.src = now.base + (live || film).src;
     if (film) startAt(at);
-    if (!still) video.play().catch(() => {});
+    if (!still) playOn(video);
     await known;
     if (playing !== now) return;
   }
@@ -1361,7 +1368,7 @@ async function castTo({id, name}) {
     leave();
   } catch (error) {
     say(error.message || `${name} does not pick up`);
-    video.play().catch(() => {});
+    playOn(video);
   }
 }
 
@@ -1378,7 +1385,7 @@ export async function showLive(channel) {
   box.classList.add('is-live');
   try {
     const live = await send('live/watch', {id: channel});
-    if (playing !== now) return void (live.id && send('live/stop', {id: live.id}).catch(() => {}));
+    if (playing !== now) return void (live.id && mention('live/stop', {id: live.id}));
     call(now, live.name);
     const four = () => (swapped = true, joinWall({id: channel, name: live.name}));
     liveKeys(now, four);
@@ -1410,7 +1417,7 @@ export async function showLive(channel) {
 function showWeb(webs, channel, others, place = 0) {
   const now = playing, {box, video, bar} = now, {site} = webs[place];
   const frame = frameOf(webs[place]);
-  if (now.live) send('live/stop', {id: now.live.id}).catch(() => {});
+  if (now.live) mention('live/stop', {id: now.live.id});
   now.live = null;
   now.menu.hidden = true;
   now.menuName = '';
@@ -1441,14 +1448,18 @@ export function frameOf({site, id}, silent = false) {
   if (site !== 'YouTube' && (store.status.tv || store.status.guest)
       && !['localhost', '127.0.0.1'].includes(location.hostname))
     return null;
+  const youtube = `autoplay=1&rel=0${silent ? '&mute=1&enablejsapi=1' : ''}`;
+  const twitch = new URLSearchParams({
+    channel: id, parent: location.hostname, autoplay: 'true', ...(silent ? {muted: 'true'} : {})
+  });
   const frame = make('iframe');
   Object.assign(frame, {
     allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture',
     allowFullscreen: true,
     referrerPolicy: 'strict-origin-when-cross-origin',
     title: site,
-    src: site === 'YouTube' ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${silent ? '&mute=1&enablejsapi=1' : ''}`
-                            : `https://player.twitch.tv/?${new URLSearchParams({channel: id, parent: location.hostname, autoplay: 'true', ...(silent ? {muted: 'true'} : {})})}`
+    src: site === 'YouTube' ? `https://www.youtube-nocookie.com/embed/${id}?${youtube}`
+                            : `https://player.twitch.tv/?${twitch}`
   });
   return frame;
 }
@@ -1512,7 +1523,7 @@ async function follow(now, retry) {
       state =
         await (await fetch('api/live/state?' + new URLSearchParams({id: now.live.id}))).json();
     } catch {
-      await new Promise(go => setTimeout(go, 1000));
+      await wait(1000);
       continue;
     }
     if (playing !== now || !now.live) return;
@@ -1549,9 +1560,9 @@ async function follow(now, retry) {
     live.streams = state.streams;
     live.seen ||= video.currentTime > 1;
     // A picture that stands still counts as stopped too.
-    if (isStill(video, state.streams > 1)) send('live/jump', {id: live.id}).catch(() => {});
+    if (isStill(video, state.streams > 1)) mention('live/jump', {id: live.id});
     drawLive();
-    await new Promise(go => setTimeout(go, 1000));
+    await wait(1000);
   }
 }
 
@@ -1570,7 +1581,7 @@ function liveKeys(now, four) {
     const {video} = now;
     now.held = false;
     video.currentTime = Math.max(0, video.seekable.end(video.seekable.length - 1) - 6);
-    video.play().catch(() => {});
+    playOn(video);
   });
   now.video.addEventListener('pause', () => (now.held = true));
   now.catchUp.classList.add('gone');
@@ -1622,7 +1633,7 @@ function drawStreams() {
 async function listen() {
   const now = playing;
   const tell = () => playing === now && (now.film || now.live) && !now.card
-    && send('remote/now', {
+    && mention('remote/now', {
          title: now.film?.title || now.live.name,
          key: now.key,
          at: now.live ? now.video.currentTime : place(),
@@ -1630,7 +1641,7 @@ async function listen() {
          paused: now.video.paused,
          volume: now.video.muted ? 0 : now.video.volume,
          live: Boolean(now.live)
-       }).catch(() => {});
+       });
   now.timers.push(setInterval(tell, 5000));
   ['play', 'pause', 'seeked', 'volumechange'].forEach(
     name => now.video.addEventListener(name, tell)
@@ -1643,7 +1654,7 @@ async function listen() {
       if (playing !== now) return;
       for (const [, what, value] of news.orders) obey(what, value);
     } catch {
-      await new Promise(go => setTimeout(go, 3000));
+      await wait(3000);
     }
   }
 }
@@ -1651,7 +1662,7 @@ async function listen() {
 function obey(what, value) {
   if (!playing) return;
   const {video} = playing;
-  if (what === 'play' && !playing.card) video.play().catch(() => {});
+  if (what === 'play' && !playing.card) playOn(video);
   if (what === 'pause') video.pause();
   if (what === 'back') skip(-10);
   if (what === 'ahead') skip(10);
@@ -1711,10 +1722,10 @@ export function closePlayer() {
   now.resting.forEach(each => (each.inert = false));
   setTimeout(() => now.veil?.end(), 800);  // also of a film that never began
   giveBack(now.opener);
-  if (now.base) send('cast/home', {on: false}).catch(() => {});
-  if (now.film) send('watch/stop', {id: now.film.id}).catch(() => {});
-  if (now.live) send('live/stop', {id: now.live.id}).catch(() => {});
-  if (!store.status.tv && !store.status.guest) send('remote/now', {title: ''}).catch(() => {});
+  if (now.base) mention('cast/home', {on: false});
+  if (now.film) mention('watch/stop', {id: now.film.id});
+  if (now.live) mention('live/stop', {id: now.live.id});
+  if (!store.status.tv && !store.status.guest) mention('remote/now', {title: ''});
 }
 
 /** The keys go back to what opened the film, or to the same thing on a page drawn anew. */

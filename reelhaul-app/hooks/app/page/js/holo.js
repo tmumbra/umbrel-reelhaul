@@ -1,8 +1,7 @@
 // What is behind a page, as a hologram: lines first, then the eyes, then the whole face. It turns,
-// breathes and watches you.
-// Records, books and films without a poster have no face, so there it is their whole drawing.
-// This screen draws it: from the poster, or from the best close-up of the film when nobody is on
-// the poster. The server only gives the picture, so it never gets warm from it.
+// breathes and watches you. Records, books and films without a poster have no face, so there it is
+// their whole drawing. This screen draws it: from the poster, or from the best close-up of the film
+// when nobody is on the poster. The server only gives the picture, so it never gets warm from it.
 import {byId} from './dom.js';
 
 // seconds until it is all there. What it does afterwards stays slow

@@ -1,15 +1,13 @@
 """A film made just ahead of the viewer, piece by piece.
 
 The lightest way that works comes first: only the box around the picture and the sound change. The
-picture itself is made anew
-only for a screen that cannot show it, by the video chip when there is one. It is always a few
-minutes of film and never all of it,
-so neither the disk nor the processor has much to do, and other apps go first.
+picture itself is made anew only for a screen that cannot show it, by the video chip when there is
+one. It is always a few minutes of film and never all of it, so neither the disk nor the processor
+has much to do, and other apps go first.
 """
 import glob
 import os
 import re
-import shutil
 import signal
 import subprocess
 import threading
@@ -147,10 +145,10 @@ def _look_before(path, stream, at):
     """
     said = subprocess.run(
         [
-            watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "info", "-debug_ts"
-        ] + patient(path) + ["-ss", "%.3f" % at, "-i", discs.whole(
-            path
-        ), "-map", stream, "-c", "copy", "-frames:v", "1", "-copyts", "-f", "mpegts", "-y", os.devnull],
+            watch.FFMPEG, "-hide_banner", "-nostdin", "-loglevel", "info", "-debug_ts",
+            *patient(path), "-ss", "%.3f" % at, "-i", discs.whole(path), "-map", stream,
+            "-c", "copy", "-frames:v", "1", "-copyts", "-f", "mpegts", "-y", os.devnull
+        ],
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
@@ -166,7 +164,7 @@ def _run(now, path, folder, found, sound, texts, start, way, long, change, simpl
     before, picture = way(video)
     command = (
         [
-            shutil.which("nice") or "nice", "-n", "10", watch.FFMPEG, "-hide_banner", "-nostdin",
+            *paths.gentle(10), watch.FFMPEG, "-hide_banner", "-nostdin",
             "-loglevel", "error", "-y"
         ]
         + before
@@ -402,7 +400,7 @@ def pace(now):
     for old in range(now.get("gone", 0), max(0, asked - BEHIND // now["long"])):
         try:
             os.remove(_part(folder, old))
-        except OSError:
+        except OSError:  # it was never made
             pass
         now["gone"] = old + 1
     if process.poll() is not None:

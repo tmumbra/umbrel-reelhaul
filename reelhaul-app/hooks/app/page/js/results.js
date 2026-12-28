@@ -48,10 +48,11 @@ export function resultsCard(query, back = () => {}) {
     total.textContent = known.size ? count(known.size, 'title') : '';
     const texts = [!known.size && !busy.length
         && `Nothing found for “${query}”. Try fewer words, or check the spelling. We won’t tell`,
-        busy.length && `Still digging in ${busy.join(', ')}`,
+      busy.length && `Still digging in ${busy.join(', ')}`,
       silent.length && `${silent.join(', ')} did not come to the phone`,
-      resting.length && `${resting.join(', ')} ${resting.length > 1 ? 'are' : 'is'} skipped for half an hour, because ${resting.length > 1 ? 'they' : 'it'} did not answer twice`]
-          .filter(Boolean);
+      resting.length && `${resting.join(', ')} ${resting.length > 1 ? 'are' : 'is'} skipped `
+        + `for half an hour, because ${resting.length > 1 ? 'they' : 'it'} did not answer twice`
+    ].filter(Boolean);
     said.textContent = texts.join('. ');
     said.hidden = !texts.length;
     later.replaceChildren(make('p', 'dim', 'Not out yet? Reelhaul waits, so you don’t have to'),

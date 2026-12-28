@@ -26,7 +26,8 @@ export function savedWhere(status = store.status) {
   const {folder_groups: groups = [], root} = status;
   const place = folder => (folder ? `${root} / ${folder.replaceAll('/', ' / ')}` : root);
   if (groups.length <= 1) return `Everything is saved in ${place(groups[0]?.[1] || '')}`;
-  return groups.map(([kinds, folder]) => `${kinds.map(kind => KINDS[kind].name).join(' and ')} in ${place(folder)}`)
+  const names = kinds => kinds.map(kind => KINDS[kind].name).join(' and ');
+  return groups.map(([kinds, folder]) => `${names(kinds)} in ${place(folder)}`)
     .map(
       (text, i) =>
         (i ? text.replace(

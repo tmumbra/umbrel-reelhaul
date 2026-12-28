@@ -46,7 +46,7 @@ def _key(text):
     try:
         if len(base64.b64decode(text, validate=True)) == 32:
             return text
-    except (binascii.Error, ValueError):
+    except (binascii.Error, ValueError):  # not a key
         pass
     raise Problem("That is not a WireGuard key")
 
@@ -88,7 +88,7 @@ def _address(host):
     """Gluetun needs the number of the server, not its name."""
     try:
         return str(ipaddress.ip_address(host))
-    except ValueError:
+    except ValueError:  # it is a name
         pass
     try:
         return socket.getaddrinfo(host, None, socket.AF_INET)[0][4][0]

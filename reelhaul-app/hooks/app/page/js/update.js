@@ -44,7 +44,8 @@ export function updateLine(place) {
     });
   } else {
     get = make('a', 'button main', 'App Store');
-    get.href = `${location.protocol}//${location.hostname}/community-app-store/reelhaul/reelhaul-app`;
+    get.href =
+      `${location.protocol}//${location.hostname}/community-app-store/reelhaul/reelhaul-app`;
     Object.assign(get, {target: '_blank', rel: 'noreferrer'});
   }
   place.replaceChildren(make('div', 'update', icon('up'),

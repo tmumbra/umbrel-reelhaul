@@ -182,7 +182,8 @@ function makeCard(title, files, inside) {
 const added = press => Object.assign(press, {disabled: true, textContent: 'Added'});
 
 const seasonName = ({season, episodes, whole}) =>
-  (whole ? `Season ${season}` : `Season ${season}, Episode${episodes.length > 1 ? 's' : ''} ${ranges(episodes)}`);
+  whole ? `Season ${season}`
+        : `Season ${season}, Episode${episodes.length > 1 ? 's' : ''} ${ranges(episodes)}`;
 
 const line = (name, text, ...buttons) => make(
   'div', 'result', make('div', 'grow', make('b', '', name), text), make('div', 'pair', ...buttons)

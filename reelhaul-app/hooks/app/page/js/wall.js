@@ -1,8 +1,8 @@
 // Four eyes: four streams at once. It starts silent. One can have the sound, any of them can be the
-// big one, and each hops by itself when it stops.
-// Every four can be saved under a name, and comes back with one press.
-import {send} from './api.js';
-import {button, make} from './dom.js';
+// big one, and each hops by itself when it stops. Every four can be saved under a name, and comes
+// back with one press.
+import {mention, send} from './api.js';
+import {button, make, playOn, wait} from './dom.js';
 import {
   closePlayer,
   frameOf,
@@ -99,7 +99,7 @@ const isOpen = tile => Boolean(wall?.tiles.includes(tile));
 
 /** Stop what plays in this place. */
 function empty(tile) {
-  if (tile.live) send('live/stop', {id: tile.live.id}).catch(() => {});
+  if (tile.live) mention('live/stop', {id: tile.live.id});
   if (tile.video) {
     tile.video.pause();
     tile.video.removeAttribute('src');
@@ -168,7 +168,7 @@ async function play(tile) {
   const same = () => isOpen(tile) && tile.run === run;
   try {
     const live = await send('live/watch', {id: tile.stream.id, patient: true});
-    if (!same()) return void (live.id && send('live/stop', {id: live.id}).catch(() => {}));
+    if (!same()) return void (live.id && mention('live/stop', {id: live.id}));
     if (!live.id && !live.webs.length) {
       // a followed channel: its place is kept, and it begins there by itself
       setTimeout(() => same() && fill(tile), 90000);
@@ -212,21 +212,21 @@ async function follow(tile, same) {
       isStill.again();
     }
     if (state && isStill(video, state.streams > 1))
-      send('live/jump', {id: live.id}).catch(() => {});
-    await new Promise(go => setTimeout(go, 1000));
+      mention('live/jump', {id: live.id});
+    await wait(1000);
   }
 }
 
 /** Some browsers play sound only after a press. Then it starts without. */
 function silently(tile) {
   if (!tile.video.muted) hear(-1);
-  tile.video.play().catch(() => {});
+  playOn(tile.video);
 }
 
 /** YouTube and Twitch bring their own player. */
 function site(tile, web) {
   const {video, element} = tile;
-  if (tile.live) send('live/stop', {id: tile.live.id}).catch(() => {});
+  if (tile.live) mention('live/stop', {id: tile.live.id});
   tile.live = null;
   const frame = frameOf(web, true);
   if (!frame) return tell(tile, `${web.site} plays only on the Mac itself`);

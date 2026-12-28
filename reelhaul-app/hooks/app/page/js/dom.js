@@ -78,7 +78,26 @@ export function readable(bytes) {
   return Math.max(1, Math.round(bytes / 1e6)) + ' MB';
 }
 
-export const count = (number, word) => `${number} ${number === 1 ? word : word.replace(/([^aeiou])y$/, '$1ie') + 's'}`;
+/** "1 h 40 min" */
+export function long(minutes) {
+  const all = Math.max(1, Math.round(minutes));
+  return [all >= 60 && `${Math.floor(all / 60)} h`, all % 60 && `${all % 60} min`]
+      .filter(Boolean).join(' ');
+}
+
+export const wait = time => new Promise(done => setTimeout(done, time));
+
+/** The page for watching, and not the back office. */
+export const isWeb = () => Boolean(document.body.dataset.web);
+
+/** The name over a card, and what stands at the end of its line. */
+export const label = (title, ...end) => make('div', 'label', make('h2', '', title), ...end);
+
+/** A title as it is compared: only its letters and numbers. */
+export const bare = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+export const count = (number, word) =>
+  `${number} ${number === 1 ? word : word.replace(/([^aeiou])y$/, '$1ie') + 's'}`;
 
 /** "3, 5 and 7 to 9" */
 export function ranges(numbers) {
@@ -165,9 +184,20 @@ export function onEnd(parent, more) {
   near.observe(end);
 }
 
-/** A soft entrance for a new page. */
-export function enter(element) {
-  element.classList.remove('enter');
-  void element.offsetWidth;  // starts the animation again
-  element.classList.add('enter');
+/** Every page comes in the same way, in the back office too: a short breath, then it fades in. */
+let coming = null;
+export function comeIn() {
+  coming?.cancel();
+  coming = null;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  coming = byId('content').animate(
+    [{opacity: 0}, {opacity: 1}],
+    {duration: 600, delay: 200, easing: 'ease-in-out', fill: 'backwards'}
+  );
 }
+
+/**
+ * Plays a film or a song. A browser may refuse until somebody has pressed something. The
+ * Play button is there for that, so it is no error.
+ */
+export const playOn = media => media.play().catch(() => {});

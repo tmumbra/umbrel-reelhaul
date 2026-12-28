@@ -88,7 +88,8 @@ function showList(list, done) {
     'Where shall we dig?',
     make(
       'p', 'dim',
-      'You decide where it searches. Two or three are plenty. Bring home only what you have the right to'
+      'You decide where it searches. Two or three are plenty. '
+        + 'Bring home only what you have the right to'
     ),
     filter, advanced, make('div', 'folder-list', ...rows.map(each => each.row)), said,
     make('div', 'pair', no, save)

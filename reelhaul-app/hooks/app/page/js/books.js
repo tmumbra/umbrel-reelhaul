@@ -1,7 +1,7 @@
 // Audiobooks: every book keeps its chapter and its second, on every screen. One bar at the bottom
 // reads, and one large page is for the TV.
 import {icon} from './art.js';
-import {button, byId, count, headline, make, retitle} from './dom.js';
+import {button, byId, count, headline, isWeb, long, make, playOn, retitle} from './dom.js';
 import {send} from './api.js';
 import {drawScene} from './bookscenes.js';
 import {drawCover, plainCover} from './covers.js';
@@ -13,8 +13,8 @@ import {number} from './sleeves.js';
 import {store} from './store.js';
 
 /** The page of the Umbrel is the back office: there nothing plays. */
-const office = () => store.status?.mac === false && !document.body.dataset.web;
-const web = () => Boolean(document.body.dataset.web);
+const office = () => store.status?.mac === false && !isWeb();
+const lasts = seconds => long(seconds / 60);
 
 /** The old classics have a cover, a scene and a line of their own. */
 const CLASSICS = [
@@ -94,12 +94,6 @@ const gone = book => {
       : book.parts.slice(0, place.part).reduce((sum, part) => sum + part.length, 0) + place.at;
 };
 
-const long = seconds => {
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  return [minutes >= 60 && `${Math.floor(minutes / 60)} h`, minutes % 60 && `${minutes % 60} min`]
-      .filter(Boolean).join(' ');
-};
-
 const started = book => gone(book) > 0 && !memory[book.id].done;
 export const listening = () =>
   books.filter(started).sort((a, b) => memory[b.id].when - memory[a.id].when);
@@ -148,7 +142,7 @@ export function showBooks(tools) {
   redraw = () => showBooks();
   const book = books.find(each => each.id === location.hash.split('/')[1]);
   if (book) return showBook(book);
-  if (web()) return showWide();
+  if (isWeb()) return showWide();
   const field = Object.assign(
           make('input', 'field'), {type: 'search', placeholder: 'Search audiobooks', value: words}
         ),
@@ -158,12 +152,14 @@ export function showBooks(tools) {
     words = field.value;
     drawFound(found);
   };
+  const reading = lasts(books.reduce((sum, book) => sum + all(book), 0)).replace(/ \d+ min/, '');
   byId('content').replaceChildren(
     make(
       'div', 'head', make('h1', '', 'Audiobooks'),
       make(
         'p', 'dim',
-        books.length ? `${count(books.length, 'book')}, ${long(books.reduce((sum, book) => sum + all(book), 0)).replace(/ \d+ min/, '')} of somebody else reading`
+        books.length
+          ? `${count(books.length, 'book')}, ${reading} of somebody else reading`
             : version < 0 ? ASLEEP
                           : NOTHING
       )
@@ -184,7 +180,7 @@ function drawFound(place) {
       half.length && !office()
         ? part(
             'Where were we?',
-            half.map(book => bookTile(book, long(all(book) - gone(book)) + ' left'))
+            half.map(book => bookTile(book, lasts(all(book) - gone(book)) + ' left'))
           )
         : []
     ),
@@ -203,7 +199,7 @@ function fillWith(book, own) {
   screen.settle?.();
 }
 const factsOf =
-  book => [book.by, book.year, long(all(book)), count(book.parts.length, 'chapter')].filter(
+  book => [book.by, book.year, lasts(all(book)), count(book.parts.length, 'chapter')].filter(
                                                                                       Boolean
   ).join('  \u00b7  ');
 const place = book => memory[book.id];
@@ -223,7 +219,7 @@ function readKnob(book, name) {
 function farLine(className, book, none) {
   const line = make('p', className + ' how-far');
   line.dress = () => (line.textContent =
-      started(book) ? `${long(all(book) - gone(book))} to the last page` : none);
+      started(book) ? `${lasts(all(book) - gone(book))} to the last page` : none);
   line.dress();
   return line;
 }
@@ -247,7 +243,8 @@ export function bookStage(book, own = false) {
 /** A wide card with the painted scene, for the books you are in. */
 export const wideBook = (book, point) => screen.card(
   '#books/' + book.id, withBar(make('span', 'cover wide', pictureOf(book)), book), book.title,
-  started(book) ? `Chapter ${place(book).part + 1}  \u00b7  ${long(all(book) - gone(book))} left` : book.by,
+  started(book)
+    ? `Chapter ${place(book).part + 1}  \u00b7  ${lasts(all(book) - gone(book))} left` : book.by,
   () => point(book)
 );
 const coverCard = (book, point) =>
@@ -287,7 +284,7 @@ function showBook(book) {
   back.append('Back to Audiobooks');
   const list =
     make('div', 'card songs parts', ...book.parts.map((part, i) => partRow(book, part, i)));
-  if (web()) {
+  if (isWeb()) {
     byId('content').replaceChildren(
       back, make('div', 'title-page', art('poster', book), bookStage(book, true)),
       make('div', 'rows', make('h2', 'row-name', 'Chapters'), list)
@@ -376,7 +373,7 @@ export function start(book, part = memory[book.id]?.done ? 0 : memory[book.id]?.
   sound.preservesPitch = true;
   sound.volume = loud;
   tune();
-  sound.play().catch(() => {});
+  playOn(sound);
   save();
   show();
   mark();
@@ -395,7 +392,7 @@ function tune(plain = false) {
   sound.addEventListener(
     'loadedmetadata', () => playing === address && (sound.currentTime = at), {once: true}
   );
-  if (on) sound.play().catch(() => {});  // it was reading, so it reads on
+  if (on) playOn(sound);  // it was reading, so it reads on
 }
 
 /** Where the voice is now. While a file opens, it is where it should begin. */
@@ -409,14 +406,14 @@ sound.onerror = () => {  // this browser does not know the file: once more, as o
   if (refused === file) return notice(`${now.book.title} lost its voice`), stop();
   refused = file;
   tune(true);
-  sound.play().catch(() => {});
+  playOn(sound);
 };
 sound.onended = () => {
   if (!now) return;
   const part = now.book.parts[now.part];
   now.at = part.length ||= Math.max(1, now.at);
   roll();
-  if (now) tune(), sound.play().catch(() => {}), show();
+  if (now) tune(), playOn(sound), show();
 };
 
 const flip = () => (sound.paused ? sound.play() : sound.pause());
@@ -631,7 +628,8 @@ export function pop(knob, title, items) {
   menu.knob = knob;
   document.body.append(menu);
   const at = knob.getBoundingClientRect(), half = menu.offsetWidth / 2;
-  menu.style.left = `${Math.max(12, Math.min(innerWidth - half * 2 - 12, at.left + at.width / 2 - half))}px`;
+  const left = at.left + at.width / 2 - half;
+  menu.style.left = `${Math.max(12, Math.min(innerWidth - half * 2 - 12, left))}px`;
   menu.style.bottom = `${innerHeight - at.top + 10}px`;
   popped = menu;
 }
@@ -670,7 +668,8 @@ function show() {
   }
   if (large) {
     const {set} = large;
-    set.head.textContent = `${long(all(book) - book.parts.slice(0, part).reduce((sum, each) => sum + each.length, 0) - at)} to the last page`;
+    const before = book.parts.slice(0, part).reduce((sum, each) => sum + each.length, 0);
+    set.head.textContent = `${lasts(all(book) - before - at)} to the last page`;
     retitle(set.title, name);
     set.by.textContent = [book.title, book.by].filter(Boolean).join(', ');
     if (set.cover.dataset.book !== book.id) {
@@ -699,7 +698,7 @@ setInterval(() => {
   if (!now) return;
   if (now.part !== part && (book.parts[now.part].file !== book.parts[part].file
       || Math.abs(book.parts[now.part].from + now.at - sound.currentTime) > 2)) tune(),
-      sound.play().catch(() => {});
+      playOn(sound);
   show();
   if (performance.now() - saved > 5000) save();
 }, 250);

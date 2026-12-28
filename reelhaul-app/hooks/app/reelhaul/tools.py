@@ -240,7 +240,7 @@ def _end_leftovers():
             ).stdout
             if STATE_DIR in command:  # both programs are started with their folder inside it
                 os.kill(number, signal.SIGKILL)
-        except (OSError, ValueError):
+        except (OSError, ValueError):  # it ended by itself
             pass
         if os.path.exists(_note(switch)):
             os.remove(_note(switch))

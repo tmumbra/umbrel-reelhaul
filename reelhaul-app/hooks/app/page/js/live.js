@@ -194,7 +194,10 @@ function addForm(done, link = '') {
     const number = links(field.value).length;
     many.hidden = number < 2;
     many.replaceChildren(checkbox('One show', one, on => (one = on)),
-        make('span', 'grow', `One show. If a link stops, it hops to the other ${number > 2 ? number - 1 : 'one'}`));
+        make(
+          'span', 'grow',
+          `One show. If a link stops, it hops to the other ${number > 2 ? number - 1 : 'one'}`
+        ));
   };
   field.addEventListener('input', draws);
   draws();
@@ -228,7 +231,8 @@ function addForm(done, link = '') {
 }
 
 const welcomeText =
-  'A list (M3U) from your provider, one stream, or a YouTube or Twitch channel. Reelhaul brings no streams of its own, and never records.';
+  'A list (M3U) from your provider, one stream, or a YouTube or Twitch channel. '
+    + 'Reelhaul brings no streams of its own, and never records.';
 
 /** The first visit: one field, and nothing else. */
 function first() {
@@ -240,10 +244,11 @@ function first() {
 
 function added({name, count: number, channel, links: all, good, follow}, several) {
   if (byId('dialog').open) byId('dialog').close();
+  const answering = good === all ? 'All of them answer' : `${good} of them answer now`;
   notice(
     follow      ? `You follow ${name} now. Reelhaul tells you when it is live`
       : several ? `${several} streams are here`
-      : all     ? `${name} is here, with ${count(all, 'link')}. ${good === all ? 'All of them answer' : `${good} of them answer now`}`
+      : all     ? `${name} is here, with ${count(all, 'link')}. ${answering}`
       : channel ? `${name} is here`
                 : `${name} is here, with ${count(number, 'stream')}`
   );
@@ -270,7 +275,8 @@ export function addMore(link) {
     'Who’s in, who’s out?',
     make(
       'p', 'dim',
-      'A list (M3U), a stream, or a YouTube or Twitch channel. Several links for the same show? Paste them all at once'
+      'A list (M3U), a stream, or a YouTube or Twitch channel. '
+        + 'Several links for the same show? Paste them all at once'
     ),
     ...addForm(added, link), make('h3', '', 'The guest list'), make('div', 'lists', ...rows),
     make('div', 'pair', button('', 'Close', () => byId('dialog').close()))

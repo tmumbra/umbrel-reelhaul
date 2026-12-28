@@ -498,7 +498,7 @@ class Session:
                     if not self.channel and self.state["duration"]:
                         watch.note(self.key, self.where(), self.state["duration"])
                     self.say("receiver-0", _CONTROL, type="STOP", sessionId=self.id)
-                except OSError:
+                except OSError:  # the screen is gone already
                     pass
             self.state["state"] = "gone"
             return
@@ -549,7 +549,7 @@ class Session:
         ):
             try:
                 end()
-            except OSError:
+            except OSError:  # it ended by itself
                 pass
         if self.film:
             live.stop(self.film["id"]) if self.channel else watch.stop(self.film["id"])

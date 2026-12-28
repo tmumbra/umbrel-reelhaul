@@ -1,6 +1,6 @@
 // A square code for the camera of a phone. It holds one short address, made here: nothing is asked
-// of another site.
-// Always the same size: version 3 with medium protection, which has room for 42 letters.
+// of another site. Always the same size: version 3 with medium protection, which has room for 42
+// letters.
 import {make} from './dom.js';
 
 const SIZE = 29, DATA = 44, CHECK = 26, ROOM = 42;

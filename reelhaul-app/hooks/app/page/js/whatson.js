@@ -1,7 +1,7 @@
 // "Anything good on?": what is new, what everybody is watching, and one button to bring it home.
 // The poster is the progress: pale at first, and painted from the bottom up.
 import {send} from './api.js';
-import {button, byId, make, readable, segmented} from './dom.js';
+import {bare, button, byId, make, readable, segmented} from './dom.js';
 import {openMagnet, searchOnline} from './download.js';
 import {followButton} from './journey.js';
 import {attempt, notice} from './notice.js';
@@ -17,8 +17,7 @@ const ROWS = [
   ['everybody', 'What everybody’s watching'], ['good', 'Really good, says everybody'],
   ['tonight', 'New episodes tonight'], ['old', 'Older than your sofa, still good']
 ];
-const plain = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const same = (one, other) => one.kind === other.kind && plain(one.title) === plain(other.title)
+const same = (one, other) => one.kind === other.kind && bare(one.title) === bare(other.title)
   && (one.kind === 'tv' || !one.year || !other.year || Math.abs(one.year - other.year) < 2);
 let known = null, kind = 'all', channel = '', opened = null, views = new Set(), typed = '',
     asked = 0;
@@ -238,7 +237,8 @@ function fill(list) {
         'div', 'grow', make('b', '', 'This is only the front page'),
         make(
           'p', 'dim',
-          'With a free key you get the whole paper: what is new, what is good, and what is popular on Netflix, HBO Max, Prime Video and Apple TV'
+          'With a free key you get the whole paper: what is new, what is good, '
+            + 'and what is popular on Netflix, HBO Max, Prime Video and Apple TV'
         )
       ),
       button('main', 'Get the free key', () => connectPosters(() => (known = null, showWhatson())))
@@ -247,7 +247,8 @@ function fill(list) {
   const credit = known.key
     ? [make(
         'p', 'dim wo-credit',
-        'This product uses the TMDB API but is not endorsed or certified by TMDB. What is on which service comes from JustWatch. Tonight’s episodes come from TVmaze.'
+        'This product uses the TMDB API but is not endorsed or certified by TMDB. '
+          + 'What is on which service comes from JustWatch. Tonight’s episodes come from TVmaze.'
       )]
     : [make('p', 'dim wo-credit', 'From Wikipedia and TVmaze')];
   list.replaceChildren(
@@ -459,7 +460,9 @@ async function openFilm(film) {
     const found = await versionsOf(film, parts => (still() && draw(parts), !still()));
     if (still() && !found)
       how.replaceChildren(make('b', '', 'Not out yet'),
-          make('p', 'dim', 'Shall I keep an eye out? It comes home by itself, in a proper copy. Never one filmed in a cinema'),
+          make(
+            'p', 'dim', 'Shall I keep an eye out? It comes home by itself, in a proper copy. '
+              + 'Never one filmed in a cinema'),
           button('main', 'Keep an eye out', async event => {
       if (!store.status.home.on && !await turnOn()) return;
       if (await attempt(() => send('schedule',

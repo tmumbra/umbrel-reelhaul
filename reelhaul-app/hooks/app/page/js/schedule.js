@@ -27,7 +27,8 @@ const TEXTS = {
 function chosen(only) {
   const seasons = [...new Set(only.map(([season]) => season))];
   if (seasons.length > 1) return `${only.length} episodes in ${seasons.length} seasons`;
-  return `Season ${seasons[0]}, Episode${only.length > 1 ? 's' : ''} ${ranges(only.map(([, number]) => number).sort((a, b) => a - b))}`;
+  const numbers = only.map(([, number]) => number).sort((a, b) => a - b);
+  return `Season ${seasons[0]}, Episode${only.length > 1 ? 's' : ''} ${ranges(numbers)}`;
 }
 
 const PLACES = {
@@ -43,12 +44,14 @@ export const looks = ({pace}) =>
 
 function about({kind, year, date, pace, checked, last, problem, only, better, other, quality, to}) {
   if (problem) return problem;
+  const day = new Date(date * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'});
   const when = !checked ? 'first look in a moment'
-    : date && !pace     ? `looks again on ${new Date(date * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'})}`
+    : date && !pace     ? `looks again on ${day}`
                         : [date && 'out already', looks({pace})].filter(Boolean).join(', ');
   const what = only.length ? chosen(only)
     : kind === 'movie'     ? 'Movie'
-    : last?.[0]            ? `New episodes after Season ${last[0]}${last[1] ? `, Episode ${last[1]}` : ''}`
+    : last?.[0] && last[1] ? `New episodes after Season ${last[0]}, Episode ${last[1]}`
+    : last?.[0]            ? `New episodes after Season ${last[0]}`
                            : 'New episodes';
   return [
     what, year, quality, PLACES[to], better && `better than ${better}`, other && 'another version',

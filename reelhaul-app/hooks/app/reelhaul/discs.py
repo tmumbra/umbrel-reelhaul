@@ -1,8 +1,7 @@
 """A DVD or a Blu-ray that was copied to the disk, as a folder or as one image (.iso).
 
 A DVD cuts its film into parts of one gigabyte and puts its menus beside them. Here it is one film
-again,
-with the name of the folder around it. Nothing is changed on the disk.
+again, with the name of the folder around it. Nothing is changed on the disk.
 """
 import io
 import os

@@ -1,7 +1,7 @@
 // "What do you want?" A press on the sign, and the page goes into it: the reel turns with five
 // films and stops at one.
 // It only chooses. The film's page opens with Play ready, and nothing starts by itself.
-import {button, byId, make} from './dom.js';
+import {button, byId, make, wait} from './dom.js';
 import {drawing} from './scenes.js';
 
 const COLOURS = ['#17a090', '#e63e25', '#ff8420', '#ffc52e'], LONG = 1500;
@@ -57,7 +57,9 @@ function paint() {
   hub.style.transform = `rotate(${turn}deg)`;
   holes.forEach((hole, i) => {
     const at = (turn + i * 72) * Math.PI / 180;
-    hole.style.transform = `translate(${Math.cos(at) * 304}px, ${Math.sin(at) * 304}px) scale(${(won === i ? 1 : 1 - .2 * pop) * drops[i]})`;
+    const size = (won === i ? 1 : 1 - .2 * pop) * drops[i];
+    hole.style.transform =
+      `translate(${Math.cos(at) * 304}px, ${Math.sin(at) * 304}px) scale(${size})`;
     hole.style.boxShadow = won === i && pop
         ? `0 0 0 ${6 * pop}px #fdf5e4, 0 0 0 ${15 * pop}px #2b150d` : 'none';
   });
@@ -215,7 +217,7 @@ async function close(with_it = () => {}) {
 export async function out() {
   if (going || up < 1) return;
   going = busy = true;
-  await new Promise(done => setTimeout(done, 30));  // what still turned has stopped
+  await wait(30);  // what still turned has stopped
   await close();
   byId('top').querySelector('.logo').focus({preventScroll: true});
 }
@@ -224,7 +226,7 @@ export async function out() {
 async function take(i) {
   if (going || up < 1) return;
   going = busy = true;
-  await new Promise(done => setTimeout(done, 30));
+  await wait(30);
   const from = holes[i].getBoundingClientRect(), flying = make('div', '', five[i].picture());
   flying.id = 'flying';
   document.body.append(flying);
@@ -260,10 +262,18 @@ export function startSpin(offered, opened) {
   [offers, leave] = [offered, opened];
   let grooves = '';
   for (let r = 435; r > 122; r -= 6)
-    grooves += `<circle cx="480" cy="480" r="${r}" fill="none" stroke="#e2c795" stroke-width="${(1.6 + 1.1 * Math.sin(r / 19)).toFixed(2)}"/>`;
-  reel = make('div', '', drawing(`<svg viewBox="0 0 960 960" aria-hidden="true"><g>${COLOURS.map((colour, i) => `<circle cx="480" cy="480" r="${480 - i * 9}" fill="${colour}"/>`).join('')}</g><g class="tail">${COLOURS.map((colour, i) => `<rect x="480" y="${951 - i * 9}" width="0" height="9.6" fill="${colour}"/>`).join('')}</g><circle cx="480" cy="480" r="444" fill="#fdf5e4"/>${grooves}</svg>`));
+    grooves += `<circle cx="480" cy="480" r="${r}" fill="none" stroke="#e2c795"
+      stroke-width="${(1.6 + 1.1 * Math.sin(r / 19)).toFixed(2)}"/>`;
+  reel = make('div', '', drawing(`<svg viewBox="0 0 960 960" aria-hidden="true"><g>
+    ${COLOURS.map((colour, i) => `<circle cx="480" cy="480" r="${480 - i * 9}" fill="${colour}"/>`)
+    .join('')}</g><g class="tail">${COLOURS.map((colour, i) => `<rect x="480" y="${951 - i * 9}"
+    width="0" height="9.6" fill="${colour}"/>`).join('')}</g>
+    <circle cx="480" cy="480" r="444" fill="#fdf5e4"/>${grooves}</svg>`));
   reel.id = 'reel';
-  hub = button('hub', drawing(`<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="31" fill="currentColor"/><g fill="#2b150d"><circle cx="50" cy="50" r="13"/>${[0, 120, 240].map(a => `<rect x="46" y="29" width="8" height="21" rx="2" transform="rotate(${a} 50 50)"/>`).join('')}</g></svg>`),
+  hub = button('hub', drawing(`<svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="31" fill="currentColor"/><g fill="#2b150d">
+    <circle cx="50" cy="50" r="13"/>${[0, 120, 240].map(a => `<rect x="46" y="29" width="8"
+    height="21" rx="2" transform="rotate(${a} 50 50)"/>`).join('')}</g></svg>`),
       async () => {
     if (busy) return;
     busy = true;
@@ -276,7 +286,9 @@ export function startSpin(offered, opened) {
   holes = Array.from({length: 5}, (_, i) => button('hole', '', () => take(i)));
   reel.append(hub, ...holes);
   point = drawing(
-    '<svg viewBox="0 0 92 88" aria-hidden="true"><path d="M76 14 L4 44 L76 74 Q92 74 92 44 Q92 14 76 14Z"/><circle cx="74" cy="44" r="9"/></svg>'
+    '<svg viewBox="0 0 92 88" aria-hidden="true">'
+      + '<path d="M76 14 L4 44 L76 74 Q92 74 92 44 Q92 14 76 14Z"/><circle cx="74" cy="44" r="9"/>'
+      + '</svg>'
   );
   point.id = 'point';
   said = make('div');

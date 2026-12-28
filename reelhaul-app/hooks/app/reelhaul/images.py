@@ -1,9 +1,8 @@
 """A DVD or a Blu-ray that was copied into one file (.iso).
 
 The disc has its own list of files, and this reads it: UDF, which every Blu-ray and nearly every DVD
-has, and the
-older ISO 9660. It finds out where the film lies inside the image. Nothing is unpacked and nothing
-is written.
+has, and the older ISO 9660. It finds out where the film lies inside the image. Nothing is unpacked
+and nothing is written.
 """
 import functools
 import os

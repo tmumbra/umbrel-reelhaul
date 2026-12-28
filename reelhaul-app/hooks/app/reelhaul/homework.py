@@ -1,11 +1,9 @@
 """Learns where the tune of a series begins and ends, so one press goes over it.
 
 A film that says it itself, in its chapters, is believed at once. For the rest, Reelhaul listens to
-a few minutes of every episode and compares
-them, see tunes.py. An Umbrel does this at night, one episode at a time, and only while it is cool.
-Somebody who already watches does
-not wait for the night: then only this episode and the ones beside it are looked at, which takes
-about a second.
+a few minutes of every episode and compares them, see tunes.py. An Umbrel does this at night, one
+episode at a time, and only while it is cool. Somebody who already watches does not wait for the
+night: then only this episode and the ones beside it are looked at, which takes about a second.
 """
 import hashlib
 import os
@@ -17,7 +15,7 @@ import traceback
 
 from . import calm, catalog, library, paths, tunes, watch
 from .names import VIDEO, ext_of, norm
-from .state import load, lock, save
+from .state import load_once, lock, save
 
 HEAD, TAIL = 600, 420   # seconds that are listened to, at the beginning and at the end
 BESIDE = 3              # episodes that one is compared with
@@ -32,11 +30,7 @@ _wanted = set()
 
 
 def _load():
-    if not _ready.is_set():
-        with lock:
-            if not _ready.is_set():
-                _known.update(load(FILE))
-                _ready.set()
+    load_once(FILE, _known, _ready)
 
 
 def _changed(file):
@@ -50,7 +44,8 @@ def chapters(said):
     """What a film says about itself: its chapters, as ffmpeg writes them down."""
     found = []
     for begin, end, name in re.findall(
-        r"Chapter #\d+:\d+: start (-?\d+(?:\.\d+)?), end (\d+(?:\.\d+)?)[ \t]*(?:\n\s+Metadata:\s*\n\s+title\s+: ([^\n]*))?",
+        r"Chapter #\d+:\d+: start (-?\d+(?:\.\d+)?), end (\d+(?:\.\d+)?)[ "
+        r"\t]*(?:\n\s+Metadata:\s*\n\s+title\s+: ([^\n]*))?",
         said,
     ):
         name = name.strip().lower()
@@ -122,7 +117,7 @@ def _heard(file):
         begins, size = int.from_bytes(data[:4], "little") / 10, int.from_bytes(data[4:8], "little")
         both = [int.from_bytes(data[i:i + 4], "little") for i in range(8, len(data), 4)]
         return both[:size], both[size:], begins
-    except OSError:
+    except OSError:  # not listened to yet
         pass
     path = os.path.join(library.ROOT, file)
     long = watch._inspect(path)["duration"]

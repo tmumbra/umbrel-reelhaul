@@ -1,8 +1,8 @@
 """What kind of film everything is, for the rows on the pages, and where the face is on its poster.
 
 A film is looked up once, slowly and one after the other, and then never again. The face is found by
-an Apple TV or a Mac
-that shows the poster: this machine only remembers three numbers, so it never gets warm from it.
+an Apple TV or a Mac that shows the poster: this machine only remembers three numbers, so it never
+gets warm from it.
 """
 import os
 import re
@@ -12,7 +12,7 @@ import traceback
 
 from . import catalog, posters, stage
 from .net import Problem
-from .state import load, lock, save
+from .state import load_once, lock, save
 
 FILE = "taste.json"
 EVERY = float(os.environ.get("TASTE_SECONDS", "8"))  # between two titles
@@ -21,9 +21,11 @@ _MOST = 20000
 # older screens sent this width when there was no face, only a place where the eye goes first
 _EYE = .45
 KINDS = {  # the first word that fits is enough
-    "Action": r"action|adventure|superhero|martial|spy|espionage|heist|war|western|disaster|swashbuckler|thriller",
+    "Action": r"action|adventure|superhero|martial|spy|espionage|heist|war|western|disaster"
+              r"|swashbuckler|thriller",
     "Comedy": r"comed(?:y|ies)|sitcom|parody|satir\w*|spoof|mockumentary|slapstick",
-    "Drama": r"drama|melodrama|romance|romantic|biograph\w*|biopic|histor\w*|legal|medical|music\w*|sports?|mystery|crime|coming-of-age|period",
+    "Drama": r"drama|melodrama|romance|romantic|biograph\w*|biopic|histor\w*|legal|medical|music\w*"
+             r"|sports?|mystery|crime|coming-of-age|period",
     "Scary": r"horror|slasher|supernatural|ghost|zombie|vampire|monster|psychological",
     "Fantasy": r"fantasy|fairy|animated|animation|anime|magic\w*",
     "Science fiction": r"science[ -]fiction|sci-?fi|cyberpunk|dystopian|space opera|superhero",
@@ -33,11 +35,7 @@ _ready = threading.Event()
 
 
 def _load():
-    if not _ready.is_set():
-        with lock:
-            if not _ready.is_set():
-                _known.update(load(FILE))
-                _ready.set()
+    load_once(FILE, _known, _ready)
 
 
 def name_of(kind, title, year=""):

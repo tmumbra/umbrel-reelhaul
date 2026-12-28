@@ -82,8 +82,8 @@ def _from_putio(places):
 
 
 def _take(places, row, old, looked, twins):
-    """One file on Put.io. `twins` are the names under which this film has a place here, such as
-    its copy on the disk.
+    """One file on Put.io. `twins` are the names under which this film has a place here, such as its
+    copy on the disk.
     """
     start, here = row["start"], max(_when(places, key) for key in twins)
     if start == (old or 0):

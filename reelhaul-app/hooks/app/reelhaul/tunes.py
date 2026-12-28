@@ -2,16 +2,13 @@
 again at the end.
 
 ffmpeg draws the sound of a few minutes as one narrow picture, ten columns for every second. Every
-column becomes a number of 32 bits
-that says where the sound is stronger than usual, and that number is nearly the same wherever the
-same tune plays.
-Two episodes are laid beside each other in every possible way. Where the numbers agree for a while,
-there is the tune.
+column becomes a number of 32 bits that says where the sound is stronger than usual, and that number
+is nearly the same wherever the same tune plays. Two episodes are laid beside each other in every
+possible way. Where the numbers agree for a while, there is the tune.
 """
-import shutil
 import subprocess
 
-from . import discs
+from . import discs, paths
 
 PER_SECOND = 10
 _RATE = 8000
@@ -33,14 +30,13 @@ def listen(ffmpeg, path, start, seconds):
     columns = int(seconds * PER_SECOND)
     draw = (
         "[0:a:0]aresample=%d,aformat=sample_fmts=fltp:channel_layouts=mono,atrim=end_sample=%d,"
-        "showspectrumpic=s=%dx512:legend=0:color=intensity:scale=5thrt:fscale=log:start=250:stop=3400:win_func=hann,"
-        "format=gray,scale=%d:%d:flags=area[v]" % (_RATE, columns * _RATE // PER_SECOND, columns, columns, _BANDS)
-    )
+        "showspectrumpic=s=%dx512:legend=0:color=intensity:scale=5thrt:fscale=log:"
+        "start=250:stop=3400:win_func=hann,"
+        "format=gray,scale=%d:%d:flags=area[v]"
+    ) % (_RATE, columns * _RATE // PER_SECOND, columns, columns, _BANDS)
     done = subprocess.run(
         [
-            shutil.which("nice") or "nice",
-            "-n",
-            "19",
+            *paths.gentle(),
             ffmpeg,
             "-hide_banner",
             "-nostdin",

@@ -1,18 +1,16 @@
 """The web page and the small API behind its buttons."""
-import json
 import os
 import re
 import shutil
-import traceback
-import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 
 from . import (
     __title__, arrivals, calm, captions, cast, catalog, downloads, emby, engine, errands, feeds,
-    finder, home, library, live, missing, opensubs, paths, pictures, quality, posters, remote,
-    report, schedule, search, sending, share, shelf, sounds, stage, subtitles, titles, updates, vpn,
-    watch, whatson
+    finder, home, library, live, missing, opensubs, paths, quality, posters, remote, report,
+    schedule, search, sending, share, shelf, sounds, subtitles, titles, updates, vpn, watch,
+    whatson
 )
+from .answering import Answering
 from .clouds import CLOUDS, offcloud
 from .net import Problem
 from .state import config, jobs, lock, problems, save_config, view
@@ -36,10 +34,13 @@ PAGE = {
 PAGE["/"] = PAGE["/index.html"]
 # browsers that ask without looking at the page
 PAGE["/favicon.ico"], PAGE["/apple-touch-icon.png"] = PAGE["/tab.png"], PAGE["/touch.png"]
-# The page may load and contact only this app, and no other site may show it in a frame.
-# Only the players of YouTube and Twitch may be shown inside it, for a live video that the user
-# added.
-POLICY = "default-src 'self'; img-src 'self' data:; media-src 'self' http: blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+# The page may load and contact only this app, and no other site may show it in a frame. Only the
+# players of YouTube and Twitch may be shown inside it, for a live video that the user added.
+POLICY = (
+    "default-src 'self'; img-src 'self' data:; media-src 'self' http: blob:; frame-src "
+    "https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri "
+    "'none'; form-action 'self'"
+)
 MAX_BODY = 1 << 20
 
 
@@ -387,74 +388,31 @@ ACTIONS = {
 }
 
 
-class Handler(BaseHTTPRequestHandler):
-    # One connection carries many requests. A TV that opens a new one for every part of a film looks
-    # up
-    # reelhaul.local again each time, and that lookup can take longer than the part itself.
-    protocol_version = "HTTP/1.1"
-    timeout = 60  # a connection nobody uses closes
+class Handler(Answering):
+    policy, most = POLICY, MAX_BODY
 
-    def reply(self, code, body, kind="application/json", cache="no-store"):
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
-        if code >= 400:
-            # whatever the request still had unread must not become the next one
-            self.close_connection = True
-        self.send_response(code)
-        for name, value in (
-            ("Content-Type", kind + "; charset=utf-8"),
-            ("Content-Length", str(len(data))),
-            ("Cache-Control", cache),
-            ("X-Content-Type-Options", "nosniff"),
-            ("Referrer-Policy", "no-referrer"),
-            ("Content-Security-Policy", POLICY),
-        ):
-            self.send_header(name, value)
-        self.end_headers()
-        self.wfile.write(data)
-
-    def parse_request(self):
+    def welcome(self):
         """On a Mac only the Mac itself may ask, and not a website that pretends to be this address.
         """
-        fine = super().parse_request()
-        if (
-            fine
-            and paths.ON_MAC
-            and (self.headers.get("Host") or "").rpartition(":")[0] not in (
-                "127.0.0.1", "localhost"
-            )
-        ):
-            self.reply(403, {"error": "Forbidden"})
-            return False
-        return fine
+        host = (self.headers.get("Host") or "").rpartition(":")[0]
+        return not paths.ON_MAC or host in ("127.0.0.1", "localhost")
 
-    def do_HEAD(self):
-        sending.answer(self, self.path.partition("?")[0])
+    def action(self, path):
+        return ACTIONS.get(path)
+
+    def result(self, answer):
+        return dict(status(), result=answer)
 
     def do_GET(self):
-        path, _, query = self.path.partition("?")
-        asked = dict(urllib.parse.parse_qsl(query))
+        path, asked = self.asked()
         if path == "/api/status":
             self.reply(200, status())
         elif path == "/api/files":
             self.reply(200, files())
-        elif share.together(self, path, asked):
+        elif share.together(self, path, asked) or self.drawn(path, asked):
             pass
-        elif path in ("/api/picture", "/api/poster"):
-            picture = (
-                pictures.get(asked.get("key"))
-                if path == "/api/picture"
-                else stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
-            )
-            if picture:
-                self.reply(200, *picture, cache="private, max-age=604800")
-            else:
-                self.reply(404, {"error": "No picture"})
         elif path == "/api/whatson/picture":
-            picture = whatson.picture(asked.get("id"), asked.get("what"))
-            if picture:
-                self.reply(200, *picture, cache="private, max-age=604800")
-            else:
-                self.reply(404, {"error": "No picture"})
+            self.reply_picture(whatson.picture(asked.get("id"), asked.get("what")))
         elif path == "/api/remote/wait":
             self.reply(
                 200,
@@ -475,40 +433,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, f.read(), KINDS[os.path.splitext(PAGE[path])[1]])
         else:
             self.reply(404, {"error": "Not found"})
-
-    def do_POST(self):
-        # Another website cannot send this header without permission from the browser.
-        if self.headers.get("X-Reelhaul") != "1":
-            return self.reply(403, {"error": "Forbidden"})
-        action = ACTIONS.get(self.path)
-        if not action:
-            return self.reply(404, {"error": "Not found"})
-        try:
-            size = int(self.headers.get("Content-Length") or 0)
-            if size < 0:
-                raise ValueError
-            if size > MAX_BODY:
-                return self.reply(413, {"error": "Too large"})
-            body = json.loads(self.rfile.read(size) or b"{}")
-            if not isinstance(body, dict):
-                raise ValueError
-            result = action(body)
-            self.reply(200, dict(status(), result=result))
-        except Problem as problem:
-            self.reply(400, {"error": str(problem)})
-        except ValueError:
-            self.reply(400, {"error": "Bad request"})
-        except Exception:
-            traceback.print_exc()
-            self.reply(
-                500,
-                {
-                    "error": "That did not work. Try again in a moment. Even computers need a breather."
-                },
-            )
-
-    def log_message(self, *args):
-        pass
 
 
 class Server(ThreadingHTTPServer):

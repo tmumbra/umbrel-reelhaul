@@ -691,6 +691,6 @@ def _download(version, tried=(), to=None):
         return True
     try:
         home.add(link, kind, tried or ())
-    except home.Already:
+    except home.Already:  # it is on its way
         pass
     return True

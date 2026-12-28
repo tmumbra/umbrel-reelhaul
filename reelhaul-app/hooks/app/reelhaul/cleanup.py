@@ -11,8 +11,10 @@ from .state import config
 _PART = re.compile(r"(?i)\b(?:cd|dis[ck]|part|pt) ?\d+\b")
 # Two cuts or two languages of one film are both worth having.
 _EDITION = re.compile(
-    r"(?i)\b(?:extended|director.?s|uncut|unrated|theatrical|final cut|imax|3d|remastered|german|french|italian|spanish"
-    r"|portuguese|russian|dutch|polish|hindi|japanese|korean|chinese|hebrew|arabic|turkish|dubbed)\b"
+    r"(?i)\b(?:extended|director.?s|uncut|unrated|theatrical|final cut|imax|3d|remastered|german"
+    r"|french|italian|spanish"
+    r"|portuguese|russian|dutch|polish|hindi|japanese|korean|chinese|hebrew|arabic|turkish"
+    r"|dubbed)\b"
 )
 
 

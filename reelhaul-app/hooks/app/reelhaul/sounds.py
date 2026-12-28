@@ -2,11 +2,9 @@
 playlists, and the place in a book.
 
 The files stay where they are. Every file is read once, slowly in the background, for its name, its
-length and its chapters.
-A screen gets the file itself, which costs almost nothing. Only a kind that the screen does not know
-is made into one it knows, once.
-What loses nothing stays that way. How loud a song is gets measured too, so that one album does not
-shout after another.
+length and its chapters. A screen gets the file itself, which costs almost nothing. Only a kind that
+the screen does not know is made into one it knows, once. What loses nothing stays that way. How
+loud a song is gets measured too, so that one album does not shout after another.
 """
 import hashlib
 import math
@@ -69,7 +67,7 @@ def _ask(path):
     """What a sound file says about itself."""
     said = subprocess.run(
         [
-            shutil.which("nice") or "nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin",
+            *paths.gentle(), watch.FFMPEG, "-hide_banner", "-nostdin",
             "-i", path
         ],
         stdin=subprocess.DEVNULL,
@@ -89,7 +87,8 @@ def _ask(path):
     parts = [
         [round(float(begin), 2), round(float(end), 2), name.strip()]
         for begin, end, name in re.findall(
-            r"Chapter #\d+:\d+: start (-?\d+(?:\.\d+)?), end (\d+(?:\.\d+)?)[ \t]*(?:\n\s+Metadata:\s*\n\s+title\s+: ([^\n]*))?",
+            r"Chapter #\d+:\d+: start (-?\d+(?:\.\d+)?), end (\d+(?:\.\d+)?)[ "
+            r"\t]*(?:\n\s+Metadata:\s*\n\s+title\s+: ([^\n]*))?",
             said,
         )
     ]
@@ -125,9 +124,7 @@ def _listen(path):
     """How loud a song is, in LUFS. None when it cannot be told."""
     said = subprocess.run(
         [
-            shutil.which("nice") or "nice",
-            "-n",
-            "19",
+            *paths.gentle(),
             watch.FFMPEG,
             "-hide_banner",
             "-nostdin",
@@ -224,7 +221,7 @@ def _changed(file):
 def worker():
     try:
         _tags.update(load("sounds.json"))
-    except ValueError:
+    except ValueError:  # a broken file is written again
         pass
     before = None
     while True:
@@ -545,7 +542,7 @@ def _bare(picture):
     """The same cover without the bars that somebody left in it. Returns where it is."""
     side = 100
     start = [
-        shutil.which("nice") or "nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin",
+        *paths.gentle(), watch.FFMPEG, "-hide_banner", "-nostdin",
         "-loglevel", "error", "-y", "-i", picture, "-frames:v", "1", "-vf"
     ]
     quiet = {"stdin": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "timeout": 30}
@@ -589,9 +586,7 @@ def sleeve(number):
                 try:
                     subprocess.run(
                         [
-                            shutil.which("nice") or "nice",
-                            "-n",
-                            "19",
+                            *paths.gentle(),
                             watch.FFMPEG,
                             "-hide_banner",
                             "-nostdin",
@@ -686,9 +681,7 @@ def _make(file, path):
                 return None
             done = subprocess.run(
                 [
-                    shutil.which("nice") or "nice",
-                    "-n",
-                    "15",
+                    *paths.gentle(15),
                     watch.FFMPEG,
                     "-hide_banner",
                     "-nostdin",

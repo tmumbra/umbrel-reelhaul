@@ -1,5 +1,6 @@
 """Where things are kept. On Umbrel the folders are fixed, and a Mac has its own usual places."""
 import os
+import shutil
 import sys
 
 ON_MAC = sys.platform == "darwin"
@@ -24,3 +25,8 @@ def library_name():
     """What the user calls the folder that holds all media."""
     name = os.path.basename(os.path.normpath(LIBRARY))
     return "Media" if name == "library" else name
+
+
+def gentle(least=19):
+    """The beginning of a command that gives way to everything else on this machine."""
+    return [shutil.which("nice") or "nice", "-n", str(least)]

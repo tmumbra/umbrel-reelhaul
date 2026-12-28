@@ -1,5 +1,5 @@
 // What plays on another screen, with its buttons: on the Mac for a Chromecast, on a phone for both.
-import {send} from './api.js';
+import {mention} from './api.js';
 import {icon} from './art.js';
 import {button, make} from './dom.js';
 import {cover} from './pictures.js';
@@ -43,7 +43,7 @@ export function remoteCard() {
   const order = (what, value) => {
     if (what === 'play' || what === 'pause') now.paused = what === 'pause';
     tick();
-    return send('remote', {do: what, value}).catch(() => {});
+    return mention('remote', {do: what, value});
   };
   const press = (name, label, action) => {
     const element = button('round', typeof name === 'string' ? icon(name) : name, action);

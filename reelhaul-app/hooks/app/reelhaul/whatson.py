@@ -1,9 +1,8 @@
 """Anything good on? What is new, what everybody is watching and what each service has, as posters.
 
 The lists come from TMDB with the user's own free key, and tonight's episodes from TVMaze. Without a
-key, what people read about on Wikipedia stands in.
-They are fetched when somebody opens the page and the last ones are a day old. Nothing about the
-user is sent: no name, no list of films.
+key, what people read about on Wikipedia stands in. They are fetched when somebody opens the page
+and the last ones are a day old. Nothing about the user is sent: no name, no list of films.
 """
 import hashlib
 import json
@@ -59,10 +58,10 @@ def _ask(path, key=None, **wanted):
             return json.loads(answer.read(4 << 20))
     except urllib.error.HTTPError as error:
         # the address holds the key
-        raise Problem(
-            "TMDB did not accept the key" if error.code == 401 else "TMDB answered with error %d" % error.code,
-            error.code,
-        ) from None
+        said = "TMDB answered with error %d" % error.code
+        if error.code == 401:
+            said = "TMDB did not accept the key"
+        raise Problem(said, error.code) from None
     except (*NO_ANSWER, ValueError):
         raise Problem("TMDB does not answer. Try again in a minute", temporary=True) from None
 
@@ -522,7 +521,7 @@ def picture(number, what):
     try:
         with open(kept, "rb") as f:
             return f.read(), "image/jpeg"
-    except OSError:
+    except OSError:  # not kept yet
         pass
     try:
         with open_file(address) as answer:

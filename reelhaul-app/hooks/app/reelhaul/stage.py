@@ -243,7 +243,7 @@ def _light(data, path=None):
                 with open(path + ".new", "wb") as f:
                     f.write(done)
                 os.replace(path + ".new", path)
-            except OSError:
+            except OSError:  # then it stays as heavy as it was
                 pass
     return done
 
@@ -258,7 +258,7 @@ def _kept(name, make):
             if name.startswith("poster ") and len(data) > _HEAVY and path not in _tried:
                 data = _light(data, path)
             return _any(data)
-    except OSError:
+    except OSError:  # not kept yet
         pass
     if time.time() - _nothing.get(name, 0) < _AGAIN:
         return None

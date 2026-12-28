@@ -9,14 +9,17 @@ import re
 from .names import SUBTITLES, clean, episode, ext_of, movie_name, norm, spaced, stem
 
 _LANGUAGES = """
-    ar ara arabic|bg bul bulgarian|bs bos bosnian|ca cat catalan|cs cze ces czech|da dan danish|de ger deu german deutsch
-    |el gre ell greek|en eng english|es spa spanish espanol castellano|et est estonian|eu baq eus basque|fa per fas persian farsi
-    |fi fin finnish suomi|fr fre fra french francais|gl glg galician|he heb hebrew iw|hi hin hindi|hr hrv croatian
-    |hu hun hungarian magyar|id ind indonesian|is ice isl icelandic|it ita italian italiano|ja jpn japanese|ko kor korean
-    |lt lit lithuanian|lv lav latvian|mk mac mkd macedonian|ms may msa malay|nb nob bokmal|nl dut nld dutch nederlands|no nor norwegian
-    |pl pol polish polski|pt por portuguese portugues|pt-BR pob ptbr brazilian|ro rum ron romanian|ru rus russian|sk slo slk slovak
-    |sl slv slovenian|sq alb sqi albanian|sr srp scc serbian|sv swe swedish svenska|ta tam tamil|te tel telugu|th tha thai
-    |tr tur turkish|uk ukr ukrainian|vi vie vietnamese|zh chi zho chinese|zh-CN chs simplified|zh-TW cht traditional"""
+    ar ara arabic|bg bul bulgarian|bs bos bosnian|ca cat catalan|cs cze ces czech|da dan danish
+    |de ger deu german deutsch|el gre ell greek|en eng english|es spa spanish espanol castellano
+    |et est estonian|eu baq eus basque|fa per fas persian farsi|fi fin finnish suomi
+    |fr fre fra french francais|gl glg galician|he heb hebrew iw|hi hin hindi|hr hrv croatian
+    |hu hun hungarian magyar|id ind indonesian|is ice isl icelandic|it ita italian italiano
+    |ja jpn japanese|ko kor korean|lt lit lithuanian|lv lav latvian|mk mac mkd macedonian
+    |ms may msa malay|nb nob bokmal|nl dut nld dutch nederlands|no nor norwegian
+    |pl pol polish polski|pt por portuguese portugues|pt-BR pob ptbr brazilian|ro rum ron romanian
+    |ru rus russian|sk slo slk slovak|sl slv slovenian|sq alb sqi albanian|sr srp scc serbian
+    |sv swe swedish svenska|ta tam tamil|te tel telugu|th tha thai|tr tur turkish|uk ukr ukrainian
+    |vi vie vietnamese|zh chi zho chinese|zh-CN chs simplified|zh-TW cht traditional"""
 _CODES = {
     word: words.split()[0]
     for words in _LANGUAGES.split("|")
@@ -82,8 +85,8 @@ def owner(name, path, videos, alone_is_enough=True):
     """The place in `videos` of the video this subtitle belongs to, or None.
 
     Each video is {"name", "extra"}. `path` holds the folders around the subtitle. `alone_is_enough`
-    is False where
-    strangers may lie beside each other: there, "English.srt" does not belong to the only film.
+    is False where strangers may lie beside each other: there, "English.srt" does not belong to the
+    only film.
     """
     own, stems = stem(name).lower(), [stem(video["name"]).lower() for video in videos]
     named = [

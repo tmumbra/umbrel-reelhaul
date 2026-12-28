@@ -1,17 +1,15 @@
 // Music: albums, playlists of your own, and one bar at the bottom that plays.
 import {icon} from './art.js';
 import {closePop, knob, named} from './books.js';
-import {send} from './api.js';
-import {button, byId, count, headline, make, retitle} from './dom.js';
+import {mention, send} from './api.js';
+import {button, byId, count, headline, isWeb, make, playOn, retitle} from './dom.js';
 import {ask, attempt, confirmDelete, notice} from './notice.js';
 import {clock, slider} from './remote.js';
 import {drawRecord, drawRecordScene, drawSleeve, number, sceneAt} from './sleeves.js';
 import {here, reload, store} from './store.js';
 
 /** The page of the Umbrel is the back office: there nothing plays. Playing is for the web page. */
-const office = () => store.status?.mac === false && !document.body.dataset.web;
-
-const web = () => Boolean(document.body.dataset.web);
+const office = () => store.status?.mac === false && !isWeb();
 
 // What the server knows: every screen has the same records, playlists and memory.
 export let albums = [], songs = [];
@@ -125,7 +123,7 @@ export function showMusic(tools) {
   if (album) return showAlbum(album);
   const list = id?.[0] === 'p' && lists.find(each => 'p' + each.id === id);
   if (list) return showList(list);
-  if (web()) return showWide();
+  if (isWeb()) return showWide();
   const part = (name, tiles) =>
     (tiles.length ? [make('div', 'label', make('h2', '', name)), make('div', 'posters', ...tiles)]
                   : []);
@@ -313,7 +311,7 @@ function inside({cover, all, kick, title, facts, story, buttons}) {
   const back = button('back', icon('back'), () => (location.hash = '#music'));
   back.append('Back to Music');
   const set = withRecord(cover, all);
-  if (!web())
+  if (!isWeb())
     return byId('content').replaceChildren(
       back,
       make(
@@ -337,10 +335,10 @@ const withIcon = (className, name, text, press) => {
 };
 
 const listenTo = all => (office() || !all.length ? [] : [
-  playKnob(all, web() ? 'go' : 'main'), withIcon('', 'shuffle', 'Shuffle', () => shuffle(all))
+  playKnob(all, isWeb() ? 'go' : 'main'), withIcon('', 'shuffle', 'Shuffle', () => shuffle(all))
 ]);
 function showAlbum(each) {
-  if (web()) fillWith(each, true);
+  if (isWeb()) fillWith(each, true);
   inside({
     cover: art('poster', each),
     all: each.songs,
@@ -350,7 +348,7 @@ function showAlbum(each) {
     story: storyOf(each),
     buttons: [
       ...listenTo(each.songs),
-      ...(web() ? [] : [button(
+      ...(isWeb() ? [] : [button(
                          'danger', 'Delete',
                          () => deleteAll(each.title, each.songs.map(({id}) => id), '#music')
                        )])
@@ -401,8 +399,8 @@ function emptyList(list) {
 function showList(list) {
   const all = songsOf(list);
   const redraw = () => showList(lists.find(each => each.id === list.id) || list);
-  if (web() && all.length) fillWith(albumOf(all[0]), true);
-  if (web() && !all.length)
+  if (isWeb() && all.length) fillWith(albumOf(all[0]), true);
+  if (isWeb() && !all.length)
     emptyList(list);
   else
     inside({
@@ -566,7 +564,8 @@ function toggleMix() {
 export const addressOfSound = ({id, file, type, codec}, plain = !knows(type, codec)) =>
   `api/song?id=${file || id}${plain ? '&as=m4a' : ''}`;
 const knows = (type, codec) => Boolean(
-  type && sound.canPlayType(!codec || /mp3|flac|pcm|aac/.test(codec) ? type : `${type}; codecs="${codec}"`)
+  type && sound.canPlayType(
+    !codec || /mp3|flac|pcm|aac/.test(codec) ? type : `${type}; codecs="${codec}"`)
 );
 
 function play(song) {
@@ -579,7 +578,7 @@ function play(song) {
   if (spinning !== record.id) {
     spinning = record.id;
     spins = [record.id, ...spins.filter(id => id !== record.id)];
-    send('music/spun', {id: record.id}).catch(() => {});  // every screen knows the last one
+    mention('music/spun', {id: record.id});  // every screen knows the last one
   }
   clearTimeout(turn);
   turn = 0;
@@ -602,7 +601,7 @@ function play(song) {
     sound.src = addressOfSound(song);
   ready = null;
   sound.volume = even(song);
-  sound.play().catch(() => {});
+  playOn(sound);
 }
 
 /** Close to the end the next song is fetched, and it begins exactly when this one is over. */
@@ -629,7 +628,7 @@ export function hush() {
   const mine = sound, song = now;
   if (mine.paused) return () => {};
   mine.pause();
-  return () => song && now === song && sound === mine && mine.paused && mine.play().catch(() => {});
+  return () => song && now === song && sound === mine && mine.paused && playOn(mine);
 }
 
 const flip = () => (sound.paused ? sound.play() : sound.pause());
@@ -669,7 +668,7 @@ function broken(event) {
   if (refused !== asked) {
     refused = asked;
     sound.src = addressOfSound(now, true);
-    return void sound.play().catch(() => {});
+    return void playOn(sound);
   }
   notice(`${now.name} refuses to play. Must be the needle`);
   step(1);
@@ -765,7 +764,8 @@ function tell() {
   parts.artist.textContent = now.artist;
   if (!large) return;
   const {set} = large;
-  set.kick.textContent = `Side ${number < Math.ceil(record.songs.length / 2) ? 'A' : 'B'}, song ${number + 1}`;
+  const side = number < Math.ceil(record.songs.length / 2) ? 'A' : 'B';
+  set.kick.textContent = `Side ${side}, song ${number + 1}`;
   retitle(set.title, now.name);
   set.by.textContent = [now.artist, record.title].filter(Boolean).join('  \u00b7  ');
   set.mix.classList.toggle('on', mixed);

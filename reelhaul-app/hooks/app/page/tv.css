@@ -1,7 +1,22 @@
 /* Reelhaul on another screen: a cinema in the living room. One measure, --r, grows with the screen,
    so it reads from the sofa and fits a phone. */
-body.tv { --r: calc(.36vw + 2px); --edge: calc(var(--r) * 8); --corner: calc(var(--r) * 1.5); --glass: var(--fill); --glide: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.3, 1.15, .4, 1);
-  display: block; min-height: 100vh; overflow-x: hidden; position: relative; background: var(--page); color: var(--text); font-size: calc(var(--r) * 2.7); line-height: 1.35; -webkit-font-smoothing: antialiased; }
+body.tv {
+  --r: calc(.36vw + 2px);
+  --edge: calc(var(--r) * 8);
+  --corner: calc(var(--r) * 1.5);
+  --glass: var(--fill);
+  --glide: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.3, 1.15, .4, 1);
+  display: block;
+  min-height: 100vh;
+  overflow-x: hidden;
+  position: relative;
+  background: var(--page);
+  color: var(--text);
+  font-size: calc(var(--r) * 2.7);
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
 body.tv main { width: 100%; max-width: none; margin: 0; padding: 0; }
 .tv a { color: inherit; text-decoration: none; }
 .tv .dim { color: var(--dim); font-size: .9em; line-height: 1.4; }
@@ -140,8 +155,14 @@ body.tv main { width: 100%; max-width: none; margin: 0; padding: 0; }
   position: absolute;
   inset: 0 0 -1px;
   pointer-events: none;
-  background: linear-gradient(to top, var(--page) 24%, color-mix(in srgb, var(--page) 78%, transparent) 42%, transparent 74%),
-    linear-gradient(to right, color-mix(in srgb, var(--page) 94%, transparent) 8%, color-mix(in srgb, var(--page) 80%, transparent) 34%, transparent 64%);
+  background:
+    linear-gradient(
+      to top, var(--page) 24%, color-mix(in srgb, var(--page) 78%, transparent) 42%, transparent 74%
+    ),
+    linear-gradient(
+      to right, color-mix(in srgb, var(--page) 94%, transparent) 8%,
+      color-mix(in srgb, var(--page) 80%, transparent) 34%, transparent 64%
+    );
 }
 .stage-in { position: relative; padding: calc(var(--r) * 19) var(--edge) calc(var(--r) * 3); }
 .words-of { position: relative; max-width: calc(var(--r) * 96); }
@@ -194,7 +215,8 @@ body.tv main { width: 100%; max-width: none; margin: 0; padding: 0; }
   white-space: nowrap;
   transition: transform .5s var(--spring), background .3s, color .3s, filter .3s;
 }
-.tv .press { color: var(--brown); } .tv .all { color: var(--brown); }
+.tv .press { color: var(--brown); }
+.tv .all { color: var(--brown); }
 .tv .press.main { background: var(--text); color: var(--page); }
 .press.main .icon { fill: currentColor; }
 .tv .press:focus-visible {
@@ -255,7 +277,9 @@ body.tv main { width: 100%; max-width: none; margin: 0; padding: 0; }
   width: auto;
   height: .3em;
   border-radius: .15em;
-  background: linear-gradient(to right, #f0632a var(--done, 0%), rgb(246 239 226 / .35) var(--done, 0%));
+  background: linear-gradient(
+    to right, #f0632a var(--done, 0%), rgb(246 239 226 / .35) var(--done, 0%)
+  );
 }
 .pic .progress::before, .pic .progress::after { content: none; }
 .from-where, .done {
@@ -514,7 +538,11 @@ body.tv > .remote .icon { width: 18px; height: 18px; }
     height: calc(var(--r) * 3.8);
   }
   .tv .console-line { gap: calc(var(--r) * 1.8); }
-  .tv .console-line .time { width: calc(var(--r) * 8.5); min-width: 0; font-size: calc(var(--r) * 2); }
+  .tv .console-line .time {
+    width: calc(var(--r) * 8.5);
+    min-width: 0;
+    font-size: calc(var(--r) * 2);
+  }
   .tv #player button.stop:focus-visible, .tv #player .knob:focus-visible {
     outline: calc(var(--r) * .4) solid #fdf0d3;
     outline-offset: calc(var(--r) * .3);
@@ -540,7 +568,8 @@ body.tv > .remote .icon { width: 18px; height: 18px; }
 .tv .wall-pick .item.two b, .tv .wall-said {
   font-size: 1em;
 }
-.tv #player:has(.player-menu:not([hidden])) .words { bottom: auto; top: calc(var(--r) * 12); }  /* the choice can be read at once */
+/* the choice can be read at once */
+.tv #player:has(.player-menu:not([hidden])) .words { bottom: auto; top: calc(var(--r) * 12); }
 .tv .player-menu .item { height: auto; min-height: 2.7em; }
 .tv .player-menu .item button { height: 2.2em; min-width: 2.2em; padding: 0 .5em; }
 .tv .player-menu h3, .tv .player-menu .detail { font-size: .84em; }
@@ -589,8 +618,14 @@ body.tv > .remote .icon { width: 18px; height: 18px; }
 @keyframes gone { to { opacity: 0; } }
 @keyframes ask { from { opacity: 0; transform: translate(-50%, -46%) scale(.97); } }
 @keyframes panel { from { opacity: 0; transform: translate(-50%, 1em) scale(.97); } }
-@keyframes shine { 0% { transform: translateX(-70%); opacity: 1; } 35%, 100% { transform: translateX(70%); opacity: 0; } }
-@keyframes slide { 0%, 100% { transform: translateX(calc(var(--w) * -.012)); } 50% { transform: translateX(calc(var(--w) * .012)); } }
+@keyframes shine {
+  0% { transform: translateX(-70%); opacity: 1; }
+  35%, 100% { transform: translateX(70%); opacity: 0; }
+}
+@keyframes slide {
+  0%, 100% { transform: translateX(calc(var(--w) * -.012)); }
+  50% { transform: translateX(calc(var(--w) * .012)); }
+}
 @keyframes beam { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
 @keyframes float { 50% { transform: translateY(calc(var(--s) * -22)); } }
 @keyframes rock { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
@@ -642,11 +677,16 @@ a.card-of:focus-visible > .pic::after { animation: shine 6s .2s ease-in-out infi
 ::view-transition-new(menu) {
   animation: none;
 }
-::view-transition-old(top), ::view-transition-old(menu) { display: none; }  /* the menu stays where it is, and its light slides on */
-@media (prefers-reduced-motion: reduce) { .tv *, .tv *::before, .tv *::after { animation: none !important; transition: none !important; } }
+/* the menu stays where it is, and its light slides on */
+::view-transition-old(top), ::view-transition-old(menu) { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tv *, .tv *::before, .tv *::after { animation: none !important; transition: none !important; }
+}
 
 /* A computer stands closer than a TV: everything a little smaller. */
-@media (min-width: 721px) and (hover: hover) and (pointer: fine) { body.tv { --r: calc(.28vw + 1.7px); } }
+@media (min-width: 721px) and (hover: hover) and (pointer: fine) {
+  body.tv { --r: calc(.28vw + 1.7px); }
+}
 @media (min-width: 721px) and (max-width: 1000px) {
   .grid { --across: 5; }
   .grid.wide { --across: 3; }
@@ -678,7 +718,8 @@ a.card-of:focus-visible > .pic::after { animation: shine 6s .2s ease-in-out infi
     border: 1px solid var(--line);
   }
   #menu-of a { height: 44px; padding: 0 2px; border-radius: 13px; font-size: 13px; }
-  #menu-of .odd { display: none; }  /* five fit under a thumb; the odd ones have their own line on the first page */
+  /* five fit under a thumb; the odd ones have their own line on the first page */
+  #menu-of .odd { display: none; }
   #menu-of .seek-link { order: 9; }
   #menu-of .seek-link span { display: block; }
   #menu-of .seek-link .icon { display: none; }
@@ -689,7 +730,9 @@ a.card-of:focus-visible > .pic::after { animation: shine 6s .2s ease-in-out infi
   .top { view-transition-name: none; }
   #menu-of { view-transition-name: menu; }
   .behind::after {
-    background: linear-gradient(to top, var(--page) 6%, color-mix(in srgb, var(--page) 88%, transparent) 38%, transparent 70%);
+    background: linear-gradient(
+      to top, var(--page) 6%, color-mix(in srgb, var(--page) 88%, transparent) 38%, transparent 70%
+    );
   }
   .stage-in { width: 100%; padding: 100px var(--edge) 20px; }
   .stage h1 { font-size: 34px; }
@@ -722,7 +765,8 @@ a.card-of:focus-visible > .pic::after { animation: shine 6s .2s ease-in-out infi
 
 /* The words stand on the page, not on the picture: the corner drawing has its own place at the end.
    */
-.tv #corner { z-index: 0; } .tv .rows, .tv .page { position: relative; z-index: 1; }
+.tv #corner { z-index: 0; }
+.tv .rows, .tv .page { position: relative; z-index: 1; }
 .tv #content { padding-bottom: calc(min(282px, 21.7vw) * 240 / 390); }
 .tv h2 { font-weight: 700; }
 .page-head h1::after {
@@ -736,8 +780,12 @@ a.card-of:focus-visible > .pic::after { animation: shine 6s .2s ease-in-out infi
 }
 @media (max-width: 720px) {
   .behind::after {
-    background: linear-gradient(color-mix(in srgb, var(--page) 90%, transparent), transparent 30%),
-      linear-gradient(to top, var(--page) 6%, color-mix(in srgb, var(--page) 88%, transparent) 38%, transparent 70%);
+    background:
+      linear-gradient(color-mix(in srgb, var(--page) 90%, transparent), transparent 30%),
+      linear-gradient(
+        to top, var(--page) 6%, color-mix(in srgb, var(--page) 88%, transparent) 38%,
+        transparent 70%
+      );
   }
   .card-of .note { font-size: 13px; }
 }

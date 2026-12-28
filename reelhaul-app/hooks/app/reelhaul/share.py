@@ -2,24 +2,20 @@
 tablet or phone in the same home.
 
 Only watching is shared. Settings, keys, downloads and deleting stay where they are, and the sharing
-stops with its switch.
-It has no password, so it answers only addresses at home. It gets one before it may ever be reached
-from outside.
+stops with its switch. It has no password, so it answers only addresses at home. It gets one before
+it may ever be reached from outside.
 """
 import ipaddress
-import json
 import os
 import re
 import socket
 import threading
-import traceback
-import urllib.parse
-from http.server import BaseHTTPRequestHandler
 
 from . import (
-    cast, casting, catalog, home, live, opensubs, paths, pictures, preview, quality, recap, remote,
+    cast, casting, catalog, home, live, opensubs, paths, preview, quality, recap, remote,
     sending, shelf, sounds, speak, stage, subtitles, taste, watch
 )
+from .answering import Answering
 from .names import VIDEO, ext_of, spaced, stem
 from .net import Problem
 from .state import config, load, lock, save_config, view
@@ -48,15 +44,20 @@ _FILES.update(
             "theatre.js", "arrows.js", "scenes.js", "loom.js", "web.js", "music.js", "books.js",
             "sleeves.js", "bookscenes.js", "seventies.js", "lines.js", "covers.js", "theme.js",
             "rows.js", "holo.js", "alive.js", "shape.js", "faces.js", "seek.js", "spin.js",
-            "painted.js"
+            "painted.js", "inks.js"
         )
     }
 )
 # a remote control instead of a mouse
 _TELEVISION = re.compile(
-    r"(?i)smart-?tv|tizen|web0s|webos|bravia|aft[a-z]|crkey|hbbtv|googletv|google tv|android tv|apple ?tv|netcast|roku|viera|vidaa|playstation|xbox"
+    r"(?i)smart-?tv|tizen|web0s|webos|bravia|aft[a-z]|crkey|hbbtv|googletv|google tv|android tv"
+    r"|apple ?tv|netcast|roku|viera|vidaa|playstation|xbox"
 )
-_POLICY = "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_POLICY = (
+    "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-src "
+    "https://www.youtube-nocookie.com https://player.twitch.tv; frame-ancestors 'none'; base-uri "
+    "'none'; form-action 'none'"
+)
 
 # What the page of the back office and the page for watching have in common.
 TOGETHER = {
@@ -281,50 +282,60 @@ def send_link(body):
     home.add(link, "")
 
 
-class Handler(BaseHTTPRequestHandler):
-    # One connection carries many requests. A TV that opens a new one for every part of a film looks
-    # up
-    # reelhaul.local again each time, and that lookup can take longer than the part itself.
-    protocol_version = "HTTP/1.1"
-    timeout = 60  # a connection nobody uses closes
+def _watch(body):
+    return watch.start(
+        body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"),
+        body.get("instead"), body.get("hevc"), screen=body.get("screen"),
+        whole=body.get("whole") is True, ears=quality.ears(body)
+    )
 
-    def reply(self, code, body, kind="application/json", cache="no-store"):
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
-        if code >= 400 and self.command != "GET":
-            # whatever the request still had unread must not become the next one
-            self.close_connection = True
-        self.send_response(code)
-        for name, value in (
-            ("Content-Type", kind + "; charset=utf-8"),
-            ("Content-Length", str(len(data))),
-            ("Cache-Control", cache),
-            ("X-Content-Type-Options", "nosniff"),
-            ("Referrer-Policy", "no-referrer"),
-            ("Content-Security-Policy", _POLICY),
-        ):
-            self.send_header(name, value)
-        self.end_headers()
-        self.wfile.write(data)
 
-    def parse_request(self):
-        fine = super().parse_request()
-        if (
-            fine
-            and not (
-                at_home(self.client_address[0]) and _named_at_home(self.headers.get("Host") or "")
-            )
-        ):
-            self.reply(403, {"error": "Forbidden"})
-            return False
-        return fine
+def _soon(body):
+    return watch.soon(
+        body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True,
+        quality.ears(body)
+    )
 
-    def do_HEAD(self):
-        sending.answer(self, self.path.partition("?")[0])
+
+# what a button on another screen may do
+_ACTIONS = {
+    "/api/watch": _watch,
+    "/api/watch/soon": _soon,
+    "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
+    "/api/watch/where": lambda body: watch.note(
+        body.get("key"), body.get("seconds"), body.get("duration")
+    ),
+    "/api/watch/stop": lambda body: watch.stop(body.get("id")),
+    # streams can be watched and starred here. Adding, hiding and removing stays on the page of
+    # Reelhaul itself
+    "/api/live": live.for_others,
+    "/api/live/watch": lambda body: live.start(body.get("id"), body.get("patient") is True),
+    "/api/live/eyes": live.eyes,
+    "/api/live/jump": live.jump,
+    "/api/live/stop": lambda body: live.stop(body.get("id")),
+    "/api/remote": remote.do,
+    "/api/cast/devices": lambda body: cast.look(),
+    "/api/cast": cast.start,
+    "/api/cast/text": lambda body: cast.text(body.get("file")),
+    "/api/live/favourite": live.favourite,
+    "/api/shelf": lambda body: shelf.for_screens(),
+    "/api/send": send_link,
+    **TOGETHER,
+}
+
+
+class Handler(Answering):
+    policy = _POLICY
+
+    def welcome(self):
+        return at_home(self.client_address[0]) and _named_at_home(self.headers.get("Host") or "")
+
+    def action(self, path):
+        return _ACTIONS.get(path)
 
     def do_GET(self):
-        path, _, query = self.path.partition("?")
-        asked = dict(urllib.parse.parse_qsl(query))
-        if together(self, path, asked):
+        path, asked = self.asked()
+        if together(self, path, asked) or self.drawn(path, asked):
             return
         if path in _FILES:
             name, kind = _FILES[
@@ -358,17 +369,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/files":
             catalog.look_away()
             return self.reply(200, {"files": library(), "version": view["version"], "missing": {}})
-        if path in ("/api/picture", "/api/poster"):
-            picture = (
-                pictures.get(asked.get("key"))
-                if path == "/api/picture"
-                else stage.small(asked.get("kind"), asked.get("title"), asked.get("year"))
-            )
-            return (
-                self.reply(200, *picture, cache="private, max-age=604800")
-                if picture
-                else self.reply(404, {"error": "No picture"})
-            )
         if path == "/api/live/state":
             return self.reply(200, live.state(asked.get("id")))
         if path == "/api/now":
@@ -376,50 +376,3 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith(("/watch/", "/live/", "/shots/")):
             return sending.answer(self, path)
         self.reply(404, {"error": "Not found"})
-
-    def do_POST(self):
-        if self.headers.get("X-Reelhaul") != "1":
-            return self.reply(403, {"error": "Forbidden"})
-        actions = {"/api/watch": lambda body: watch.start(body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"), body.get("instead"), body.get("hevc"), screen=body.get("screen"), whole=body.get("whole") is True, ears=quality.ears(body)),
-                   "/api/watch/soon": lambda body: watch.soon(body.get("key"), body.get("sound"), body.get("hevc"), body.get("page") is True, quality.ears(body)),
-                   "/api/watch/subtitles": lambda body: watch.more_texts(body.get("key"), body.get("language")),
-                   "/api/watch/where": lambda body: watch.note(body.get("key"), body.get("seconds"), body.get("duration")),
-                   "/api/watch/stop": lambda body: watch.stop(body.get("id")),
-                   # streams can be watched and starred here. Adding, hiding and removing stays on
-                   # the page of Reelhaul itself
-                   "/api/live": live.for_others,
-                   "/api/live/watch": lambda body: live.start(body.get("id"), body.get("patient") is True),
-                   "/api/live/eyes": live.eyes,
-                   "/api/live/jump": live.jump,
-                   "/api/live/stop": lambda body: live.stop(body.get("id")),
-                   "/api/remote": remote.do,
-                   "/api/cast/devices": lambda body: cast.look(),
-                   "/api/cast": cast.start,
-                   "/api/cast/text": lambda body: cast.text(body.get("file")),
-                   "/api/live/favourite": live.favourite,
-                   "/api/shelf": lambda body: shelf.for_screens(),
-                   "/api/send": send_link, **TOGETHER}
-        action = actions.get(self.path)
-        if not action:
-            return self.reply(404, {"error": "Not found"})
-        try:
-            size = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(max(0, min(size, 1 << 16))) or b"{}")
-            if not isinstance(body, dict):
-                raise ValueError
-            self.reply(200, {"result": action(body)})
-        except Problem as problem:
-            self.reply(400, {"error": str(problem)})
-        except ValueError:
-            self.reply(400, {"error": "Bad request"})
-        except Exception:
-            traceback.print_exc()
-            self.reply(
-                500,
-                {
-                    "error": "That did not work. Try again in a moment. Even computers need a breather."
-                },
-            )
-
-    def log_message(self, *args):
-        pass

@@ -1,10 +1,9 @@
 """Watching a film on the Mac, or on a TV, tablet or phone in the same home.
 
 Whatever a screen plays by itself is sent as it is, which costs almost nothing. Everything else is
-prepared piece by piece,
-just ahead of the viewer, see pieces.py. Nothing is copied to the library, and the pieces go when
-nobody watches any more.
-Only a Chromecast needs the whole film in one go. Without ffmpeg every film is sent as it is.
+prepared piece by piece, just ahead of the viewer, see pieces.py. Nothing is copied to the library,
+and the pieces go when nobody watches any more. Only a Chromecast needs the whole film in one go.
+Without ffmpeg every film is sent as it is.
 """
 import hashlib
 import json
@@ -80,18 +79,18 @@ def start(
     key, sound=None, convert=False, at=None, instead=None, hevc=True, in_one=False, screen=None,
     whole=False, ears=()
 ):
-    """Prepare a video from the library and say where it can be played. `sound` is the number of a
-    sound track.
-    `convert` makes a picture that every screen can show, and so does a screen that says it has no
-    `hevc`.
-    `at` is where the viewer wants to begin, `instead` is the number of the film this one replaces,
-    and `in_one` prepares it from beginning to end, for a screen that cannot take it in pieces.
-    A `whole` film goes out as it is, for an app that plays every kind of file by itself. Nothing is
-    made here then.
-    `ears` are the kinds of sound this screen plays by itself, from quality.ears. What it plays is
-    left as it is.
-    A `screen` watches one film at a time, so the one it had before ends here, also when it left
-    without a word.
+    """Prepares a video from the library and says where it can be played.
+
+    sound: the number of a sound track.
+    convert: makes a picture that every screen can show. So does a screen that has no `hevc`.
+    at: where the viewer wants to begin.
+    instead: the number of the film this one replaces.
+    in_one: prepares it from beginning to end, for a screen that cannot take it in pieces.
+    screen: it watches one film at a time, so the one it had before ends here, also when it left
+        without a word.
+    whole: the film goes out as it is, for an app that plays every kind of file by itself.
+    ears: the kinds of sound this screen plays by itself, from quality.ears. They are left as they
+        are.
     """
     at = _position(key) if not isinstance(at, (int, float)) or at < 0 else at
     if instead:
@@ -137,31 +136,36 @@ def start(
             return _as_it_is(key, path, found, chosen, at)
         if small:
             return _in_pieces(key, path, found, chosen, convert, at, before, screen, ears)
-        number = _number(path, chosen and chosen["index"], convert)
-        folder = os.path.join(CACHE, number)
-        with _lock:
-            if number not in _open:
-                _make_room(path, number)
-                os.makedirs(folder, exist_ok=True)
-                now = _open[number] = {
-                    "path": path,
-                    "folder": folder,
-                    "process": None,
-                    "texts": None,
-                    "used": time.time(),
-                    "viewers": 0,
-                    "key": key,
-                    "chapters": found.get("chapters", ()),
-                }
-                if not os.path.exists(os.path.join(folder, "done")):
-                    now["process"] = _package(path, found, folder, chosen, convert)
-                save_texts(folder, _texts(path, found, folder, now))
-            now = _open[number]
-            now.update(used=time.time(), viewers=now["viewers"] + 1)
-            texts = load_texts(folder)
-        _wait_for_start(now, at)
+        return _in_one(key, path, found, chosen, convert, at)
     finally:
         _wanted.remove(key)
+
+
+def _in_one(key, path, found, chosen, convert, at):
+    """The film made from beginning to end. Whoever asks for the same one again shares it."""
+    number = _number(path, chosen and chosen["index"], convert)
+    folder = os.path.join(CACHE, number)
+    with _lock:
+        if number not in _open:
+            _make_room(path, number)
+            os.makedirs(folder, exist_ok=True)
+            now = _open[number] = {
+                "path": path,
+                "folder": folder,
+                "process": None,
+                "texts": None,
+                "used": time.time(),
+                "viewers": 0,
+                "key": key,
+                "chapters": found.get("chapters", ()),
+            }
+            if not os.path.exists(os.path.join(folder, "done")):
+                now["process"] = _package(path, found, folder, chosen, convert)
+            save_texts(folder, _texts(path, found, folder, now))
+        now = _open[number]
+        now.update(used=time.time(), viewers=now["viewers"] + 1)
+        texts = load_texts(folder)
+    _wait_for_start(now, at)
     return dict(
         _about(key, found, chosen, texts, at), id=number, src="watch/%s/index.m3u8" % number
     )
@@ -188,9 +192,8 @@ def _put_away(film):
 
 def soon(key, sound=None, hevc=True, page=False, ears=()):
     """The viewer looks at this film. What takes long over the internet is asked now, so that Play
-    has little left to wait for.
-    On its own `page` the first seconds get ready too: one film at a time, only when the picture
-    stays as it is, and not for long.
+    has little left to wait for. On its own `page` the first seconds get ready too: one film at a
+    time, only when the picture stays as it is, and not for long.
     """
     if not ready() or not str(key or "").startswith("putio:") or _wanted or len(_asking) > 1:
         return
@@ -499,8 +502,7 @@ def more_texts(key, language):
 
 def file(number, name, complete=False):
     """One part of a prepared video: (bytes, kind), or None. Words that are still being read come as
-    far as they are,
-    unless the screen asks only once and needs them `complete`.
+    far as they are, unless the screen asks only once and needs them `complete`.
     """
     if not re.fullmatch(r"[0-9a-f]{16}", str(number)) or not _SAFE.match(str(name)):
         return None
@@ -1017,9 +1019,7 @@ def _sound_name(sound, number):
 def _package(path, found, folder, sound, convert=False):
     video = found["video"][0]
     command = [
-        shutil.which("nice") or "nice",
-        "-n",
-        "10",
+        *paths.gentle(10),
         FFMPEG,
         "-hide_banner",
         "-nostdin",
@@ -1055,13 +1055,12 @@ def _finish(process, folder):
 
 def _wait_for_start(now, at=0):
     """The player may begin once a few parts exist, or all of a short video: Safari plays a video
-    that is
-    still growing only from the third part from its end. A copy is that far within a second, a
-    conversion in a few.
+    that is still growing only from the third part from its end. A copy is that far within a
+    second, a conversion in a few.
 
     A film that goes on where it stopped waits a little longer, for the whole copy: Safari then
-    jumps there at once.
-    A long or slow one begins anyway, and the page jumps as soon as that part is ready.
+    jumps there at once. A long or slow one begins anyway, and the page jumps as soon as that part
+    is ready.
     """
     folder = now["folder"]
     for step in range(200):
@@ -1117,18 +1116,9 @@ def _forget_strays(*keep):
 
 
 # ---------- subtitles ----------
-def _texts(path, found, folder, now, key=None):
-    """Every subtitle for this video. The user's language comes first, then the whole text before
-    one with only the signs.
-    Of two that are equal the one inside the film wins, because it always fits the picture.
-
-    Files beside it are small and ready at once. Those inside are read in one pass in the
-    background: reading them
-    means reading the whole film, and the film should not wait for that. With a `key` they stay for
-    the one who asks:
-    a film in pieces writes them along with its picture.
-    """
-    texts, own = [], stem(os.path.basename(path)).lower() + "."
+def _files_beside(path, key):
+    """The subtitles in files of their own, next to the video or in its cloud folder."""
+    texts = []
     if is_away(path):
         for file in _away(key)[1:] if key else []:
             if ext_of(file["name"]) in cues.KINDS[:4]:
@@ -1141,8 +1131,10 @@ def _texts(path, found, folder, now, key=None):
                         "role": _role({"title": spaced(file["name"])}),
                     }
                 )
-    folder_of_video = os.path.dirname(path)
-    for name in [] if is_away(path) else sorted(os.listdir(folder_of_video)):
+        return texts
+    folder = os.path.dirname(path)
+    own = stem(os.path.basename(path)).lower() + "."
+    for name in sorted(os.listdir(folder)):
         if (
             subtitles.is_subtitle(name)
             and name.lower().startswith(own)
@@ -1150,19 +1142,33 @@ def _texts(path, found, folder, now, key=None):
         ):
             if (
                 ext_of(name) == ".sub"
-                and os.path.exists(os.path.join(folder_of_video, stem(name) + ".idx"))
+                and os.path.exists(os.path.join(folder, stem(name) + ".idx"))
             ):
                 continue  # the pictures that belong to the .idx
             more = stem(name)[len(own) - 1:].strip(".")
             texts.append(
                 {
                     "language": subtitles.code_of(more.split(".")[0]),
-                    "from": os.path.join(folder_of_video, name),
+                    "from": os.path.join(folder, name),
                     "where": "beside",
                     "id": name,
                     "role": _role({"title": spaced(more)}),
                 }
             )
+    return texts
+
+
+def _texts(path, found, folder, now, key=None):
+    """Every subtitle for this video. The user's language comes first, then the whole text before
+    one with only the signs. Of two that are equal the one inside the film wins, because it
+    always fits the picture.
+
+    Files beside it are small and ready at once. Those inside are read in one pass in the
+    background: reading them means reading the whole film, and the film should not wait for that.
+    With a `key` they stay for the one who asks: a film in pieces writes them along with its
+    picture.
+    """
+    texts = _files_beside(path, key)
     for stream in found["text"]:
         if stream["codec"] in _PAINTED | {"subrip", "ass", "ssa", "webvtt", "mov_text", "text"}:
             texts.append(
@@ -1235,7 +1241,7 @@ def words_as(name):
 def _take_out(path, streams):
     """All subtitles inside a film, in one reading of it."""
     command = [
-        shutil.which("nice") or "nice", "-n", "10", FFMPEG, "-hide_banner", "-nostdin", "-loglevel",
+        *paths.gentle(10), FFMPEG, "-hide_banner", "-nostdin", "-loglevel",
         "error", "-y", "-i", discs.whole(path)
     ]
     for stream, out in streams:
@@ -1248,7 +1254,7 @@ def _take_out(path, streams):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError):  # what it has written by now is still good
         pass
     for _, out in streams:
         if os.path.exists(out + ".part"):

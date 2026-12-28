@@ -1,7 +1,6 @@
 // Finds the face on a poster. Our own small finder: it slides a window over the picture and asks
-// two hundred simple questions about it,
-// like "is it darker here, where the eyes are, than there, on the cheeks?". It learned them once,
-// from posters. Nothing leaves this computer.
+// two hundred simple questions about it, like "is it darker here, where the eyes are, than there,
+// on the cheeks?". It learned them once, from posters. Nothing leaves this computer.
 const W = 240, H = 360, SURE = 5, LARGE = 2;  // a large face needs less proof than a small one
 /**
  * Each question: [what it looks at: light, skin or edges; 1 = one box against the whole window;

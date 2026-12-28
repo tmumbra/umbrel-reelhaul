@@ -1,6 +1,12 @@
 // Firefox and some older browsers cannot open a film that comes in parts. This reads the list of
 // parts and hands them over one by one.
-const wait = time => new Promise(done => setTimeout(done, time));
+import {wait} from './dom.js';
+
+// the mark of a sound in the file, and what a browser calls it
+const SOUNDS = [
+  ['mp4a', 'mp4a.40.2'], ['ec-3', 'ec-3'], ['ac-3', 'ac-3'], ['fLaC', 'flac'], ['alac', 'alac']
+];
+
 const AHEAD = 60;  // seconds of film in the browser before it rests
 
 /** What is inside the parts, in the words a browser asks for. */
@@ -14,13 +20,16 @@ function kindOf(start) {
     parseInt(marks.toString(2).padStart(32, '0').split('').reverse().join(''), 2).toString(16);
   const box = name => text.indexOf(name) + 4, two = number => String(number).padStart(2, '0');
   const av1 = box('av1C'), vp9 = box('vpcC');
-  const newer = av1 > 4 ? `av01.${start[av1 + 1] >> 5}.${two(start[av1 + 1] & 31)}${start[av1 + 2] & 128 ? 'H' : 'M'}.${start[av1 + 2] & 64 ? '10' : '08'}`
-    : vp9 > 4           ? `vp09.${two(start[vp9 + 4])}.${two(start[vp9 + 5])}.${two(start[vp9 + 6] >> 4)}`
-                        : '';
+  const ten = start[av1 + 2] & 64 ? '10' : '08', tier = start[av1 + 2] & 128 ? 'H' : 'M';
+  const newer = av1 > 4 ? `av01.${start[av1 + 1] >> 5}.${two(start[av1 + 1] & 31)}${tier}.${ten}`
+    : vp9 > 4 ? `vp09.${two(start[vp9 + 4])}.${two(start[vp9 + 5])}.${two(start[vp9 + 6] >> 4)}`
+              : '';
+  const level = `${start[high + 1] & 32 ? 'H' : 'L'}${start[high + 12]}`;
   const picture = at > 0 ? `avc1.${hex(at + 5)}${hex(at + 6)}${hex(at + 7)}`
-    : high > 4           ? `hvc1.${start[high + 1] & 31}.${turned}.${start[high + 1] & 32 ? 'H' : 'L'}${start[high + 12]}.B0`
+    : high > 4           ? `hvc1.${start[high + 1] & 31}.${turned}.${level}.B0`
                          : newer;
-  return `video/mp4; codecs="${[picture, [['mp4a', 'mp4a.40.2'], ['ec-3', 'ec-3'], ['ac-3', 'ac-3'], ['fLaC', 'flac'], ['alac', 'alac']].find(([mark]) => text.includes(mark))?.[1]].filter(Boolean).join(', ')}"`;
+  const sound = SOUNDS.find(([mark]) => text.includes(mark))?.[1];
+  return `video/mp4; codecs="${[picture, sound].filter(Boolean).join(', ')}"`;
 }
 
 /**

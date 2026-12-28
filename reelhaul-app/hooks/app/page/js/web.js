@@ -1,12 +1,13 @@
 // The web page: Reelhaul in a browser, for whoever wants to watch, and the base of the app for
-// Apple TV.
-// The menu is on top, and the title you point at fills the screen. No downloads, no deleting, no
-// settings.
-import {getStatus, onStatus, send} from './api.js';
+// Apple TV. The menu is on top, and the title you point at fills the screen. No downloads, no
+// deleting, no settings.
+import {getStatus, mention, onStatus, send} from './api.js';
 import {icon} from './art.js';
 import {startArrows} from './arrows.js';
 import {awake, beckon, startAlive} from './alive.js';
-import {all, button, byId, count, fitTitles, headline, make, onEnd} from './dom.js';
+import {
+  all, button, byId, comeIn, count, fitTitles, headline, long, make, onEnd, wait
+} from './dom.js';
 import {
   again as renew, audition, faceOf, glow, glowLight, printed, speaks, startHolo, warm
 } from './holo.js';
@@ -238,9 +239,9 @@ function nobody(entry, sure) {
   if (told.has(id) || taste.asked?.includes(id)) return;
   told.add(id);
   if (sure) (taste.asked ||= []).push(id);
-  send(
+  mention(
     'casting', {kind: entry.kind, title: entry.title, year: entry.year || '', ...sure && { sure }}
-  ).catch(() => {});
+  );
 }
 
 /** The film behind the page, or on a page full of posters only the light. */
@@ -265,11 +266,10 @@ addEventListener('face', ({detail: {id, at}}) => {
   if (!Array.isArray(at)) return faceOf(id, null), nobody(entry, true);
   taste.faces[id] = at;
   faceOf(id, at);
-  send('taste/face', {kind: entry.kind, title: entry.title, year: entry.year || '', face: at})
-      .catch(() => {});
+  mention('taste/face', {kind: entry.kind, title: entry.title, year: entry.year || '', face: at});
 });
 
-const pause = seconds => new Promise(done => setTimeout(done, seconds * 1000));
+const pause = seconds => wait(seconds * 1000);
 const quietly = async seconds => {
   do await pause(seconds); while (isPlaying() || document.hidden || spinning());
 };
@@ -314,12 +314,12 @@ function chosen(id, shot, face) {
   delete taste.casting[id];
   // a scene never takes the place of somebody
   if (number && (face[2] || !taste.stars?.[id])) (taste.stars ||= {})[id] = [number, ...face];
-  send('casting/star', {
+  mention('casting/star', {
     kind: entry.kind,
     title: entry.title,
     year: entry.year || '',
     ...number && { shot: number, face }
-  }).catch(() => {});
+  });
 }
 addEventListener('star', ({detail: {id, shot, at}}) => chosen(id, shot, at));
 
@@ -372,10 +372,6 @@ function card(address, picture, title, text, point) {
 
 const about = entry =>
   (entry.kind === 'movie' ? entry.year || 'Movie' : count(playable(entry).length, 'episode'));
-const long = minutes => [minutes >= 60 && `${Math.floor(minutes / 60)} h`,
-                         Math.round(minutes % 60) && `${Math.round(minutes % 60)} min`]
-                          .filter(Boolean)
-                          .join(' ');
 /**
  * Year, length and kind in one line, and the story under it. Both come from the server; the story
  * may come a moment later.
@@ -554,7 +550,7 @@ function parting(entry) {
       letGo.delete(id);
     }
     look();
-    send('letgo', {id, on}).catch(() => {});
+    mention('letgo', {id, on});
   });
   const say = make('span', 'both'),
         names = ['It’s not you, it’s me', 'Baby, come back'].map(name => make('span', '', name));
@@ -573,7 +569,7 @@ function saver(entry) {
     const on = !mine.includes(id);
     mine = on ? [id, ...mine] : mine.filter(each => each !== id);
     look();
-    await send('list', {id, on}).catch(() => {});
+    await mention('list', {id, on});
   });
   // both lie on each other, so the button is always as wide
   const say = make('span', 'both'),
@@ -1274,6 +1270,7 @@ function open() {
   if (typeof leap?.closest === 'function')
     takeOff(leap, own && titles(own).find(each => each.title === decodeURIComponent(id)));
   if (!own) leap = null;
+  const fresh = page !== location.hash;
   page = location.hash;
   scrollTo(0, 0);
   goal = 0;
@@ -1286,6 +1283,8 @@ function open() {
     showSet(decodeURIComponent(id));
   else
     PAGES[name].show();
+  // only a poster that glides to its own page has its own way there
+  if (fresh && !byId('flying')) comeIn();
   all('[data-page]')
     .forEach(
       link =>
@@ -1374,7 +1373,8 @@ const asShown = title => JSON.stringify([
   store.files.filter(file => file.title === title).map(({key}) => [places[key], done.has(key)]),
   mine.filter(id => id.endsWith(':' + title)),
   ['kinds', 'families', 'stars', 'speaks'].map(
-      what => Object.entries(taste[what] || {}).filter(([id]) => (id.slice(id.indexOf(':') + 1) + ':').startsWith(title + ':')))
+      what => Object.entries(taste[what] || {})
+          .filter(([id]) => (id.slice(id.indexOf(':') + 1) + ':').startsWith(title + ':')))
 ]);
 const again = async (sure = false) => {
   const title = decodeURIComponent(location.hash.split('/')[1] || ''), was = asShown(title),

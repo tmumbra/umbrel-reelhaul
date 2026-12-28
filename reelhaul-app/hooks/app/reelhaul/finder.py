@@ -182,7 +182,7 @@ def _add(form):
         row["enable"] = True
         try:
             _ask("/indexer/test", "POST", row, timeout=PATIENCE)
-        except Slow:
+        except Slow:  # a slow one may still work
             pass
         except Problem:
             _ask("/indexer/%d" % row["id"], "DELETE")

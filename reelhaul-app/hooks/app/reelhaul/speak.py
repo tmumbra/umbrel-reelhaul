@@ -1,15 +1,13 @@
 """The poster speaks: one line of the film in its own voice, for whoever presses the button.
 
 The words are only used to find a good moment: a short sentence with silence around it, early in the
-film, that gives nothing away.
-It is cut out of the user's own copy, once, while the machine is cool and nobody watches. A film
-without such a moment has no button.
+film, that gives nothing away. It is cut out of the user's own copy, once, while the machine is cool
+and nobody watches. A film without such a moment has no button.
 """
 import hashlib
 import math
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -20,7 +18,7 @@ from array import array
 from . import calm, catalog, discs, homework, library, paths, taste, watch
 from .names import VIDEO, ext_of
 from .net import Problem
-from .state import config, load, lock, save
+from .state import config, load_once, lock, save
 
 FILE = "speaks.json"
 _REST = 20              # seconds between two films, so nothing gets warm
@@ -30,16 +28,14 @@ _WINDOW = 900           # seconds of a film that are read when its words are ins
 _known = {}  # name of the film -> {"file", "at": when that was changed, "tried", "id", "light"}
 _ready = threading.Event()
 _TELLS = re.compile(
-    r"(?i)\b(?:dead|die[ds]?|dying|kill\w*|murder\w*|shot|funeral|suicide|pregnant|(?:your|my|his|her) (?:father|mother|son|daughter|brother|sister|twin)|it was (?:you|him|her)|marry|married|cancer|betray\w*|traitor|undercover)\b"
+    r"(?i)\b(?:dead|die[ds]?|dying|kill\w*|murder\w*|shot|funeral|suicide|pregnant|(?:your|my|his"
+    r"|her) (?:father|mother|son|daughter|brother|sister|twin)|it was (?:you|him|her)|marry|married"
+    r"|cancer|betray\w*|traitor|undercover)\b"
 )
 
 
 def _load():
-    if not _ready.is_set():
-        with lock:
-            if not _ready.is_set():
-                _known.update(load(FILE))
-                _ready.set()
+    load_once(FILE, _known, _ready)
 
 
 def _folder():
@@ -119,7 +115,7 @@ def moments(cues, first=0, last=math.inf):
 def _run(*command, most=120):
     return subprocess.run(
         [
-            shutil.which("nice") or "nice", "-n", "19", watch.FFMPEG, "-hide_banner", "-nostdin",
+            *paths.gentle(), watch.FFMPEG, "-hide_banner", "-nostdin",
             "-loglevel", "error", "-y", *command
         ],
         stdin=subprocess.DEVNULL,

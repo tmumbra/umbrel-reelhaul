@@ -1,7 +1,7 @@
 // What saves the user a step: one search for everything, what matters now, Follow, and Undo.
-import {send} from './api.js';
+import {mention, send} from './api.js';
 import {icon} from './art.js';
-import {button, byId, count, make} from './dom.js';
+import {bare, button, byId, count, make} from './dom.js';
 import {openMagnet, searchOnline} from './download.js';
 import {attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
@@ -27,8 +27,7 @@ function line({title, kind, year}, text, ...end) {
 const link = (className, text, address) =>
   Object.assign(make('a', 'button ' + className, text), {href: address});
 
-const plain = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const same = (one, other) => plain(one) === plain(other);
+const same = (one, other) => bare(one) === bare(other);
 /** The one truth about following: the wish itself. Chosen episodes are not a follow. */
 export const wishFor = (title, kind = 'tv') => store.status.schedule.find(
   wish => same(wish.title, title) && wish.kind === kind && !wish.only.length && !wish.better
@@ -105,7 +104,10 @@ export function openSearch() {
     const query = field.value.trim();
     const has = title => String(title).toLowerCase().includes(query.toLowerCase());
     if (!query) return found.replaceChildren(
-        make('p', 'dim', 'Films, shows, music, books, streams and the cloud. One box, no detective work'));
+        make(
+          'p', 'dim',
+          'Films, shows, music, books, streams and the cloud. One box, no detective work'
+        ));
     if (/^magnet:/i.test(query)) {
       dialog.close();
       return openMagnet(query);
@@ -166,7 +168,7 @@ export function openSearch() {
   dialog.onclick = event => event.target === dialog && dialog.close();
   dialog.showModal();
   field.focus();
-  send('search/wake').catch(() => {});  // the search is ready when the title is typed
+  mention('search/wake');  // the search is ready when the title is typed
   loadComing().then(() => dialog.open && field.isConnected && draw());
   draw();
 }

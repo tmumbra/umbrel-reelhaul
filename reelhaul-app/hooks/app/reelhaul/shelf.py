@@ -32,9 +32,9 @@ _sorted, _sorting = {}, threading.Lock()  # the families, and the films they wer
 # ---------- continue watching ----------
 def continuing():
     """Half-watched films and episodes, and the next episode of a show that is being watched. Newest
-    first, at most 7 films and 7 shows, so that many films never push a show away.
-    A title is here once, for what happened last with it. What somebody let go stays away until it
-    is watched again.
+    first, at most 7 films and 7 shows, so that many films never push a show away. A title is
+    here once, for what happened last with it. What somebody let go stays away until it is
+    watched again.
     """
     rows = {
         key: row
@@ -106,14 +106,15 @@ def rainy():
     return known.get("list", [])
 
 
-def keep(name, on):
-    if (
-        not isinstance(name, str)
-        or not name.startswith(("movie:", "tv:"))
-        or len(name) > 300
-        or on not in (True, False)
-    ):
+def _check(name, on):
+    """A film or a show, and yes or no. Anything else did not come from a page of Reelhaul."""
+    known = isinstance(name, str) and name.startswith(("movie:", "tv:")) and len(name) <= 300
+    if not known or on not in (True, False):
         raise Problem("Bad request")
+
+
+def keep(name, on):
+    _check(name, on)
     with lock:
         save(
             "later.json",
@@ -125,13 +126,7 @@ def let_go(name, on):
     """Takes a film or a show out of the unfinished ones, or puts it back. Nothing is deleted, and
     its place is kept.
     """
-    if (
-        not isinstance(name, str)
-        or not name.startswith(("movie:", "tv:"))
-        or len(name) > 300
-        or on not in (True, False)
-    ):
-        raise Problem("Bad request")
+    _check(name, on)
     with lock:
         gone = load("letgo.json")
         gone.pop(name, None)
@@ -355,14 +350,18 @@ def sets():
 
 
 _LITTLE = set(
-    "a an the of and or in on to for with at from my your his her our their i you we it is no not one two three part day days night last first man men girl boy "
-    "big little new old once upon time how what who when all good bad american love story der die das le la les de".split()
+    "a an the of and or in on to for with at from my your his her our their i you we it is no not "
+    "one two three part day days night last first man men girl boy "
+    "big little new old once upon time how what who when all good bad american love story der die "
+    "das le la les de".split()
 )
 _KIND_OF_SET = re.compile(
-    r"(?i)[ :-]*\b(?:(?:original|prequel|sequel) )?(?:film|movie)?s? ?(?:trilogy|tetralogy|pentalogy|hexalogy|series|saga|franchise|films|movies|collection|duology)\b.*$"
+    r"(?i)[ :-]*\b(?:(?:original|prequel|sequel) )?(?:film|movie)?s? ?(?:trilogy|tetralogy"
+    r"|pentalogy|hexalogy|series|saga|franchise|films|movies|collection|duology)\b.*$"
 )
 _NUMBER = re.compile(
-    r"(?i)[ :-]+(?:(?:part|chapter|episode|vol(?:ume)?)[ .]*)?(?:\d{1,2}|[ivx]{1,4}|one|two|three|four|five)(?=$|[ :-])"
+    r"(?i)[ :-]+(?:(?:part|chapter|episode|vol(?:ume)?)[ .]*)?(?:\d{1,2}|[ivx]{1,4}|one|two|three"
+    r"|four|five)(?=$|[ :-])"
 )
 
 

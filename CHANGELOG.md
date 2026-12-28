@@ -9,9 +9,11 @@
 - Clearer dialogue: a setting in the player that raises voices and leaves loud scenes as they are
 - **End credits**, at the bottom of Settings: the software Reelhaul builds on, with every license in full
 - The pages without content have new illustrations
+- All pages change with the same calm fade
 
 **Fixed**
 
+- Film lengths are rounded correctly: 2 h instead of 1 h 60 min
 - The web page stands still while it loads: posters appear in their place, and nothing moves up or down afterwards
 - The background picture comes with the page instead of seconds later, and stands clear below the menu
 - Movies and TV shows begin with what is not finished yet, and the newest unfinished show always has a place on Home
@@ -27,6 +29,7 @@
 - One damaged disc image no longer stops Reelhaul from finding new films
 - The address of a private feed and a password inside a stream link stay on the server
 - Rows move evenly, without a bounce
+- Every page fades in the same calm way
 - The background is the same on every page: its light covers the whole screen, and the picture begins below the menu, always at the same height
 - Album covers are shown without the black or white bars some files contain
 - Music opens with a real album, and the album on screen is no longer repeated in the row below

@@ -7,11 +7,43 @@ import {drawing} from './scenes.js';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BAND = ['#17a090', '#e63e25', '#ff8420', '#ffc52e'], GROUND = '#2b150d', CREAM = '#fff0cc';
 /** The wheel is exactly in the middle, and the film rolls off it to the right. */
-const SIGN = `<svg class="sign" aria-hidden="true" viewBox="0 0 1024 1024"><clipPath id="rk"><rect width="1024" height="1024" rx="230"/></clipPath><g clip-path="url(#rk)"><rect width="1024" height="1024" fill="#2b150d"/><circle cx="512.0" cy="512.0" r="322" fill="#17a090"/><circle cx="512.0" cy="512.0" r="292" fill="#e63e25"/><circle cx="512.0" cy="512.0" r="262" fill="#ff8420"/><circle cx="512.0" cy="512.0" r="232" fill="#ffc52e"/><path fill="#2b150d" d="M512.0 714.0H1024V833.0H512.0z"/><path fill="#17a090" d="M190.0 512.0A322 322 0 0 0 512.0 834.0H1024V714.0H512.0V512.0z"/><path fill="#e63e25" d="M220.0 512.0A292 292 0 0 0 512.0 804.0H1024V714.0H512.0V512.0z"/><path fill="#ff8420" d="M250.0 512.0A262 262 0 0 0 512.0 774.0H1024V714.0H512.0V512.0z"/><path fill="#ffc52e" d="M280.0 512.0A232 232 0 0 0 512.0 744.0H1024V714.0H512.0V512.0z"/><circle cx="512.0" cy="512.0" r="202" fill="#fff0cc"/><path fill="#2b150d" d="M462.51 393.83a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0zM574.90 475.48a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0zM531.97 607.60a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0zM393.05 607.60a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0zM350.12 475.48a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0z"/></g></svg>`;
+const SIGN = `<svg class="sign" aria-hidden="true" viewBox="0 0 1024 1024"><clipPath id="rk">
+  <rect width="1024" height="1024" rx="230"/></clipPath><g clip-path="url(#rk)">
+  <rect width="1024" height="1024" fill="#2b150d"/><circle cx="512.0" cy="512.0" r="322"
+  fill="#17a090"/><circle cx="512.0" cy="512.0" r="292" fill="#e63e25"/>
+  <circle cx="512.0" cy="512.0" r="262" fill="#ff8420"/>
+  <circle cx="512.0" cy="512.0" r="232" fill="#ffc52e"/>
+  <path fill="#2b150d" d="M512.0 714.0H1024V833.0H512.0z"/>
+  <path fill="#17a090" d="M190.0 512.0A322 322 0 0 0 512.0 834.0H1024V714.0H512.0V512.0z"/>
+  <path fill="#e63e25" d="M220.0 512.0A292 292 0 0 0 512.0 804.0H1024V714.0H512.0V512.0z"/>
+  <path fill="#ff8420" d="M250.0 512.0A262 262 0 0 0 512.0 774.0H1024V714.0H512.0V512.0z"/>
+  <path fill="#ffc52e" d="M280.0 512.0A232 232 0 0 0 512.0 744.0H1024V714.0H512.0V512.0z"/>
+  <circle cx="512.0" cy="512.0" r="202" fill="#fff0cc"/>
+  <path fill="#2b150d" d="M462.51 393.83a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0z
+  M574.90 475.48a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0zM531.97 607.60
+  a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0zM393.05 607.60a49.49 49.49 0 1 0 98.98 0
+  a49.49 49.49 0 1 0 -98.98 0zM350.12 475.48a49.49 49.49 0 1 0 98.98 0a49.49 49.49 0 1 0 -98.98 0
+  z"/></g></svg>`;
 /**
  * The same sign for a small place: thicker stripes, and nothing so fine that it turns into dust.
  */
-const SMALL_SIGN = `<svg class="sign" aria-hidden="true" viewBox="0 0 1024 1024"><clipPath id="rm"><rect width="1024" height="1024" rx="230"/></clipPath><g clip-path="url(#rm)"><rect width="1024" height="1024" fill="#2b150d"/><circle cx="512.0" cy="512.0" r="388" fill="#17a090"/><circle cx="512.0" cy="512.0" r="345" fill="#e63e25"/><circle cx="512.0" cy="512.0" r="302" fill="#ff8420"/><circle cx="512.0" cy="512.0" r="259" fill="#ffc52e"/><path fill="#2b150d" d="M512.0 728.0H1024V899.0H512.0z"/><path fill="#17a090" d="M124.0 512.0A388 388 0 0 0 512.0 900.0H1024V728.0H512.0V512.0z"/><path fill="#e63e25" d="M167.0 512.0A345 345 0 0 0 512.0 857.0H1024V728.0H512.0V512.0z"/><path fill="#ff8420" d="M210.0 512.0A302 302 0 0 0 512.0 814.0H1024V728.0H512.0V512.0z"/><path fill="#ffc52e" d="M253.0 512.0A259 259 0 0 0 512.0 771.0H1024V728.0H512.0V512.0z"/><circle cx="512.0" cy="512.0" r="216" fill="#fff0cc"/><path fill="#2b150d" d="M454.76 385.64a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0zM574.94 472.95a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0zM529.03 614.23a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0zM380.49 614.23a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0zM334.58 472.95a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0z"/></g></svg>`;
+const SMALL_SIGN = `<svg class="sign" aria-hidden="true" viewBox="0 0 1024 1024"><clipPath id="rm">
+  <rect width="1024" height="1024" rx="230"/></clipPath><g clip-path="url(#rm)">
+  <rect width="1024" height="1024" fill="#2b150d"/><circle cx="512.0" cy="512.0" r="388"
+  fill="#17a090"/><circle cx="512.0" cy="512.0" r="345" fill="#e63e25"/>
+  <circle cx="512.0" cy="512.0" r="302" fill="#ff8420"/>
+  <circle cx="512.0" cy="512.0" r="259" fill="#ffc52e"/>
+  <path fill="#2b150d" d="M512.0 728.0H1024V899.0H512.0z"/>
+  <path fill="#17a090" d="M124.0 512.0A388 388 0 0 0 512.0 900.0H1024V728.0H512.0V512.0z"/>
+  <path fill="#e63e25" d="M167.0 512.0A345 345 0 0 0 512.0 857.0H1024V728.0H512.0V512.0z"/>
+  <path fill="#ff8420" d="M210.0 512.0A302 302 0 0 0 512.0 814.0H1024V728.0H512.0V512.0z"/>
+  <path fill="#ffc52e" d="M253.0 512.0A259 259 0 0 0 512.0 771.0H1024V728.0H512.0V512.0z"/>
+  <circle cx="512.0" cy="512.0" r="216" fill="#fff0cc"/>
+  <path fill="#2b150d" d="M454.76 385.64a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0z
+  M574.94 472.95a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0zM529.03 614.23
+  a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0zM380.49 614.23a57.24 57.24 0 1 0 114.48 0
+  a57.24 57.24 0 1 0 -114.48 0zM334.58 472.95a57.24 57.24 0 1 0 114.48 0a57.24 57.24 0 1 0 -114.48 0
+  z"/></g></svg>`;
 export const mark = (small = false) => drawing(small ? SMALL_SIGN : SIGN);
 const FULL = {
   W: 192,
@@ -42,7 +74,10 @@ function loom(canvas, G, mode) {
     const q = R - wide * (i + .5), run = right - cx, sweep = Math.PI * 1.5
         + Math.asin(Math.min(1, reel / (q - wide / 2)));
     const L = run + q * sweep;
-    /** Exactly the piece from a to h: first along the floor to the wheel, then around it. The film on the floor lies over the film on the wheel. */
+    /**
+     * Exactly the piece from a to h: first along the floor to the wheel, then around it. The film
+     * on the floor lies over the film on the wheel.
+     */
     const line = (a, h) => {
       const part = (from, long) => [Math.max(a - from, 0), Math.min(h - from, long)];
       let [m, n] = part(run, q * sweep);

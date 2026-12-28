@@ -3,7 +3,7 @@
 import {getFiles, send} from './api.js';
 import {icon} from './art.js';
 import {begin, focusOn, startArrows} from './arrows.js';
-import {button, count, make, onEnd} from './dom.js';
+import {button, count, long, make, onEnd, wait} from './dom.js';
 import {mark} from './loom.js';
 import {closePlayer, playAddress, showLive, showPlayer, soon} from './player.js';
 import {remoteCard} from './remote.js';
@@ -24,7 +24,6 @@ const byAge = (a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 
 const order = (a, b) => (a.season || 1e4) - (b.season || 1e4) || a.episode - b.episode;
 const AT_ONCE = 60;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const wait = time => new Promise(done => setTimeout(done, time));
 
 // ---------- what there is ----------
 let movies = [], shows = [], others = [];  // `shows` are {title, files}
@@ -47,9 +46,6 @@ function sort() {
             .sort(byTitle);
 }
 
-const long = minutes => (minutes >= 60
-    ? [`${Math.floor(minutes / 60)} h`, Math.round(minutes % 60)
-    && `${Math.round(minutes % 60)} min`].filter(Boolean).join(' ') : `${Math.round(minutes)} min`);
 const left = ({minutes, part}) => `${Math.max(1, Math.round(minutes * (1 - part)))} min left`;
 const facts =
   file => [file.year, file.minutes && long(file.minutes), file.seen && 'Watched'].filter(
@@ -101,8 +97,9 @@ const whereIs = file =>
                               : 'Straight from your Mac');
 const pick = (title, list) =>
   list[[...title].reduce((sum, letter) => sum + letter.codePointAt(0), 0) % list.length];
+const leftOf = file => count(Math.max(1, Math.round(file.minutes * (1 - file.part))), 'minute');
 const kickOf = file =>
-  (isHalf(file)           ? `${count(Math.max(1, Math.round(file.minutes * (1 - file.part))), 'minute')} to the truth`
+  (isHalf(file)           ? `${leftOf(file)} to the truth`
      : file.kind === 'tv' ? 'Just one episode. Sure'
                           : 'Movie night');
 const aboutFilm = file => ({
@@ -197,7 +194,8 @@ function sendCard() {
     field, {type: 'url', placeholder: 'Paste a magnet link', autocomplete: 'off', spellcheck: false}
   );
   field.setAttribute('aria-label', 'Magnet link');
-  const said = make('p', 'dim', `Found something on your phone? Send it home, and ${where} downloads it`);
+  const said = make(
+    'p', 'dim', `Found something on your phone? Send it home, and ${where} downloads it`);
   const go = button('main', 'Send', async () => {
     go.disabled = true;
     try {
@@ -297,7 +295,10 @@ function drawShow(title) {
                .join('  ·  '),
       pictures: behind(files[0].key),
       actions: [press(
-        `${isHalf(next) ? 'Go on with' : all ? 'Play again:' : 'Play'} ${named(next.season)}, Episode ${next.episode}`, playAddress(next, true), true
+        [
+          isHalf(next) ? 'Go on with' : all ? 'Play again:' : 'Play',
+          `${named(next.season)}, Episode ${next.episode}`
+        ].join(' '), playAddress(next, true), true
       )]
     },
     true

@@ -1,5 +1,5 @@
-// The first page. Calm when all is well: the numbers, what is downloading, and what is new.
-// A problem is one line at the top, with the one button that solves it.
+// The first page. Calm when all is well: the numbers, what is downloading, and what is new. A
+// problem is one line at the top, with the one button that solves it.
 import {send} from './api.js';
 import {addressOf} from './arrived.js';
 import {icon} from './art.js';
@@ -168,10 +168,11 @@ function drawNew() {
     )
   );
   if (half) {
+    const left = Math.max(1, Math.round((half.duration - half.at) / 60));
     const first = tile(
       playAddress(half, true), half.title, store.files.filter(file => file.key === half.key), half,
       half.next         ? `Next: Season ${half.season}, Episode ${half.episode}`
-        : half.duration ? `Resume, ${Math.max(1, Math.round((half.duration - half.at) / 60))} min left`
+        : half.duration ? `Resume, ${left} min left`
                         : 'Resume'
     );
     if (half.duration && half.at) {

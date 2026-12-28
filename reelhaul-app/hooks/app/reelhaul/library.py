@@ -18,7 +18,8 @@ ROOT = paths.LIBRARY
 
 _DEEPEST = 4  # in the media folder itself: Show/Season 01/Extras is as deep as Reelhaul saves
 _NOT_MEDIA = re.compile(
-    r"(?i)\.(?:app|bundle|framework|photoslibrary|musiclibrary|tvlibrary|theater|imovielibrary|fcpbundle|logicx|band|xcodeproj)$|^node_modules$"
+    r"(?i)\.(?:app|bundle|framework|photoslibrary|musiclibrary|tvlibrary|theater|imovielibrary"
+    r"|fcpbundle|logicx|band|xcodeproj)$|^node_modules$"
 )
 _DISC = re.compile(r"(?i)^(?:cd|dis[ck])[ ._-]?\d+$")  # "CD1" is a part of an album, not its name
 
@@ -93,11 +94,20 @@ def problem():
             % paths.library_name()
         )
     if not os.path.isdir(ROOT):
-        return "No media folder connected. In Umbrel, open this app's settings and choose your Media folder."
+        return (
+            "No media folder connected. In Umbrel, open this app's settings and choose your Media "
+            "folder."
+        )
     if not paths.SAME_DISK_IS_FINE and os.stat(ROOT).st_dev == os.stat(STATE_DIR).st_dev:
-        return "The external disk is not mounted, so nothing will be saved. Reconnect it and restart this app."
+        return (
+            "The external disk is not mounted, so nothing will be saved. Reconnect it and restart "
+            "this app."
+        )
     if paths.ON_MAC and not _may_look():
-        return "macOS does not let Reelhaul open this folder. Allow it in System Settings, Privacy & Security, Files & Folders."
+        return (
+            "macOS does not let Reelhaul open this folder. Allow it in System Settings, Privacy & "
+            "Security, Files & Folders."
+        )
     if not os.access(ROOT, os.W_OK):
         return "The media folder is read-only for this app."
     return ""
@@ -387,9 +397,8 @@ def repair_subtitles(records):
 
 def choose_folders(chosen):
     """Where movies, shows, music and other media are saved from now on: a folder inside the media
-    folder, or "" for the
-    media folder itself. Kinds may share a folder. Nothing is moved: what is already there stays
-    where it is.
+    folder, or "" for the media folder itself. Kinds may share a folder. Nothing is moved: what
+    is already there stays where it is.
     """
     if (
         not isinstance(chosen, dict)

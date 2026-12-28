@@ -1,9 +1,8 @@
 """A feed the user pastes: what appears in it from now on downloads by itself.
 
 Some sites offer a personal feed of the shows a user follows there. Reelhaul reads it every half
-hour.
-What was in the feed before it was pasted is left alone, so pasting a feed never starts a pile of
-downloads.
+hour. What was in the feed before it was pasted is left alone, so pasting a feed never starts a pile
+of downloads.
 """
 import os
 import re
@@ -62,7 +61,7 @@ def look():
             continue
         try:
             home.add(link, "tv" if episode(title) else "")
-        except home.Already:
+        except home.Already:  # it is on its way
             pass
         except Problem as problem:
             state["problem"] = str(problem)

@@ -9,7 +9,6 @@ import {
   byId,
   checkbox,
   count,
-  enter,
   make,
   onEnd,
   readable,
@@ -187,7 +186,9 @@ function show(next) {
   }
   place = next;
   field.value = words;
-  field.placeholder = `Search ${/^(put|off)/i.test(next.title) ? next.title : next.title.replace(/^([MO])/, letter => letter.toLowerCase())}`;
+  const name = /^(put|off)/i.test(next.title)
+    ? next.title : next.title.replace(/^[MO]/, one => one.toLowerCase());
+  field.placeholder = `Search ${name}`;
   field.setAttribute('aria-label', field.placeholder);
   inside = '';
   drawPlace();
@@ -328,7 +329,9 @@ function matching(list) {
   const wanted = plain(words).split(' ').filter(Boolean);
   const having = texts => list.filter(entry => {
     const text = texts(entry).join(' ');
-    const all = `${plain(text)} ${plain(text).replaceAll(' ', '')} ${plain(text.replace(/[._-]/g, ' '))}`;
+    const all = [
+      plain(text), plain(text).replaceAll(' ', ''), plain(text.replace(/[._-]/g, ' '))
+    ].join(' ');
     return wanted.every(word => all.includes(word));
   });
   const titled = having(({title, year}) => [title, year]);
@@ -717,5 +720,3 @@ export function leaveLibrary() {
   place = null;
   inside = '';
 }
-
-export const soft = () => enter(byId('content'));
