@@ -267,6 +267,9 @@ function placeOf(face, low, drawing, {cut, size: [w0, h0], dots}, top) {
   // nobody there: from right under the menu, so nothing is cut
   if (!face)
     return ((w = flat ? Math.max(1920, 980 / tall) : 1240) => [1920 - w, 100, w, w * tall])();
+  // a poster that is one close-up cuts off the head itself: all of it shows, so the eyes stand
+  // above the first row
+  if (!flat && face[2] > .75) return [1920 - 1080 / tall, 0, 1080 / tall, 1080];
   // it fills the screen, and the whole head with its hair stands between the menu and the end of
   // the words. Where nobody measured it, there is room for a hat
   const [x, y, wide] = face, first = 152, room = low + 20 - first,
@@ -281,8 +284,11 @@ function placeOf(face, low, drawing, {cut, size: [w0, h0], dots}, top) {
         // a face too large for that goes up, but only until its hair is under the menu
         hair = top === undefined ? y - .85 * wide / tall : head,
         up = Math.max(first - hair * h, Math.min(first - head * h, low + 20 - chin * h));
+  // a face at the foot of a poster would lie behind the first row. There the poster ends higher,
+  // and its lower edge fades out behind the row
+  const deep = !flat && 1080 - h + y * h > low + 60;
   return [
-    Math.max(1920 - w, (flat ? 1450 : 1390) - x * w), Math.max(1080 - h, up), w, h
+    Math.max(1920 - w, (flat ? 1450 : 1390) - x * w), deep ? up : Math.max(1080 - h, up), w, h
   ];
 }
 

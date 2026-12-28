@@ -102,6 +102,13 @@ class Sharper(unittest.TestCase):
             self.assertIn(NAME, casting.for_screens()["stars"])
             shutil.rmtree(sharper._folder())
 
+    def test_until_somebody_looked_the_face_is_where_it_was(self):
+        taste._keep(NAME, face=[.5, .3, .2])
+        taste.new_poster(NAME)
+        self.assertEqual(taste.for_screens()["was"], {NAME: [.5, .3, .2]})
+        taste.looked(NAME)
+        self.assertEqual(taste.for_screens()["was"], {})
+
     def test_somebody_who_looked_at_the_new_poster_says_so(self):
         body = {"kind": "movie", "title": "Some Film", "year": "2011"}
         for say in (lambda: casting.ask(body), lambda: taste.face(dict(body, face=[.5, .3, .2]))):

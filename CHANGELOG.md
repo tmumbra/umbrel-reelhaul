@@ -18,7 +18,8 @@
 **Fixed**
 
 - The background picture shows the star of the poster first. A face from inside the film is used only when nobody is on the poster
-- Large faces in the background picture are no longer cut off at the bottom
+- Large faces in the background picture are no longer cut off at the bottom, and neither is a poster that is one close-up or has its star at the very bottom
+- A sharper poster keeps the place of the face in the background picture
 - Film descriptions no longer contain the title in other alphabets
 - Film lengths are rounded correctly: 2 h instead of 1 h 60 min
 - The web page stands still while it loads: posters appear in their place, and nothing moves up or down afterwards

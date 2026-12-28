@@ -205,7 +205,8 @@ function filmOf(entry) {
     name: entry.title,
     entry,
     pictures: star ? ['api/shot?id=' + star[0]] : pictures,
-    face: star ? (star[3] ? star.slice(1, 5) : undefined) : taste.faces[id],
+    face: star ? (star[3] ? star.slice(1, 5) : undefined)
+        : taste.faces[id] || (app ? undefined : taste.was?.[id]),
     bars: star?.slice(5),
     printed: taste.faces[id],
     lost: () => lost(entry, star),
@@ -260,7 +261,7 @@ const app = window.webkit?.messageHandlers?.reelhaul, sought = new Map(), told =
 function findFace(entry, src) {
   const id = nameOf(entry);
   if (!app || taste.faces[id] || taste.asked?.includes(id) || sought.has(id))
-    return faceOf(id, taste.faces[id]);
+    return faceOf(id, taste.faces[id] || (app ? undefined : taste.was?.[id]));
   sought.set(id, entry);
   app.postMessage({face: id, picture: src});
 }

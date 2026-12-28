@@ -113,7 +113,7 @@ def worker():
 def for_screens():
     """{"kinds": {"movie:Some Film:1982": ["Action"]}, "faces": {the same name: [middle, from the
     top, width]}}. "sharp": those with the best poster there is, which has an address of its own.
-    "again": those where nobody looked at it yet.
+    "again": those where nobody looked at it yet, and "was": where their face was on the one before.
     """
     _load()
     with lock:
@@ -126,6 +126,11 @@ def for_screens():
             },
             "sharp": [name for name, each in _known.items() if each.get("sharp")],
             "again": [name for name, each in _known.items() if each.get("again")],
+            "was": {
+                name: each["was"]
+                for name, each in _known.items()
+                if each.get("again") and each.get("was")
+            },
         }
 
 
@@ -148,8 +153,11 @@ def face(body):
 
 
 def new_poster(name):
-    """It has another poster now, so a screen looks for the face again."""
-    _keep(name, sharp=True, again=True, face=None)
+    """It has another poster now, so a screen looks for the face again. Mostly it is the same one,
+    only sharper. Until somebody has looked, the face is where it was.
+    """
+    _load()
+    _keep(name, sharp=True, again=True, face=None, was=_known.get(name, {}).get("face"))
 
 
 def looked(name):
