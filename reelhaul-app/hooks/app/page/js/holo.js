@@ -320,15 +320,18 @@ function faceIn({cut, found}, film) {
  * menu and the first row on every page, with some air above it. `top` is where the hair begins, in
  * parts of the whole picture.
  */
-function placeOf(face, low, drawing, {cut, size: [w0, h0], dots}, top) {
+function placeOf(face, low, {drawing, sure}, {cut, size: [w0, h0], dots}, top) {
   if (drawing) return [540, 25, 1380, 776.25];
   const tall = h0 / w0, flat = tall < .9;
+  // nobody looked yet, and it may be one close-up: all of it shows
+  const whole = [1920 - 1080 / tall, 0, 1080 / tall, 1080];
+  if (!face && !sure && !flat) return whole;
   // nobody there: from right under the menu, so nothing is cut
   if (!face)
     return ((w = flat ? Math.max(1920, 980 / tall) : 1240) => [1920 - w, 100, w, w * tall])();
   // a poster that is one close-up cuts off the head itself: all of it shows, so the eyes stand
   // above the first row
-  if (!flat && face[2] > .75) return [1920 - 1080 / tall, 0, 1080 / tall, 1080];
+  if (!flat && face[2] > .75) return whole;
   // it fills the screen, and the whole head with its hair stands between the menu and the end of
   // the words. Where nobody measured it, there is room for a hat
   const [x, y, wide] = face, first = 152, room = low + 20 - first,
@@ -414,7 +417,7 @@ function paint(time) {
     gl.bindTexture(gl.TEXTURE_2D, shape);
     const {low = floor} = film;
     gl.uniform1f(at.low, low);
-    gl.uniform4fv(at.at, placeOf(seen, low, drawing, mine, film.face?.[3]));
+    gl.uniform4fv(at.at, placeOf(seen, low, {drawing, sure: film.sure}, mine, film.face?.[3]));
     gl.uniform1f(at.tall, mine.size[1] / mine.size[0]);
     gl.uniform1f(at.calm, seen ? 0 : film.light ? 2 : 1);
     gl.uniform3f(at.face, face[0], face[1], between(face[2], .14, .5));
