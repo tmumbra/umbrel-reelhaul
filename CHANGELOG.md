@@ -19,6 +19,7 @@
 
 - In Safari, the moving background picture appears at once on the web page of the Umbrel and of the Mac. Before, it did not appear at all
 - In Safari, a click changes the page at once. Before, everything was loaded again at every click
+- A new film whose poster arrives late gets its poster and its background picture by itself on the web page. Before, it kept a drawing until the page was loaded again
 - The background picture shows the star of the poster first. A face from inside the film is used only when nobody is on the poster
 - Large faces in the background picture are no longer cut off at the bottom, and neither is a poster that is one close-up or has its star at the very bottom
 - A sharper poster keeps the place of the face in the background picture

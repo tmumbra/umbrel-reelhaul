@@ -25,7 +25,7 @@ import {
 } from './books.js';
 import {albumTile, findAlbums, firstScene, freshMusic, hush, showMusic} from './music.js';
 import {attempt} from './notice.js';
-import {bare, cover, nameOf, posterOf, sharp, wide, wideStream} from './pictures.js';
+import {bare, cover, later, nameOf, posterOf, sharp, wide, wideStream} from './pictures.js';
 import {canPlay, closePlayer, isPlaying, playAddress, showLive, showPlayer} from './player.js';
 import {remoteCard} from './remote.js';
 import {ACROSS, rowsOf, sentence} from './rows.js';
@@ -231,7 +231,9 @@ function lost(entry, star) {
     delete taste.stars[id];
   } else {
     plain.add(id);
-    nobody(entry, true);
+    later(
+      postersOf(entry)[0], () => (plain.delete(id), renew(filmOf(entry))), () => nobody(entry, true)
+    );
   }
   renew(filmOf(entry));
 }

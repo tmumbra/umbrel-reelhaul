@@ -12,5 +12,5 @@ Safety rules, on purpose:
   * cloud keys travel only over https, and never go to a file link or through a redirect
 """
 
-__version__ = "3.6.13"  # for programs: updates, Umbrel and macOS compare numbers
+__version__ = "3.6.14"  # for programs: updates, Umbrel and macOS compare numbers
 __title__ = "Die Hard 1"  # for people. Every version has a name of its own

@@ -4,7 +4,8 @@ import {make} from './dom.js';
 import {store} from './store.js';
 
 const KEEP = 400;                // so many good pictures are remembered
-const AGAIN = 4, LATER = 30000;  // a poster that is not there yet is asked for a few more times
+// a poster that is not there yet is asked for again after these pauses
+const PAUSES = [5000, 10000, 30000, 30000];
 const TRIES = 6;                 // how many episodes to try until one has a good picture
 const SIDE = 24;                 // a small copy is enough to see how dark a picture is
 const LIT = 40;                  // a point brighter than this, of 255, is not black
@@ -31,7 +32,7 @@ export function cover(className, title, files = [], wanted = null) {
     element.classList.add('tall');
   }
   return fill(element, () => scene(title), addresses,
-      element.classList.contains('tall') ? AGAIN : 0);
+      element.classList.contains('tall') ? PAUSES : []);
 }
 
 export const nameOf = ({kind, title, year}) =>
@@ -43,7 +44,7 @@ export const posterOf = one => 'api/poster?' + new URLSearchParams({
 });
 
 /** Puts the first good picture into the element, or what `painting` makes when there is none. */
-function fill(element, painting, addresses, again = 0) {
+function fill(element, painting, addresses, [pause, ...others] = []) {
   const [first] = addresses, had = good.get(first), image = make('img');
   let rest = [...addresses];
   const paint = () => element.querySelector('svg') || element.prepend(painting());
@@ -52,8 +53,8 @@ function fill(element, painting, addresses, again = 0) {
     paint();
     image.remove();
     // the server may still be looking for it
-    if (again) setTimeout(() => element.isConnected && fill(element, painting, [first], again - 1),
-        LATER);
+    if (pause)
+      setTimeout(() => element.isConnected && fill(element, painting, [first], others), pause);
   };
   if (!first) return paint(), element;
   image.alt = '';
@@ -85,6 +86,20 @@ function isBlack(image) {
     if (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2] > LIT) lit += 1;
   }
   return lit < SIDE * SIDE * ENOUGH;
+}
+
+/**
+ * A film that came a moment ago may not have its poster yet. It is asked for a few more times, and
+ * only then there is `none`.
+ */
+export function later(address, found, none, [pause, ...others] = PAUSES) {
+  if (!pause) return none?.();
+  setTimeout(() => {
+    const image = new Image();
+    image.onload = found;
+    image.onerror = () => later(address, found, none, others);
+    image.src = address;
+  }, pause);
 }
 
 /** The poster itself, large and without anything around it. */
