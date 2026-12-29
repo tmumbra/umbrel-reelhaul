@@ -21,15 +21,17 @@ _MOST = 20000
 _LINES = 60  # of letters on one poster
 # older screens sent this width when there was no face, only a place where the eye goes first
 _EYE = .45
+_RULE = 2  # one more when KINDS changes: then every title is looked at once again
 KINDS = {  # the first word that fits is enough
     "Action": r"action|adventure|superhero|martial|spy|espionage|heist|war|western|disaster"
               r"|swashbuckler|thriller",
     "Comedy": r"comed(?:y|ies)|sitcom|parody|satir\w*|spoof|mockumentary|slapstick",
     "Drama": r"drama|melodrama|romance|romantic|biograph\w*|biopic|histor\w*|legal|medical|music\w*"
              r"|sports?|mystery|crime|coming-of-age|period",
-    "Scary": r"horror|slasher|supernatural|ghost|zombie|vampire|monster|psychological",
-    "Fantasy": r"fantasy|fairy|animated|animation|anime|magic\w*",
-    "Science fiction": r"science[ -]fiction|sci-?fi|cyberpunk|dystopian|space opera|superhero",
+    "Scary": r"horror|slasher|supernatural|ghost|zombie|vampire|monster",
+    "Fantasy": r"fantasy|fairy|magic\w*",
+    "Science fiction": r"science[ -]fiction|sci-?fi|cyberpunk|dystopian|space opera",
+    "Animated": r"animated|animation|anime|cartoon",  # no row of its own
 }
 _known = {}
 _ready = threading.Event()
@@ -75,7 +77,8 @@ def _next():
     _load()
     for name, key in _titles().items():
         known = _known.get(name, {})
-        if known.get("kinds") or time.time() - known.get("at", 0) < _AGAIN:
+        lately = time.time() - known.get("at", 0) < _AGAIN
+        if known.get("rule") == _RULE and (known.get("kinds") or lately):
             continue
         if time.time() < posters._quiet[0]:
             return False  # Wikipedia asked for a pause
@@ -86,7 +89,9 @@ def _next():
         )
         if not kinds and time.time() < posters._quiet[0]:
             return False  # it was not nobody who knew: nobody could be asked
-        _keep(name, kinds=kinds, at=int(time.time()))
+        if not told["genres"] and not told["story"]:
+            kinds = known.get("kinds", [])  # nobody knows it any more, but somebody did
+        _keep(name, kinds=kinds, at=int(time.time()), rule=_RULE)
         return True
     return False
 

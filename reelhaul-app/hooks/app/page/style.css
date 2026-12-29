@@ -3897,20 +3897,20 @@ body:not(.tv) #player:not(.floating) {
   border-radius: var(--round, 12px);
   overflow: hidden;
 }
-.poster.family > .many {  /* or it looks like one film */
+.cover > .many {  /* a folder */
   position: absolute;
   z-index: 4;
+  display: grid;
+  place-items: center;
   left: calc(15 * var(--u, .67px));
   bottom: calc(15 * var(--u, .67px));
+  width: calc(39 * var(--u, .67px));
   height: calc(39 * var(--u, .67px));
-  padding: 0 calc(15 * var(--u, .67px));
   border-radius: calc(12 * var(--u, .67px));
   background: #f6dfae;
   color: #2b150d;
-  font-size: max(11px, calc(21 * var(--u, .67px)));
-  font-weight: 600;
-  line-height: calc(39 * var(--u, .67px));
 }
+.many > .icon { width: 68%; height: 68%; stroke-width: 2; }
 .poster.family > :nth-child(2) { --back: 1; filter: brightness(.72); }
 .poster.family > :nth-child(3) { --back: 2; filter: brightness(.5); }
 [data-web] .title-page.of-set { min-height: calc(480 * var(--u, .67px)); }

@@ -707,8 +707,17 @@ class Sharing(Private):
             dict(row, file="Movies/A.mkv", title="A", year="2011", name="A.mkv"),
             dict(row, file="Movies/B.mkv", title="B", year="", name="B.mkv"),
             dict(row, file="TV/C.mkv", title="C", year="", name="C.mkv", kind="tv"),
+            dict(row, file="Movies/D.mkv", title="D", year="2012", name="D.mkv"),
+            dict(row, file="Movies/E.mkv", title="E", year="2013", name="E.mkv"),
         ]
+        # an older version called every cartoon a fantasy, and nobody knows E any more
+        taste._known.update({
+            "movie:D:2012": {"kinds": ["Fantasy"], "at": time.time()},
+            "movie:E:2013": {"kinds": ["Drama"], "at": time.time()},
+        })
         told = {
+            "local:Movies/D.mkv": {"story": "D is a 2012 animated comedy film.", "genres": []},
+            "local:Movies/E.mkv": {"story": "", "genres": []},
             "local:Movies/A.mkv": {
                 "story": "A is a 2011 American science fiction comedy film. It has no drama film in it.",
                 "genres": [],
@@ -733,7 +742,12 @@ class Sharing(Private):
         found = json.loads(self.ask("/api/taste", {})[1])["result"]
         self.assertEqual(
             found["kinds"],
-            {"movie:A:2011": ["Comedy", "Science fiction"], "tv:C": ["Drama", "Science fiction"]},
+            {
+                "movie:A:2011": ["Comedy", "Science fiction"],
+                "tv:C": ["Drama", "Science fiction"],
+                "movie:D:2012": ["Comedy", "Animated"],
+                "movie:E:2013": ["Drama"],
+            },
         )
         self.assertEqual(
             self.ask(
@@ -762,7 +776,7 @@ class Sharing(Private):
             )
         found = json.loads(self.ask("/api/taste", {})[1])["result"]
         self.assertEqual(
-            (found["faces"], len(found["kinds"])), ({"movie:A:2011": [.5, .25, .3]}, 2)
+            (found["faces"], len(found["kinds"])), ({"movie:A:2011": [.5, .25, .3]}, 4)
         )
 
     def test_a_page_that_takes_the_pieces_itself_begins_with_the_first(self):

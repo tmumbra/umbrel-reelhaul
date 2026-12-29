@@ -45,6 +45,10 @@ const ICONS = {
       + '<path d="M7 9v6M11 9v6M7 12h4M14 9h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2z"/>',
   disk: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 14h4M17 14h.01"/>',
   bookmark: '<path d="M7 4h10v16l-5-4-5 4z"/>',
+  // one film before the others
+  group:
+    '<rect x="3" y="8" width="11" height="13" rx="2.500"/>'
+      + '<path d="M7.500 5H15a2.500 2.500 0 0 1 2.500 2.500V17M12 2h6.500a2.500 2.500 0 0 1 2.500 2.500V13"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   captions:
     '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h4M14 11h3M7 15h7M17 15h.01"/>',

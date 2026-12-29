@@ -181,8 +181,9 @@ const starOf = entry => {
   if (!printed && taste.again?.includes(id)) return;
   return printed?.[2] >= .12 || printed && !star?.[3] ? undefined : star;
 };
+/** For a wide card: a picture out of the film, also when the hologram comes from the poster. */
 const shotsOf = entry => {
-  const shot = starOf(entry)?.[0] || taste.scenes?.[nameOf(entry)];
+  const id = nameOf(entry), shot = taste.stars?.[id]?.[0] || taste.scenes?.[id];
   return shot ? ['api/shot?id=' + shot] : [];
 };
 /** These have no poster. Until a picture out of the film is chosen, their drawing stands in. */
@@ -582,7 +583,7 @@ function parting(entry) {
     mention('letgo', {id, on});
   });
   const say = make('span', 'both'),
-        names = ['It’s not you, it’s me', 'Baby, come back'].map(name => make('span', '', name));
+        names = ['Remove from unfinished', 'Put it back'].map(name => make('span', '', name));
   const look = () =>
     names.forEach((name, i) => name.toggleAttribute('data-off', i !== Number(letGo.has(id))));
   say.append(...names);  // both lie on each other, so the button is always as wide
@@ -768,16 +769,21 @@ const yearsOf = set => [...new Set([set[0].year, set.at(-1).year].filter(Boolean
 
 /** What came last, with its wide picture. A folder shows its newest film. */
 function freshTile(entry, point = () => {}) {
-  const shown = entry.set ? newest(entry.set)[0] : entry;
-  const tile = card(
-    entry.set ? setPage(entry) : pageOf(entry),
-    wide('cover wide full', shown.title, inOrder(playable(shown))[0], true, shotsOf(shown)),
-    entry.title,
-    entry.set ? count(entry.set.length, 'film') : about(entry), point
+  const {title, set} = entry, shown = set ? newest(set)[0] : entry;
+  const picture = wide(
+    'cover wide full', shown.title, inOrder(playable(shown))[0], true, shotsOf(shown)
   );
-  tile.dataset.film = entry.set ? 'set:' + entry.title : nameOf(entry);
+  if (set) picture.append(many());
+  const tile = card(
+    set ? setPage(entry) : pageOf(entry), picture, title, set ? yearsOf(set) : about(entry), point
+  );
+  if (set) tile.setAttribute('aria-label', `${title}, ${count(set.length, 'film')}`);
+  tile.dataset.film = set ? 'set:' + title : nameOf(entry);
   return tile;
 }
+
+/** The sign of a folder, or it looks like one film. */
+const many = () => make('span', 'many', icon('group'));
 
 /** A folder: the posters of its first films, one behind the other. The first film lies on top. */
 function folderTile(entry) {
@@ -785,7 +791,7 @@ function folderTile(entry) {
   const box = make(
     'span', 'cover poster tall family' + (set.length === 2 ? ' two' : ''),
     ...set.slice(0, 3).map(each => cover('poster', each.title, each.files, each)),
-    make('span', 'many', count(set.length, 'film'))
+    many()
   );
   const tile = card(setPage(entry), box, title, '', () => {});
   tile.classList.add('alone');
@@ -838,8 +844,8 @@ function titleTile(entry) {
 }
 
 /**
- * The kinds one under the other. Each has a sentence from a film as its name, and every three days
- * another one.
+ * The kinds one under the other. Each has a sentence from a film as its name, and every day another
+ * one.
  */
 function showAll(kind) {
   const list = newest(titles(kind)),

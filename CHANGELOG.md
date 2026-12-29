@@ -13,13 +13,16 @@
 - Sharper posters. Reelhaul looks for the best poster of every title, one at a time, only while the server is cool and nobody is watching
 - A calmer film player: one thin row with the time line, the episodes, and sound and subtitles together in one menu. A click on the picture pauses, and the arrow keys jump 10 seconds
 - The list of episodes marks what you have seen with a green check mark, and shows which one is playing
-- A film series shows how many films it holds, and opens with a choice of film
+- A film series carries a sign of its own instead of a number, and opens with a choice of film
+- Every row on Movies and TV shows has a famous film quote that fits it: science fiction, horror, fantasy, comedy, drama and action. 320 quotes, and another one every day
 
 **Fixed**
 
 - In Safari, the moving background picture appears at once on the web page of the Umbrel and of the Mac. Before, it did not appear at all
 - In Safari, a click changes the page at once. Before, everything was loaded again at every click
 - A new film whose poster arrives late gets its poster and its background picture by itself on the web page. Before, it kept a drawing until the page was loaded again
+- The wide pictures show a scene from the film again, instead of its poster
+- The button that takes a title out of the unfinished ones says so
 - The background picture shows the star of the poster first. A face from inside the film is used only when nobody is on the poster
 - Large faces in the background picture are no longer cut off at the bottom, and neither is a poster that is one close-up or has its star at the very bottom
 - A sharper poster keeps the place of the face in the background picture
