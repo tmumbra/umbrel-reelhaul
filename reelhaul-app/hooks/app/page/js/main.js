@@ -32,6 +32,7 @@ import {corner} from './seventies.js';
 import {refreshWhatson, showWhatson} from './whatson.js';
 import {showTheme} from './theme.js';
 import {openSearch, startJourney} from './journey.js';
+import {swapFor} from './travel.js';
 
 const CHECK_EVERY = 2000;
 const LOST = byId('lost').textContent;
@@ -163,7 +164,7 @@ function open() {
   if (byId('dialog').open) byId('dialog').close();
   if (title) {
     const entry = showTitle(decodeURIComponent(id));
-    if (!entry) return location.replace('#' + last);
+    if (!entry) return swapFor('#' + last);
     last = Object.keys(CLOUDS).find(service => CLOUDS[service] === entry.source) || entry.kind;
     page = {refresh: refreshLibrary};
   } else {

@@ -4,6 +4,7 @@ import {icon, sunset} from './art.js';
 import {button, byId, make} from './dom.js';
 import {ask} from './notice.js';
 import {savedWhere, store} from './store.js';
+import {travel} from './travel.js';
 
 /** The way in: a sunny note, and then the steps. */
 export function confess() {
@@ -16,7 +17,7 @@ export function confess() {
     ),
     make(
       'div', 'pair', button('', 'I am fine', () => byId('dialog').close()),
-      button('main', 'Show me', () => (location.hash = '#manual'))
+      button('main', 'Show me', () => travel('#manual'))
     )
   );
   byId('dialog').classList.add('confession');

@@ -11,6 +11,7 @@ import {drawSchedule, scheduleCard} from './schedule.js';
 import {cover} from './pictures.js';
 import {chooseSources} from './sources.js';
 import {KINDS, here, store} from './store.js';
+import {travel} from './travel.js';
 
 const isMagnet = text => /^magnet:\?/i.test(text.trim());
 let asked = '';  // the link that is being read, or the title that is being searched
@@ -91,7 +92,7 @@ async function read(text) {
 
 /** Searches from another page. */
 export function searchOnline(query) {
-  location.hash = '#download';
+  travel('#download');
   setTimeout(() => {
     byId('get').value = query;
     search(query);
@@ -194,7 +195,7 @@ function offer(link, {title, details, kind: guess}) {
 export function openMagnet(text) {
   if (!isMagnet(text)) return;
   if (byId('dialog').open) byId('dialog').close();
-  location.hash = '#download';
+  travel('#download');
   setTimeout(() => {
     byId('get').value = text.trim();
     read(text);

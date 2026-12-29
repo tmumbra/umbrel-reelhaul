@@ -3,6 +3,7 @@
 // It only chooses. The film's page opens with Play ready, and nothing starts by itself.
 import {button, byId, make, wait} from './dom.js';
 import {drawing} from './scenes.js';
+import {travel} from './travel.js';
 
 const COLOURS = ['#17a090', '#e63e25', '#ff8420', '#ffc52e'], LONG = 1500;
 const soft = x => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
@@ -160,7 +161,7 @@ function pick() {
 export async function spin() {
   if (busy || running) return;
   five = pick();
-  if (!five.length) return void (location.hash = '#home');
+  if (!five.length) return void travel('#home');
   busy = running = true;
   scrollTo(0, 0);
   home = null;

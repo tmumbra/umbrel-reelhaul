@@ -11,6 +11,7 @@ import {addMore, liveAddress, seekStreams} from './live.js';
 import {albums, art, songs} from './music.js';
 import {art as bookArt, findBooks} from './books.js';
 import {turnOn} from './turnon.js';
+import {travel} from './travel.js';
 
 const day = seconds =>
   new Date(seconds * 1000).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'});
@@ -114,7 +115,7 @@ export function openSearch() {
     }
     if (store.status.live && /^https?:\/\/\S/i.test(query)) {  // a link is for Streams
       dialog.close();
-      location.hash = '#live';
+      travel('#live');
       return void setTimeout(() => addMore(query), 300);
     }
     const small = query.toLowerCase(), clouds = Object.values(CLOUDS);

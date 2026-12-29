@@ -15,6 +15,7 @@ import {halfWatched} from './journey.js';
 import {playAddress} from './player.js';
 import {updateLine} from './update.js';
 import {isSettled, stepsDone, welcomeCard} from './welcome.js';
+import {travel} from './travel.js';
 
 const SERVICES = {
   ...CLOUDS,
@@ -119,7 +120,7 @@ function drawSoon(place) {
   if (place.dataset.now === now) return;
   place.dataset.now = now;
   place.replaceChildren(...soon.map(({title, when, channel, good, of, live, what}) => {
-    const watch = button('main', 'Watch', () => (location.hash = '#live/' + channel));
+    const watch = button('main', 'Watch', () => travel('#live/' + channel));
     // the Umbrel plays on its watching page
     const play = store.status.mac === false ? [] : [watch];
     if (live) return make('div', 'update', icon('live'),
@@ -201,10 +202,10 @@ function issues() {
   const found = [];
   const add = (name, text, ...buttons) => found.push({name, text, buttons});
   if (disk.problem)
-    add('Media folder', disk.problem, ['Open Settings', () => (location.hash = '#settings')]);
+    add('Media folder', disk.problem, ['Open Settings', () => travel('#settings')]);
   for (const [service, {problem}] of Object.entries(services))
     if (problem)
-      add(SERVICES[service], problem, ['Open Settings', () => (location.hash = '#settings')]);
+      add(SERVICES[service], problem, ['Open Settings', () => travel('#settings')]);
   if (store.status.subtitles.problem) add('Subtitles', store.status.subtitles.problem);
   for (const item of home.items) {
     if (item.state === 'asking')
@@ -221,7 +222,7 @@ function issues() {
     const address = addressOf(each);
     add(
       each.title, each.text, ['Keep it', () => send('keep', {id: each.id})],
-      ...(address ? [['Open', () => (location.hash = address)]] : [])
+      ...(address ? [['Open', () => travel(address)]] : [])
     );
   }
   const stopped = new Map();  // episodes of one show with the same trouble are one line

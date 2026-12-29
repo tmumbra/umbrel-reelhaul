@@ -37,6 +37,7 @@ import {about as tell} from './theatre.js';
 import {entries, reload, store} from './store.js';
 import {setTheme, showTheme, theme} from './theme.js';
 import {closeWall, showWall} from './wall.js';
+import {swapFor, travel} from './travel.js';
 
 const PAGES = {
   home: {name: 'Home', picture: 'overview', show: showHome},
@@ -811,7 +812,7 @@ function setStage({title, set}, own) {
 /** A folder that was opened: every film of it, in the order they came out. */
 function showSet(name) {
   const entry = folderNamed(name);
-  if (!entry) return location.replace('#movie');
+  if (!entry) return swapFor('#movie');
   const back = button('back', icon('back'), goBack);
   back.append('Back to ' + PAGES[cameFrom].name);
   byId('content').replaceChildren(
@@ -872,7 +873,7 @@ function showAll(kind) {
  */
 function showOne(title, kind) {
   const entry = titles(kind).find(each => each.title === title);
-  if (!entry) return location.replace('#' + kind);
+  if (!entry) return swapFor('#' + kind);
   const files = inOrder(playable(entry)), seasons = [...new Set(files.map(({season}) => season))];
   const back = button('back', icon('back'), goBack);
   back.append('Back to ' + (folder ? decodeURIComponent(folder.slice(5)) : PAGES[cameFrom].name));
@@ -977,7 +978,7 @@ function takeOff(picture, entry) {
  */
 async function finds(words) {
   if (/^magnet:\?/i.test(words)) return sendHome(words);
-  const go = address => () => (location.hash = address);
+  const go = address => () => travel(address);
   if (last === 'live') {
     const {channels} =
       await send('live', {query: words, group: '', skip: 0}).catch(() => ({channels: []}));
@@ -995,7 +996,7 @@ async function finds(words) {
           text: [entry.year, entry.kind === 'tv' && about(entry)].filter(Boolean).join('  \u00b7  ')
             || 'Movie',
           make: () => cover('poster', entry.title, entry.files, entry),
-          take: picture => (takeOff(picture, entry), (location.hash = pageOf(entry)))
+          take: picture => (takeOff(picture, entry), travel(pageOf(entry)))
         }));
   const videos = odd().map(file => ({
                              name: file.title,
@@ -1078,7 +1079,7 @@ async function showStreams() {
     place.replaceChildren(row);
   };
   alive(null);
-  const eyes = button('', 'Four eyes', () => (location.hash = '#four'));
+  const eyes = button('', 'Four eyes', () => travel('#four'));
   eyes.id = 'eyes';
   eyes.hidden = true;
   // without a stream the lighthouse comes, and it needs no other page before it
@@ -1253,13 +1254,13 @@ function arrive(element) {
 let gone = '', page = '', folder = '';  // the folder this film was opened from
 /** This page now, and not a moment later. */
 function go(address) {
-  location.hash = address;
+  travel(address);
   gone = location.hash;
   open();
 }
 
 const goBack = () =>
-  (location.hash = (folder && /^#movie\/./.test(location.hash) && folder)
+  travel((folder && /^#movie\/./.test(location.hash) && folder)
      || {music: '#music', books: '#books'}[location.hash.slice(1).split('/')[0]] || '#' + cameFrom);
 
 function open() {
@@ -1275,7 +1276,7 @@ function open() {
     return showPlayer(decodeURIComponent(id), how === 'new' ? 'new' : how === 'go');
   if (name === 'live' && id) return showLive(id);
   closePlayer();
-  if (!PAGES[name] && !(['show', 'set'].includes(name) && id)) return location.replace('#home');
+  if (!PAGES[name] && !(['show', 'set'].includes(name) && id)) return swapFor('#home');
   const own = id && (name === 'show' ? 'tv' : name === 'movie' && 'movie');
   const deep = own || (name === 'set' && 'set');
   if (name === 'set')

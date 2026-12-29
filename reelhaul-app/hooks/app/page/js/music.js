@@ -7,6 +7,7 @@ import {ask, attempt, confirmDelete, notice} from './notice.js';
 import {clock, slider} from './remote.js';
 import {drawRecord, drawRecordScene, drawSleeve, number, sceneAt} from './sleeves.js';
 import {here, reload, store} from './store.js';
+import {travel} from './travel.js';
 
 /** The page of the Umbrel is the back office: there nothing plays. Playing is for the web page. */
 const office = () => store.status?.mac === false && !isWeb();
@@ -315,7 +316,7 @@ function tile(picture, name, text, address) {
 
 /** The page of one record or playlist: the sleeve with its record, the words and the buttons. */
 function inside({cover, all, kick, title, facts, story, buttons}) {
-  const back = button('back', icon('back'), () => (location.hash = '#music'));
+  const back = button('back', icon('back'), () => travel('#music'));
   back.append('Back to Music');
   const set = withRecord(cover, all);
   if (!isWeb())
@@ -382,13 +383,13 @@ export function deleteAll(title, ids, home) {
     const {keys} = await send('sounds/files', {ids});
     await send('delete', {keys});
     await reload();
-    location.hash = home;
+    travel(home);
   });
 }
 
 /** A new playlist: the dance floor, and one button to the songs under it. */
 function emptyList(list) {
-  const back = button('back', icon('back'), () => (location.hash = '#music'));
+  const back = button('back', icon('back'), () => travel('#music'));
   back.append('Back to Music');
   const adds = songs.length
     ? [button(
@@ -512,7 +513,7 @@ function nameList(list, song) {
         : await change('new', {name, song: song?.id});
     if (!id) return;
     if (location.hash === '#music/p' + id) showMusic();
-    else location.hash = '#music/p' + id;
+    else travel('#music/p' + id);
   };
   ask(list ? 'Rename playlist' : 'New playlist', form);
   check();
@@ -523,7 +524,7 @@ function nameList(list, song) {
 function confirmList(list) {
   confirmDelete(list.name, 'your playlists', async () => {
     await change('delete', {id: list.id});
-    location.hash = '#music';
+    travel('#music');
   }, ' The songs stay.');
 }
 
@@ -697,7 +698,7 @@ function controls() {
 }
 
 function drawBar() {
-  const home = button('playing', '', () => (location.hash = from));
+  const home = button('playing', '', () => travel(from));
   home.title = 'Back to these songs';
   parts = {
     ...controls(),

@@ -7,6 +7,7 @@ import {ask, attempt, notice} from './notice.js';
 import {cover} from './pictures.js';
 import {store} from './store.js';
 import {followed} from './streams.js';
+import {travel} from './travel.js';
 
 let query = '', group = null;  // null: favourites when there are any, else all
 let channels = [], found = null, asked = 0;
@@ -26,7 +27,7 @@ export function seekStreams(text) {
   if (location.hash === '#live')
     showLivePage();
   else
-    location.hash = '#live';
+    travel('#live');
 }
 
 export async function showLivePage() {
@@ -37,7 +38,7 @@ export async function showLivePage() {
   const lists = make(
     'div', 'actions',
     ...(
-      store.status.mac === false ? [] : [button('', 'Four eyes', () => (location.hash = '#four'))]
+      store.status.mac === false ? [] : [button('', 'Four eyes', () => travel('#four'))]
     ),
     button('main', 'Add or dump streams', () => addMore())
   );
@@ -124,7 +125,7 @@ function row(channel) {
   const {follow} = channel;
   const off = follow && !follow.on && !channel.reserve;
   const watch = button(
-    off ? '' : 'main', off ? 'Not live' : 'Watch', () => (location.hash = liveAddress(channel.id))
+    off ? '' : 'main', off ? 'Not live' : 'Watch', () => travel(liveAddress(channel.id))
   );
   watch.disabled = Boolean(off);
   const star = small('star', channel.favourite ? 'Take off favourites' : 'Add to favourites',

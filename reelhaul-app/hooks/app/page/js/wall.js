@@ -19,6 +19,7 @@ import {
 } from './player.js';
 import {store} from './store.js';
 import {followed} from './streams.js';
+import {swapFor} from './travel.js';
 
 const PLACES = 4;
 let wall = null;  // what is open: {box, grid, tiles, loud, big, picker, set}
@@ -517,7 +518,7 @@ export function joinWall(stream) {
   if (!list.some(each => each?.id === stream.id))
     list[Math.max(0, list.findIndex(each => !each))] = stream;
   localStorage.setItem('four', JSON.stringify(list));
-  location.replace('#four');
+  swapFor('#four');
 }
 
 addEventListener('keydown', event => {

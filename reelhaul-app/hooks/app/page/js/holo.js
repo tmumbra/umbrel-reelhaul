@@ -3,9 +3,12 @@
 // their whole drawing. This screen draws it: from the poster, or from the best close-up of the film
 // when nobody is on the poster. The server only gives the picture, so it never gets warm from it.
 import {byId} from './dom.js';
+import {make, startMaker} from './maker.js';
 
 // seconds until it is all there. What it does afterwards stays slow
-const W = 720, H = 1080, KEEP = 12, NOBODY = [.5, .5, .5], ENTRY = .7, QUICK = .2;
+const W = 720, H = 1080, KEEP = 12, NOBODY = [.5, .5, .5], ENTRY = .7, QUICK = .2,
+      SMALL = 4,
+      PATIENT = 500;  // for a face that nobody knows yet. Without it the poster lies calm
 const FOIL = {
   day:
     [[62, 134, 124], [134, 132, 92], [186, 132, 68], [190, 104, 62], [164, 84, 76], [122, 92, 112]],
@@ -133,8 +136,8 @@ const still = matchMedia('(prefers-reduced-motion:reduce)'),
       between = (x, a, b) => Math.max(a, Math.min(b, x));
 const LIGHT = {id: 'light', pictures: [''], sure: true, light: true},
       waiting = [];  // pictures that wait to become a shape
-let lit = true, lamp = 1, doing = null, judge = null;
-let canvas, gl, at = {}, worker, now = null, next = null, before = null, part = 0, old = 0,
+let lit = true, lamp = 1, doing = false, asked = 0;
+let canvas, gl, at = {}, finder, helper, now = null, next = null, before = null, part = 0, old = 0,
                 oldAt = 0, leaves = .8, look = [0, 0], aim = null, wake = 0, clock = 0, last = 0,
                 since = 0, wait = 0, voice = 0, floor = 732, ends = 0, hushed = 0,
                 looked = 0, says = null, drawn = false, quiet = () => false, lands = 0;
@@ -166,11 +169,16 @@ function program() {
   return true;
 }
 
-function texture(pixels, W, H) {
+function texture(picture) {
   const made = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, made);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, W, H, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, pixels);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);  // the maker leaves it upside down
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  if (picture)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, picture);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE,
+      new Uint8Array([128]));
   for (const [name, value] of [
          [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
          [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]])
@@ -188,7 +196,7 @@ function load(film) {
   const written = String(film.letters || ''), same = had?.from === film.pictures[0];
   if (same && had.written === written) return;
   if (film.light) {
-    const [shape, photo] = [0, 1].map(() => texture(new Uint8Array([128]), 1, 1));
+    const [shape, photo] = [0, 1].map(() => texture());
     return known.set(film.id, {from: film.pictures[0], size: [16, 9], shape, photo});
   }
   // the film gave a better picture meanwhile
@@ -206,46 +214,93 @@ function load(film) {
   image.onerror = () =>
     (addresses.length ? (image.src = addresses.shift()) : (known.delete(film.id), film.lost?.()));
   image.onload = () => {
-    waiting.push({id: film.id, work: () => (known.get(film.id) === mine ? cut() : null)});
+    waiting.push({id: film.id, work: () => known.get(film.id) === mine && form(film, mine, image)});
     turn();
-  };
-  const cut = () => {
-    // without the black bars that are inside some films
-    const [bar = 0, side = 0] = film.bars || [], wide = image.naturalWidth * (1 - 2 * side),
-        high = image.naturalHeight * (1 - 2 * bar), flat = wide > high * 1.2;
-    const [W, H] = mine.size = flat ? [Math.round(Math.min(2.4, wide / high) * 60) * 12, 720]
-        : film.sure ? [720, Math.round(high / wide * 60) * 12] : [720, 1080];
-    const small = document.createElement('canvas'), z = Math.max(W / wide, H / high), w = wide * z,
-        h = high * z, [x, y] = film.face || [];
-    // a poster of another shape is cut around its face, never through it
-    mine.cuts = (film.face ? [[between(x * w - W / 2, 0, w - W), between(y * h - H / 2, 0, h - H)]]
-        : (w * h > W * H * 1.1 ? [0, .5, 1] : [.5]).map(part => [(w - W) * part, (h - H) * part]))
-        .map(([left, top]) => [left / w, top / h, W / w, H / h]);
-    mine.dots = W / z;  // so many dots of the poster lie side by side in the part that is shown
-    Object.assign(small, {width: W, height: H});
-    const pen = small.getContext('2d', {willReadFrequently: true});
-    pen.imageSmoothingQuality = 'high';
-    const parts = mine.cuts.map(([left, top]) =>
-        (pen.drawImage(image, -left * w - image.naturalWidth * side * z,
-        -top * h - image.naturalHeight * bar * z, image.naturalWidth * z, image.naturalHeight * z),
-        pen.getImageData(0, 0, W, H).data));
-    mine.nobody ||= film.face ? null : film.nobody;
-    film.seen?.(image.src);
-    doing = mine;
-    return [{W, H, film: flat, parts, sharp: image.naturalWidth > 700, face: film.face,
-        sure: film.sure, strict: film.strict, letters: film.letters, cuts: mine.cuts},
-        parts.map(({buffer}) => buffer)];
   };
   image.onerror();
 }
 
+/** The part of the poster that is shown becomes a shape. */
+async function form(film, mine, image) {
+  const [bar = 0, side = 0] = film.bars || [], wide = image.naturalWidth * (1 - 2 * side),
+        high = image.naturalHeight * (1 - 2 * bar), flat = wide > high * 1.2;
+  const [W, H] = mine.size = flat ? [Math.round(Math.min(2.4, wide / high) * 60) * 12, 720]
+      : film.sure ? [720, Math.round(high / wide * 60) * 12] : [720, 1080];
+  const z = Math.max(W / wide, H / high), w = wide * z, h = high * z, [x, y] = film.face || [];
+  const cuts = (film.face ? [[between(x * w - W / 2, 0, w - W), between(y * h - H / 2, 0, h - H)]]
+      : (w * h > W * H * 1.1 ? [0, .5, 1] : [.5]).map(part => [(w - W) * part, (h - H) * part]))
+      .map(([left, top]) => [left / w, top / h, W / w, H / h]);
+  mine.dots = W / z;  // so many dots of the poster lie side by side in the part that is shown
+  /** This part of the poster, as many times smaller. */
+  const draw = ([left, top], less = 1) => {
+    const part = document.createElement('canvas'), n = z / less;
+    Object.assign(part, {width: Math.ceil(W / less), height: Math.ceil(H / less)});
+    const pen = part.getContext('2d', {willReadFrequently: less > 1});
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(image, (-left * w / z - image.naturalWidth * side) * n,
+        (-top * h / z - image.naturalHeight * bar) * n, image.naturalWidth * n,
+        image.naturalHeight * n);
+    return part;
+  };
+  const dotsOf = part => part.getContext('2d').getImageData(0, 0, part.width, part.height).data;
+  mine.nobody ||= film.face ? null : film.nobody;
+  film.seen?.(image.src);
+  let which = cuts.length >> 1, found, around = null;
+  if (!film.face && !film.sure) {
+    const search = ask(finder, {parts: cuts.map(cut => dotsOf(draw(cut))), strict: film.strict,
+        w: W, h: H});
+    const answer = await Promise.race([search, pause(PATIENT)]);
+    if (answer) [which, found] = [answer.which, answer.face];
+    else search.then(late => (mine.late = late.which === which && late.face));
+    if (answer && !found) mine.nobody?.();
+  }
+  const cut = cuts[which];
+  if (film.letters?.length) {
+    const [left, top, wide, high] = cut, small = draw(cut, SMALL), a = small.width,
+          b = small.height, here = film.face
+              ? [(film.face[0] - left) / wide, (film.face[1] - top) / high, film.face[2] / wide]
+              : found;
+    const letters = {dots: dotsOf(small), face: here && [here[0] * a, here[1] * b, here[2] * a],
+        lines: film.letters.map(([x, y, w, h]) =>
+            [(x - left) / wide * a, (y - top) / high * b, w / wide * a, h / high * b])};
+    around = {w: a, h: b, dots: await ask(helper, {letters, w: a, h: b})};
+  }
+  if (known.get(film.id) !== mine) return;
+  [mine.shape, mine.photo].forEach(each => each && gl.deleteTexture(each));
+  Object.assign(mine, {found, cut});
+  make(draw(cut), around, flat ? .9 : image.naturalWidth > 700 ? .7 : 1.15,
+      (name, box) => (mine[name] = texture(box)));
+}
+
+/** A question for somebody who works beside the page. */
+function ask(worker, question) {
+  const number = ++asked;
+  return new Promise((done, fail) => {
+    const hear = ({data}) => {
+      if (data?.ask !== number) return;
+      ['message', 'error'].forEach(kind => worker.removeEventListener(kind, hear));
+      data.answer ? done(data.answer) : fail(new Error('No answer'));
+    };
+    worker.addEventListener('message', hear);
+    worker.addEventListener('error', fail, {once: true});
+    worker.postMessage({ask: number, ...question});
+  });
+}
+const pause = time => new Promise(done => setTimeout(done, time));
+
 /** One picture after the other becomes a shape, and the one for the screen goes first. */
-function turn() {
+async function turn() {
   if (doing || !waiting.length) return;
   const wanted = waiting.findIndex(({id}) => id === (next || now)?.id),
-        [{work}] = waiting.splice(Math.max(0, wanted), 1), job = work();
-  if (job) worker.postMessage(...job);
-  else turn();
+        [{work}] = waiting.splice(Math.max(0, wanted), 1);
+  doing = true;
+  try {
+    await work();
+  } catch (error) {
+    console.warn(error);
+  }
+  doing = false;
+  turn();
 }
 
 /**
@@ -411,6 +466,8 @@ export function glow(film, at_once = false, above = false) {
     if (now) [before, old, oldAt, leaves] = [now, 1, part, .4];
     [now, part] = [{...film, low: floor, lands: performance.now() < lands ? lands : 0}, 0];
     if (!same) [look, since] = [[-.95, -.35], performance.now()];
+    const mine = known.get(film.id);  // its face was found after it had to go on
+    if (!same && mine?.late) [mine.found, mine.late] = [mine.late, null];
   }, at_once ? 0 : 40);
 }
 
@@ -443,8 +500,6 @@ export async function audition(addresses) {
           Object.assign(box, {width: W, height: H}).getContext('2d', {willReadFrequently: true}),
         pictures = [];
   // it has a hand of its own, so the hologram never waits for it
-  judge ||= Object.assign(new Worker('js/shape.js', {type: 'module'}),
-      {onmessage: ({data: {act}}) => heard?.(act)});
   for (const address of addresses) {
     const image = Object.assign(new Image(), {src: address});
     await image.decode();
@@ -463,9 +518,7 @@ export async function audition(addresses) {
          ),
          pen.getImageData(0, 0, W, H).data)
     );
-    const act = await new Promise(
-      done => ((heard = done), judge.postMessage({look: pixels}, pixels.map(({buffer}) => buffer)))
-    );
+    const act = await ask(finder, {look: pixels, w: W, h: H});
     if (act.scene > (scene.good || 0))
       scene = {good: act.scene, shot, face: [.5, .5, 0, 0, ...bars]};
     if (!(act.good > (best.good || 0))) continue;
@@ -501,7 +554,6 @@ function barsOf(pictures) {
                            ([a, b]) => Math.min(least[a], least[b])
   ).map(both => (both > 1 && both < 70 ? Math.round((both + 2) / N * 1000) / 1000 : 0));
 }
-let heard = null;
 /**
  * The film speaks: its face lights up with the voice. Only the light moves, never the face. {id,
  * light: ten numbers a second, at: () => second}, or nothing
@@ -514,26 +566,15 @@ export const faceOf = (id, face) =>
 export function startHolo(rest) {
   canvas = byId('holo');
   gl = canvas.getContext('webgl', {alpha: true, premultipliedAlpha: true, antialias: false});
-  if (gl && !program()) gl = null;
+  if (gl && !(program() && startMaker())) gl = null;
   if (!gl) return;
   quiet = rest;
-  worker = new Worker('js/shape.js', {type: 'module'});
-  worker.onmessage = ({data: {shape, photo, which, face}}) => {
-    const mine = doing;
-    doing = null;
-    if ([...known.values()].includes(mine)) {
-      [mine.shape, mine.photo].forEach(each => each && gl.deleteTexture(each));
-      Object.assign(mine, {found: face, cut: mine.cuts?.[which] || [0, 0, 1, 1],
-          photo: texture(photo, ...mine.size), shape: texture(shape, ...mine.size)});
-      if (!face) mine.nobody?.();
-    }
-    turn();
-  };
-  worker.onerror = () => ((doing = null), turn());
+  [finder, helper] = [0, 1].map(() => new Worker('js/shape.js', {type: 'module'}));
   load(LIGHT);
   canvas.addEventListener('webglcontextlost', event => event.preventDefault());
   canvas.addEventListener(
-    'webglcontextrestored', () => (known.clear(), program(), load(LIGHT), now && load(now))
+    'webglcontextrestored',
+    () => (known.clear(), program(), load(LIGHT), now && load(now))
   );
   addEventListener('pointermove', event => {
     if (event.pointerType !== 'mouse') return;

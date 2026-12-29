@@ -11,6 +11,7 @@ import {clock, slider} from './remote.js';
 import {scene} from './scenes.js';
 import {number} from './sleeves.js';
 import {store} from './store.js';
+import {travel} from './travel.js';
 
 /** The page of the Umbrel is the back office: there nothing plays. */
 const office = () => store.status?.mac === false && !isWeb();
@@ -280,7 +281,7 @@ function showWide() {
 
 function showBook(book) {
   const going = started(book);
-  const back = button('back', icon('back'), () => (location.hash = '#books'));
+  const back = button('back', icon('back'), () => travel('#books'));
   back.append('Back to Audiobooks');
   const list =
     make('div', 'card songs parts', ...book.parts.map((part, i) => partRow(book, part, i)));
@@ -543,7 +544,7 @@ function setSpeed(value) {
 }
 
 function drawBar() {
-  const home = button('playing', '', () => (location.hash = '#books/' + now.book.id));
+  const home = button('playing', '', () => travel('#books/' + now.book.id));
   home.title = 'All chapters';
   const hush = knob('sound', 'Silence', () => (sound.muted = !sound.muted));
   const setLoud = part => { loud = sound.volume = part; sound.muted =

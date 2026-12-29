@@ -13,6 +13,7 @@ import {findScreens, shareCard} from './screens.js';
 import {store} from './store.js';
 import {about} from './theatre.js';
 import {joinWall} from './wall.js';
+import {swapFor, travel} from './travel.js';
 
 // one subtitle: from when, until when, and its words
 const A_LINE = new RegExp([
@@ -61,7 +62,7 @@ export function playButton(file, className = 'play') {
   const element = button(className, icon('play'), event => {
     event.preventDefault();
     event.stopPropagation();
-    location.hash = playAddress(file);
+    travel(playAddress(file));
   });
   element.setAttribute('aria-label', 'Play ' + file.title);
   element.title = 'Play';
@@ -1700,7 +1701,7 @@ addEventListener('hashchange', ({oldURL}) => {
   else entered = !isPlayer(new URL(oldURL).hash) || (entered && swapped);
   swapped = false;
 });
-const swap = address => ((swapped = true), location.replace(address));
+const swap = address => ((swapped = true), swapFor(address));
 let going = 0;
 function goBack() {                      // with a remote, Back is pressed all the time
   if (Date.now() - going < 600) return;  // Escape pressed twice goes back once, not out of the page
@@ -1708,7 +1709,7 @@ function goBack() {                      // with a remote, Back is pressed all t
   if (entered)
     history.back();
   else
-    location.replace(page || '#');
+    swapFor(page || '#');
 }
 
 /** From the four streams back to the page behind them. */

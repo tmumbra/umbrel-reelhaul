@@ -5,6 +5,7 @@ import {chooseUpdate} from './mac.js';
 import {send} from './api.js';
 import {attempt, notice} from './notice.js';
 import {store} from './store.js';
+import {travel} from './travel.js';
 
 const LATER = 'update-later';
 
@@ -16,7 +17,7 @@ export const lookNow = () => attempt(async () => {
   if (!version) return notice(`${store.status.running} is the newest. Nothing to do`);
   byId('notice').hidden = true;  // what an earlier press said
   localStorage.removeItem(LATER);
-  location.hash = '#overview';
+  travel('#overview');
 });
 
 /**

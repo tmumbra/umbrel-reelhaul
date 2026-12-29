@@ -43,8 +43,8 @@ _FILES.update(
             "remote.js", "qr.js", "notice.js", "screens.js", "feed.js", "streams.js", "wall.js",
             "theatre.js", "arrows.js", "scenes.js", "loom.js", "web.js", "music.js", "books.js",
             "sleeves.js", "bookscenes.js", "seventies.js", "lines.js", "covers.js", "theme.js",
-            "rows.js", "holo.js", "alive.js", "shape.js", "faces.js", "seek.js", "spin.js",
-            "painted.js", "inks.js"
+            "rows.js", "holo.js", "maker.js", "alive.js", "shape.js", "faces.js", "seek.js",
+            "spin.js", "painted.js", "inks.js", "travel.js"
         )
     }
 )

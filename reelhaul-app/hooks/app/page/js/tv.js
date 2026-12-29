@@ -14,6 +14,7 @@ import {corner} from './seventies.js';
 import {about, art, badge, behind, card, link, pic, poster, row, stage} from './theatre.js';
 import {setTheme, showTheme, theme} from './theme.js';
 import {closeWall, showWall} from './wall.js';
+import {swapFor} from './travel.js';
 
 showTheme();
 
@@ -256,7 +257,7 @@ function drawGrid(title, list, draw, wide = false) {
 
 function drawFilm(key) {
   const film = store.files.find(file => file.key === key);
-  if (!film) return location.replace('#');
+  if (!film) return swapFor('#');
   soon(film.key, true);
   const big = stage({...aboutFilm(film),
     actions: isHalf(film) ? [press(`Go on, ${left(film)}`, playAddress(film, true), true),
@@ -276,7 +277,7 @@ function drawFilm(key) {
 
 function drawShow(title) {
   const show = shows.find(each => each.title === title);
-  if (!show) return location.replace('#');
+  if (!show) return swapFor('#');
   const {files} = show;
   const next = files.find(file => isHalf(file)) || files.find(file => !file.seen) || files[0];
   const seasons = [...new Set(files.map(({season}) => season))],

@@ -34,6 +34,7 @@ import {
 } from './store.js';
 import {canPlay, playAddress, playButton} from './player.js';
 import {drawShelf} from './shelf.js';
+import {travel} from './travel.js';
 
 /** The one search field. It belongs to the page it searches, under its title. */
 export const field = byId('search');
@@ -376,7 +377,7 @@ function pick(files, on) {
 
 function press(entry) {
   if (opens(entry))
-    location.hash = openAddress(entry);
+    travel(openAddress(entry));
   else
     flip(entry);
 }
@@ -487,7 +488,7 @@ function shortNight() {
     const open = button('title', cover('poster', file.title, [file], file), () => {
       byId('dialog').close();
       const entry = onServer('movie').find(each => each.files.includes(file));
-      location.hash = canPlay(file) ? playAddress(file) : openAddress(entry);
+      travel(canPlay(file) ? playAddress(file) : openAddress(entry));
     });
     open.append(make('b', '', file.title),
         make('span', 'dim', [file.year, `${Math.round(file.minutes)} min`].filter(Boolean)
@@ -532,7 +533,7 @@ async function download(wanted) {
       {items: wanted.map(file => ({key: file.key, dest: ''})), delete: store.status.clean_cloud}
     );
     store.picked.clear();
-    location.hash = '#download';
+    travel('#download');
   } catch (error) {
     notice(error.message);
   }
@@ -684,7 +685,7 @@ function drawInside(entry) {
   const going = playable.find(file => file.key === halfOf(entry)?.key);
   const first = going || playable.find(file => !file.watched?.length && !file.seen) || playable[0];
   if (first) {
-    const play = button('main', icon('play'), () => (location.hash = playAddress(first, true)));
+    const play = button('main', icon('play'), () => travel(playAddress(first, true)));
     play.append(
       entry.kind !== 'tv' || !first.episode
         ? (going ? 'Go on' : 'Play')

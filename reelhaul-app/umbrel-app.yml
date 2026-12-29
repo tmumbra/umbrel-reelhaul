@@ -15,7 +15,7 @@ permissions:
   - GPU
 category: media
 name: Reelhaul
-version: "3.6.11"
+version: "3.6.12"
 tagline: Your movies, shows, music and audiobooks, on every screen at home
 description: >-
   Reelhaul is a media server for your home. It keeps your movies, TV shows, music and audiobooks in one library, next to your files on Put.io and Offcloud, and plays them on the screens you already have.
@@ -31,7 +31,7 @@ description: >-
 
 
   Free for noncommercial use. Independent app, not made by Umbrel, Emby, Put.io, or Offcloud.
-releaseNotes: "The moving background picture no longer carries the lettering of the poster, wherever the Mac or the Apple TV app has read it. Films begin faster on the web page and in the Mac app, and a jump arrives sooner. Two films can open at the same moment without one of them failing. Settings and library stay as they are."
+releaseNotes: "The moving background picture appears at once in Safari, on the web page of the Umbrel and of the Mac. Pages in Safari change at once instead of loading everything again. Settings and library stay as they are."
 developer: tmumbra
 website: https://github.com/tmumbra/umbrel-reelhaul
 dependencies: []
