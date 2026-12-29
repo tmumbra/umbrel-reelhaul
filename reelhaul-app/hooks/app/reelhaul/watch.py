@@ -77,7 +77,7 @@ def busy():
 
 def start(
     key, sound=None, convert=False, at=None, instead=None, hevc=True, in_one=False, screen=None,
-    whole=False, ears=()
+    whole=False, ears=(), few=False
 ):
     """Prepares a video from the library and says where it can be played.
 
@@ -91,6 +91,7 @@ def start(
     whole: the film goes out as it is, for an app that plays every kind of file by itself.
     ears: the kinds of sound this screen plays by itself, from quality.ears. They are left as they
         are.
+    few: this screen begins with the first piece, and asks for the next ones itself.
     """
     at = _position(key) if not isinstance(at, (int, float)) or at < 0 else at
     if instead:
@@ -117,7 +118,7 @@ def start(
         before = None
         if is_away(path):  # two questions over the internet, asked at the same time
             moment, before = _soon.pop(key, (None, None))
-            if at >= 1 and moment != at:
+            if at >= 1 and moment != at and not whole:
                 before = pieces.Ahead(path, at)
             found = _inside(key, path)
         else:
@@ -135,7 +136,7 @@ def start(
         ):
             return _as_it_is(key, path, found, chosen, at)
         if small:
-            return _in_pieces(key, path, found, chosen, convert, at, before, screen, ears)
+            return _in_pieces(key, path, found, chosen, convert, at, before, screen, ears, few)
         return _in_one(key, path, found, chosen, convert, at)
     finally:
         _wanted.remove(key)
@@ -259,8 +260,9 @@ def _as_it_is(key, path, found, chosen, at):
         else hashlib.sha256(key.encode()).hexdigest()[:16]
     )
     folder = os.path.join(CACHE, number)
-    os.makedirs(folder, exist_ok=True)
     with _lock:
+        # inside the lock: another film that opens now takes away every folder it does not know
+        os.makedirs(folder, exist_ok=True)
         now = _open.setdefault(
             number,
             {
@@ -300,7 +302,9 @@ def _is_left(now, patience=_IDLE):
     return now["viewers"] < 1 or quiet > (_PAUSE if now.get("direct") else patience)
 
 
-def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None, ears=()):
+def _in_pieces(
+    key, path, found, chosen, convert, at, before=None, screen=None, ears=(), few=False
+):
     """The film from this moment on, made just ahead of the viewer."""
     os.makedirs(CACHE, exist_ok=True)
     video = found["video"][0]
@@ -340,6 +344,7 @@ def _in_pieces(key, path, found, chosen, convert, at, before=None, screen=None, 
             "key": key,
             "screen": screen,
             "ears": ears,
+            "few": few,
             "torn": is_torn(path),
             "chapters": found.get("chapters", ()),
         }
@@ -368,6 +373,7 @@ def _keep_pace(number):
     """Works a few minutes ahead of the viewer and rests. Whoever left without a word is forgotten
     after a while.
     """
+    mine = _open.get(number, {})
     while number in _open:
         now = _open.get(number)
         if now and (not pieces.pace(now) or time.time() - now["used"] > pieces.LEFT):
@@ -376,6 +382,7 @@ def _keep_pace(number):
                     _end(number)
             break
         time.sleep(.5)
+    pieces.end(mine)
     shutil.rmtree(os.path.join(CACHE, number), ignore_errors=True)
 
 
@@ -1099,6 +1106,7 @@ def _end(number):
     back.
     """
     now = _open.pop(number)
+    now["ended"] = True
     process = now["process"]
     if process and process.poll() is None:
         process.terminate()

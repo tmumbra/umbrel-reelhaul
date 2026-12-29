@@ -76,6 +76,7 @@ TOGETHER = {
     ),
     "/api/recap": lambda body: recap.of(body.get("key")),
     "/api/taste/face": taste.face,
+    "/api/taste/letters": taste.letters,
     "/api/casting": casting.ask,
     "/api/casting/star": casting.choose,
     "/api/music": lambda body: sounds.music(),
@@ -286,7 +287,7 @@ def _watch(body):
     return watch.start(
         body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"),
         body.get("instead"), body.get("hevc"), screen=body.get("screen"),
-        whole=body.get("whole") is True, ears=quality.ears(body)
+        whole=body.get("whole") is True, ears=quality.ears(body), few=body.get("few") is True
     )
 
 

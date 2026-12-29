@@ -323,7 +323,8 @@ ACTIONS = {
     "/api/home/retry": lambda body: home.retry(body.get("id")),
     "/api/watch": lambda body: watch.start(
         body.get("key"), body.get("sound"), body.get("convert") is True, body.get("at"),
-        body.get("instead"), body.get("hevc"), screen=body.get("screen"), ears=quality.ears(body)
+        body.get("instead"), body.get("hevc"), screen=body.get("screen"),
+        ears=quality.ears(body), few=body.get("few") is True
     ),
     "/api/watch/soon": lambda body: watch.soon(
         body.get("key"),

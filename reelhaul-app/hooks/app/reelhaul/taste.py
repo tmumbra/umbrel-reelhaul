@@ -1,8 +1,8 @@
 """What kind of film everything is, for the rows on the pages, and where the face is on its poster.
 
 A film is looked up once, slowly and one after the other, and then never again. The face is found by
-an Apple TV or a Mac that shows the poster: this machine only remembers three numbers, so it never
-gets warm from it.
+an Apple TV or a Mac that shows the poster, and so are the letters on it: this machine only
+remembers the numbers, so it never gets warm from it.
 """
 import os
 import re
@@ -18,6 +18,7 @@ FILE = "taste.json"
 EVERY = float(os.environ.get("TASTE_SECONDS", "8"))  # between two titles
 _AGAIN = 6 * 3600   # until a title nobody knew is asked for again
 _MOST = 20000
+_LINES = 60  # of letters on one poster
 # older screens sent this width when there was no face, only a place where the eye goes first
 _EYE = .45
 KINDS = {  # the first word that fits is enough
@@ -112,7 +113,8 @@ def worker():
 
 def for_screens():
     """{"kinds": {"movie:Some Film:1982": ["Action"]}, "faces": {the same name: [middle, from the
-    top, width]}}. "sharp": those with the best poster there is, which has an address of its own.
+    top, width]}}. "letters": where the lines of letters stand on their posters, [left, top, width,
+    height] of each. "sharp": those with the best poster there is, which has an address of its own.
     "again": those where nobody looked at it yet, and "was": where their face was on the one before.
     """
     _load()
@@ -124,6 +126,11 @@ def for_screens():
                 for name, each in _known.items()
                 if each.get("face") and each["face"][2] != _EYE
             },
+            "letters": {
+                name: each["letters"]
+                for name, each in _known.items()
+                if each.get("letters") is not None
+            },
             "sharp": [name for name, each in _known.items() if each.get("sharp")],
             "again": [name for name, each in _known.items() if each.get("again")],
             "was": {
@@ -134,22 +141,42 @@ def for_screens():
         }
 
 
-def face(body):
-    """A screen found the face on a poster. All parts of the picture, from 0 to 1."""
-    kind, title, at = body.get("kind"), body.get("title"), body.get("face")
-    fine = (
-        kind in ("movie", "tv")
-        and isinstance(title, str)
-        and 0 < len(title) <= 200
-        and isinstance(at, list)
-        and len(at) == 3
+def _parts(at, many):
+    """So many parts of a picture, all from 0 to 1."""
+    return (
+        isinstance(at, list)
+        and len(at) == many
         and all(type(each) in (int, float) and 0 <= each <= 1 for each in at)
-        and at[2] >= .05
+    )
+
+
+def _name(body, fine):
+    """Which film or show a screen talks about."""
+    kind, title = body.get("kind"), body.get("title")
+    fine = (
+        fine and kind in ("movie", "tv") and isinstance(title, str) and 0 < len(title) <= 200
     )
     name = name_of(kind, title, body.get("year")) if fine else ""
     if not fine or name not in _titles():
         raise Problem("Bad request")
+    return name
+
+
+def face(body):
+    """A screen found the face on a poster."""
+    at = body.get("face")
+    name = _name(body, _parts(at, 3) and at[2] >= .05)
     _keep(name, face=[round(each, 3) for each in at], again=False)
+
+
+def letters(body):
+    """A screen read the letters on a poster. A hologram shows who is there, and no title."""
+    lines = body.get("letters")
+    name = _name(
+        body,
+        isinstance(lines, list) and len(lines) <= _LINES and all(_parts(at, 4) for at in lines),
+    )
+    _keep(name, letters=[[round(each, 3) for each in at] for at in lines])
 
 
 def new_poster(name):
@@ -157,7 +184,9 @@ def new_poster(name):
     only sharper. Until somebody has looked, the face is where it was.
     """
     _load()
-    _keep(name, sharp=True, again=True, face=None, was=_known.get(name, {}).get("face"))
+    _keep(
+        name, sharp=True, again=True, face=None, letters=None, was=_known.get(name, {}).get("face")
+    )
 
 
 def looked(name):

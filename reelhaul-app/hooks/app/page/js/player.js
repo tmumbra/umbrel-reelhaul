@@ -581,7 +581,14 @@ export async function showPlayer(key, go = false) {
   now.veil = veil;
   try {
     const film = await send(
-      'watch', {key, screen, ...hears(), hevc: hasHevc(video), ...(go === 'new' ? {at: 0} : {})}
+      'watch', {
+        key,
+        screen,
+        ...hears(),
+        hevc: hasHevc(video),
+        few: fedByHand,
+        ...(go === 'new' ? {at: 0} : {})
+      }
     );
     // the viewer left before it opened
     if (playing !== now) return void mention('watch/stop', {id: film.id});
@@ -735,8 +742,8 @@ function hears(plain) {
 const hasHevc = video => Boolean(video.canPlayType('video/mp4; codecs="hvc1.1.6.L120.B0"'));
 
 /**
- * To a part of the film that is not ready: it is made from there. Several presses in a row count
- * as one, and one is made at a time. `stuck` when there is no film to go back to.
+ * To a part of the film that is not ready: it is made from there, at once. More presses right after
+ * it count as one, and one is made at a time. `stuck` when there is no film to go back to.
  */
 async function makeFrom(seconds, stuck = false) {
   const now = playing, {video} = now;
@@ -745,11 +752,12 @@ async function makeFrom(seconds, stuck = false) {
   draw();
   if (now.making) return;
   now.making = true;
+  let first = performance.now() - (now.made || -1e4) > 700;
   try {
-    for (let film, target; now.aim !== undefined;) {
+    for (let film, target; now.aim !== undefined; first = false) {
       do {
         target = now.aim;
-        await wait(350);
+        if (!first) await wait(350);
         if (playing !== now) return;
       } while (now.aim !== target);
       film = await send('watch', {
@@ -760,6 +768,7 @@ async function makeFrom(seconds, stuck = false) {
         convert: Boolean(now.converted),
         ...hears(now.converted),
         hevc: hasHevc(video),
+        few: fedByHand,
         instead: now.film.id
       });
       if (playing !== now) return void mention('watch/stop', {id: film.id});
@@ -781,6 +790,7 @@ async function makeFrom(seconds, stuck = false) {
     else say(error.message);
   } finally {
     now.making = false;
+    now.made = performance.now();
   }
 }
 
@@ -836,6 +846,7 @@ async function cannot(now) {
       screen,
       convert: true,
       at,
+      few: fedByHand,
       sound: now.film.sound,
       ...(now.film.pieces ? {instead: old} : {})
     });
@@ -855,8 +866,12 @@ function startAt(seconds) {
   now.start = seconds;
   const go = () => {
     if (playing !== now || now.start !== seconds || now.film !== film) return;
-    if (video.readyState && readyTo(now) >= here) video.currentTime = here;
-    else setTimeout(go, 400);
+    // at once, or the first picture would be one from another place
+    if (!video.readyState) video.addEventListener('loadedmetadata', go, {once: true});
+    else if (readyTo(now) < here) setTimeout(go, 100);
+    // Safari says that it is at the beginning, and then begins somewhere else
+    else if (Math.abs(video.currentTime - here) > .3 || film?.pieces && !now.fed)
+      video.currentTime = Math.max(.05, here);
   };
   go();
   // Safari treats a video that is still being prepared as live, and jumps near its end once it
@@ -1277,6 +1292,7 @@ async function otherSound(sound, chosen, words) {
       ...hears(now.converted),
       hevc: hasHevc(now.video),
       convert: Boolean(now.converted),
+      few: fedByHand,
       ...(pieces ? {instead: old} : {})
     });
     if (!pieces) mention('watch/stop', {id: old});

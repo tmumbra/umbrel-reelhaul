@@ -189,7 +189,7 @@ const plain = new Set();
 const drawnOf = ({title}) => printed(scene(title, 1600, 0));
 function filmOf(entry) {
   const id = nameOf(entry), star = starOf(entry), pictures = postersOf(entry),
-        known = star || taste.faces[id] || taste.asked?.includes(id);
+        known = star || (taste.faces[id] || taste.asked?.includes(id)) && taste.letters?.[id];
   if (!star && plain.has(id))
     return {
       id,
@@ -208,6 +208,7 @@ function filmOf(entry) {
     face: star ? (star[3] ? star.slice(1, 5) : undefined)
         : taste.faces[id] || (app ? undefined : taste.was?.[id]),
     bars: star?.slice(5),
+    letters: star ? undefined : taste.letters?.[id],
     printed: taste.faces[id],
     lost: () => lost(entry, star),
     hold: app && !known ? performance.now() + 1500 : 0,
@@ -254,24 +255,33 @@ const alive = (entry, at_once) =>
   (lonely(), entry ? glow(filmOf(entry), at_once, !at_once) : glowLight());
 
 /**
- * The app on the Mac can find a face on a poster. A browser takes what a Mac or an Apple TV found
- * before, or looks for itself (faces.js).
+ * The app on the Mac can find a face on a poster, and the letters. A browser takes what a Mac or an
+ * Apple TV found before, or looks for the face itself (faces.js).
  */
 const app = window.webkit?.messageHandlers?.reelhaul, sought = new Map(), told = new Set();
 function findFace(entry, src) {
   const id = nameOf(entry);
-  if (!app || taste.faces[id] || taste.asked?.includes(id) || sought.has(id))
+  if (!app || looked(id) || sought.has(id))
     return faceOf(id, taste.faces[id] || (app ? undefined : taste.was?.[id]));
   sought.set(id, entry);
   app.postMessage({face: id, picture: src});
 }
-addEventListener('face', ({detail: {id, at}}) => {
+/** Somebody looked at this poster: for a face, and for its letters. */
+const looked = id => (taste.faces[id] || taste.asked?.includes(id)) && taste.letters?.[id];
+addEventListener('face', ({detail: {id, at, letters}}) => {
   const entry = sought.get(id);
   if (!entry) return;
+  const about = {kind: entry.kind, title: entry.title, year: entry.year || ''};
+  if (Array.isArray(letters)) {
+    (taste.letters ||= {})[id] = letters;
+    mention('taste/letters', {...about, letters});
+    if (!starOf(entry)) renew({id, letters});
+  }
+  if (taste.faces[id] || taste.asked?.includes(id)) return faceOf(id, taste.faces[id] || null);
   if (!Array.isArray(at)) return faceOf(id, null), nobody(entry, true);
   taste.faces[id] = at;
   faceOf(id, at);
-  mention('taste/face', {kind: entry.kind, title: entry.title, year: entry.year || '', face: at});
+  mention('taste/face', {...about, face: at});
 });
 
 const pause = seconds => wait(seconds * 1000);
@@ -290,7 +300,7 @@ async function lookAround() {
   for (;; await pause(900)) {
     for (const entry of app ? [...titles('movie'), ...titles('tv')] : []) {
       const id = nameOf(entry), addresses = postersOf(entry), image = new Image();
-      if (taste.faces[id] || taste.asked?.includes(id) || sought.has(id)) continue;
+      if (looked(id) || sought.has(id)) continue;
       await quietly(1);
       image.onload = () => findFace(entry, image.src);
       image.onerror = () => addresses.length && (image.src = addresses.shift());

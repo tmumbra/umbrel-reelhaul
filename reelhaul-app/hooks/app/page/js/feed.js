@@ -38,8 +38,14 @@ function kindOf(start) {
  */
 export function feed(video, address, broken) {
   const media = new MediaSource(), base = address.slice(0, address.lastIndexOf('/') + 1),
-        source = URL.createObjectURL(media), it = {end: 0, stop: () => (stopped = true)};
-  let stopped = false, parts = [], whole = false;
+        source = URL.createObjectURL(media);
+  let stopped = false, parts = [], whole = false, wake = null;
+  const jumped = () => wake?.();  // a jump does not wait for the next look
+  const it = {end: 0, stop: () => {
+    stopped = true;
+    video.removeEventListener('seeking', jumped);
+  }};
+  video.addEventListener('seeking', jumped);
   const load = async name => {
     const answer = await fetch(base + name, {cache: 'no-store'});
     if (!answer.ok) throw new Error('gone');
@@ -60,6 +66,9 @@ export function feed(video, address, broken) {
     const start = new Uint8Array(await (await load('init.mp4')).arrayBuffer()),
         kind = kindOf(start);
     if (!MediaSource.isTypeSupported(kind)) throw new Error('kind');
+    // it can go to its place before the first picture shows
+    media.duration = Infinity;
+    media.setLiveSeekableRange?.(0, 1e6);
     const buffer = media.addSourceBuffer(kind);
     const put = data => new Promise((done, fail) => {
       buffer.addEventListener('updateend', done, {once: true});
@@ -68,7 +77,7 @@ export function feed(video, address, broken) {
     });
     await put(start);
     for (let looked = Date.now(); !stopped;) {
-      if (!whole && Date.now() - looked > 1500) {
+      if (!whole && Date.now() - looked > (it.end - video.currentTime < 20 ? 300 : 1500)) {
         looked = Date.now();
         await list();
       }
@@ -91,7 +100,7 @@ export function feed(video, address, broken) {
         continue;
       }
       if (whole && to >= it.end - .3 && media.readyState === 'open') media.endOfStream();
-      await wait(250);
+      await Promise.race([wait(250), new Promise(done => (wake = done))]);
     }
   };
   video.src = source;

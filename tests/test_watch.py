@@ -323,6 +323,32 @@ class Places(unittest.TestCase):
         self.assertEqual(self.ended, [])  # somebody watches it now
 
 
+    def test_a_folder_is_made_where_no_other_film_can_take_it_away(self):
+        held = []
+        make = os.makedirs
+
+        def look(*args, **more):
+            held.append(watch._lock.locked())
+            return make(*args, **more)
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(watch, "CACHE", folder), \
+                mock.patch.object(watch.os, "makedirs", look), \
+                mock.patch.object(watch, "_texts", return_value=[]), \
+                mock.patch.object(watch, "is_torn", return_value=False), \
+                mock.patch.object(watch, "_about", return_value={}), \
+                mock.patch.object(watch, "_number", return_value="0" * 16), \
+                mock.patch.dict(watch._open, clear=True):
+            watch._as_it_is("local:a.mkv", "/a.mkv", {"text": []}, None, 0)
+        self.assertEqual(held, [True])
+
+    def test_a_film_that_was_stopped_early_does_not_count_as_damaged(self):
+        gone = mock.Mock(returncode=-15)
+        self.assertFalse(pieces._came_through({"process": gone, "path": "/b.mkv", "ended": True}))
+        self.assertNotIn("/b.mkv", pieces._scratched)
+        gone.poll.return_value = None
+        self.assertFalse(pieces._has_begun({"process": gone, "path": "/b.mkv", "ended": True}))
+        gone.kill.assert_called()
+
     def test_a_pause_does_not_end_a_film_that_goes_out_as_it_is(self):
         now = {"viewers": 1, "used": time.time() - 3600, "direct": True}
         self.assertFalse(watch._is_left(now))
@@ -738,6 +764,44 @@ class Sharing(Private):
         self.assertEqual(
             (found["faces"], len(found["kinds"])), ({"movie:A:2011": [.5, .25, .3]}, 2)
         )
+
+    def test_a_page_that_takes_the_pieces_itself_begins_with_the_first(self):
+        class Process:
+            def poll(self):
+                return None
+
+        folder = os.path.join(self.folder, "few")
+        os.makedirs(folder)
+        for name in "index.m3u8", "part00000.m4s", "init.mp4":
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(b"x")
+        now = {"process": Process(), "folder": folder, "few": True}
+        self.assertTrue(watch.pieces._has_begun(now))
+        clock = iter(range(0, 1000, 50))
+        now = dict(now, few=False, process=mock.Mock(poll=lambda: None))
+        with mock.patch.object(watch.pieces.time, "time", lambda: next(clock)), \
+                mock.patch.object(watch.pieces.time, "sleep", lambda _: None), \
+                self.assertRaises(Problem):
+            watch.pieces._has_begun(now)
+
+    def test_a_screen_says_once_where_the_letters_are(self):
+        film = {"kind": "movie", "title": "A", "year": "2011"}
+        lines = [[.1, .82, .8, .0912], [0, 0, 1, .05]]
+        with mock.patch.dict(taste._known, clear=True), \
+                mock.patch.object(taste, "_titles", lambda: {"movie:A:2011": "local:A"}), \
+                mock.patch.object(taste, "save", lambda *_: None):
+            for wrong in ([[.1, .2, .3]], [[.1, .2, .3, 2]], "here", None, [lines[0]] * 61, [7]):
+                self.assertEqual(
+                    self.ask("/api/taste/letters", dict(film, letters=wrong))[0], 400, wrong
+                )
+            for right, kept in ((lines, [[.1, .82, .8, .091], [0, 0, 1, .05]]), ([], [])):
+                self.assertEqual(
+                    self.ask("/api/taste/letters", dict(film, letters=right))[0], 200
+                )
+                found = json.loads(self.ask("/api/taste", {})[1])["result"]
+                self.assertEqual(found["letters"], {"movie:A:2011": kept})
+            taste.new_poster("movie:A:2011")  # another poster has other letters
+            self.assertEqual(taste.for_screens()["letters"], {})
 
     def test_a_heavy_poster_is_made_light_where_nothing_else_may_be_written(self):
         art = os.path.join(self.folder, "art")

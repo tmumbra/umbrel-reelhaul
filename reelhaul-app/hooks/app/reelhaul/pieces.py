@@ -19,7 +19,7 @@ from .net import Problem
 AHEAD = 180   # seconds of film that are ready before it rests
 BEHIND = 300  # and that are kept, for a viewer who jumps back
 # the part that must be there before a player begins. With fewer, Safari shows one second and then
-# waits for news
+# waits for news. A page that takes the parts one by one needs only the first
 _FIRST = 3
 LEFT = 1800   # seconds after which a film that nobody asks for counts as left
 
@@ -109,6 +109,9 @@ def begin(now, found, sound, change, texts, at, before=None):
         )
         if _has_begun(now):
             return start if change or not start else _picture_before(found, at, before)
+        if now.get("ended"):  # the viewer jumped on before it began, and that is no fault
+            end(now)
+            raise Problem("The viewer went on to another moment")
         for name in os.listdir(folder):  # the next way begins with a clean table
             if name.startswith(("part", "index", "init")):
                 os.remove(os.path.join(folder, name))
@@ -355,6 +358,8 @@ def _came_through(now):
     """
     if now["process"].returncode == 0:
         return True
+    if now.get("ended"):  # it was stopped, so this says nothing about its sound
+        return False
     if now.get("path") not in _scratched:
         _scratched.add(now.get("path"))
         return False
@@ -369,14 +374,15 @@ def _has_begun(now):
     """True as soon as a player may begin, which takes some seconds of film, False when this way
     does not work.
     """
-    for _ in range(600):
+    late = time.time() + 60
+    while time.time() < late and not now.get("ended"):
         if now["process"].poll() is not None:
             good = _came_through(now) and _says_all(now) and os.path.exists(_part(now["folder"], 0))
             if good:
                 open(os.path.join(now["folder"], "done"), "w").close()
             return good
         if (
-            os.path.exists(_part(now["folder"], _FIRST))
+            os.path.exists(_part(now["folder"], 0 if now.get("few") else _FIRST))
             and os.path.exists(os.path.join(now["folder"], "index.m3u8"))
         ):
             if _says_all(now):
@@ -384,9 +390,19 @@ def _has_begun(now):
             now["process"].kill()
             now["process"].wait()
             return False
-        time.sleep(.1)
+        time.sleep(.03)
     now["process"].kill()
+    if now.get("ended"):
+        return False
     raise Problem("This video takes too long to open. Try again.")
+
+
+def end(now):
+    """Whoever stopped the film in its first moment may have missed the program that makes it."""
+    process = now.get("process")
+    if process and process.poll() is None:
+        process.kill()
+        process.wait()
 
 
 def pace(now):

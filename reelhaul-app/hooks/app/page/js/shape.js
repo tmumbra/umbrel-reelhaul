@@ -80,11 +80,73 @@ function lookAt(parts) {
 }
 
 /**
+ * Paints over the letters with what is around them, softly. A hologram shows who is there, and
+ * never half a title. The face stays as it is. `lines` ([left, top, width, height]) and `face`
+ * ([middle, from the top, width]) are in dots of this picture. The same as in Letters.swift.
+ */
+function erase(lines, picture, face) {
+  const kept = new Float32Array(W * H).fill(1), between = x => Math.max(0, Math.min(1, x));
+  for (const [x0, y0, w, h] of lines) {
+    // the letters are a little larger than their line, and their edge is soft
+    const air = Math.max(6, h * .3), soft = Math.max(6, h * .4), left = x0 - air, top = y0 - air,
+          right = x0 + w + air, foot = y0 + h + air;
+    for (let y = Math.max(0, Math.floor(top - soft)); y < Math.min(H, foot + soft + 1); y++)
+      for (let x = Math.max(0, Math.floor(left - soft)); x < Math.min(W, right + soft + 1); x++) {
+        const far = Math.max(left - x, x - right, top - y, y - foot), at = y * W + x;
+        kept[at] = Math.min(kept[at], between(far / soft));
+      }
+  }
+  if (face)
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const at = y * W + x, near = 1.15
+            - Math.hypot((x - face[0]) / (.5 * face[2]), (y - face[1]) / (.42 * face[2]));
+        if (near > 0 && kept[at] < 1) kept[at] = Math.max(kept[at], between(near / .15));
+      }
+  const around = fill(picture, kept, W, H);
+  for (let i = 0; i < picture.length; i++)
+    if (kept[i] < 1) picture[i] = picture[i] * kept[i] + around[i] * (1 - kept[i]);
+}
+
+/**
+ * What is not kept gets the light of what is around it: from a picture of half the size, and that
+ * one from the next.
+ */
+function fill(picture, kept, w, h) {
+  const a = (w + 1) >> 1, b = (h + 1) >> 1, sum = new Float32Array(a * b);
+  let small = new Float32Array(a * b);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const at = (y >> 1) * a + (x >> 1), part = kept[y * w + x];
+      small[at] += picture[y * w + x] * part;
+      sum[at] += part;
+    }
+  for (let i = 0; i < small.length; i++) if (sum[i]) small[i] /= sum[i];
+  if (a > 2 || b > 2) small = fill(small, sum.map(each => Math.min(1, each)), a, b);
+  const out = picture.slice();
+  for (let y = 0; y < h; y++) {
+    const v = Math.max(0, Math.min(b - 1, (y + .5) / 2 - .5)), up = Math.floor(v), q = v - up,
+          low = Math.min(b - 1, up + 1);
+    for (let x = 0; x < w; x++) {
+      const part = kept[y * w + x];
+      if (part === 1) continue;
+      const u = Math.max(0, Math.min(a - 1, (x + .5) / 2 - .5)), left = Math.floor(u),
+            p = u - left, right = Math.min(a - 1, left + 1),
+            above = small[up * a + left] * (1 - p) + small[up * a + right] * p,
+            below = small[low * a + left] * (1 - p) + small[low * a + right] * p;
+      out[y * w + x] = picture[y * w + x] * part + (above * (1 - q) + below * q) * (1 - part);
+    }
+  }
+  return out;
+}
+
+/**
  * `parts` are the parts of the poster that may be shown: one, or three of a poster that is very
  * wide or very tall. The one with the clearest face wins. `sure`: nobody is there, so nobody is
  * looked for.
  */
-onmessage = ({data: {parts, sharp, face, sure, look, strict, film, W: w = 720, H: h = 1080}}) => {
+onmessage = ({data: {parts, sharp, face, sure, look, strict, film, letters, cuts,
+    W: w = 720, H: h = 1080}}) => {
   [W, H] = [w, h];
   if (look) return postMessage({act: lookAt(look)});
   let found = null, which = parts.length >> 1;
@@ -102,8 +164,15 @@ onmessage = ({data: {parts, sharp, face, sure, look, strict, film, W: w = 720, H
       shape = new Uint8Array(W * H);
   for (let i = 0; i < gray.length; i++) {
     gray[i] = (pixels[i * 4] * .299 + pixels[i * 4 + 1] * .587 + pixels[i * 4 + 2] * .114) / 255;
-    photo[i] = gray[i] * 255;
   }
+  if (letters?.length) {
+    const [left, top, wide, high] = cuts[which],
+          here = face ? [(face[0] - left) / wide, (face[1] - top) / high, face[2] / wide]
+              : found?.face;
+    erase(letters.map(([x, y, w, h]) => [(x - left) / wide * W, (y - top) / high * H, w / wide * W,
+        h / high * H]), gray, here && [here[0] * W, here[1] * H, here[2] * W]);
+  }
+  for (let i = 0; i < gray.length; i++) photo[i] = gray[i] * 255;
   const many = new Uint32Array(256);  // a dark film gets the whole range of light too
   for (const each of photo) many[each]++;
   let low = 0, high = 255;

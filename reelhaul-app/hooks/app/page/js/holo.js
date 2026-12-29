@@ -184,14 +184,17 @@ function texture(pixels, W, H) {
  */
 function load(film) {
   const had = known.get(film.id);
-  if (had?.from === film.pictures[0]) return;
+  // somebody read the letters on its poster meanwhile: it is made once more, and stays until then
+  const written = String(film.letters || ''), same = had?.from === film.pictures[0];
+  if (same && had.written === written) return;
   if (film.light) {
     const [shape, photo] = [0, 1].map(() => texture(new Uint8Array([128]), 1, 1));
     return known.set(film.id, {from: film.pictures[0], size: [16, 9], shape, photo});
   }
   // the film gave a better picture meanwhile
-  if (had) [had.shape, had.photo].forEach(each => each && gl.deleteTexture(each));
-  const mine = {from: film.pictures[0]};
+  if (had && !same) [had.shape, had.photo].forEach(each => each && gl.deleteTexture(each));
+  const mine = same ? had : {from: film.pictures[0]};
+  mine.written = written;
   known.set(film.id, mine);
   if (known.size > KEEP) {
     const [first] = [...known.keys()].filter(id => ![now?.id, before?.id, LIGHT.id].includes(id));
@@ -230,7 +233,8 @@ function load(film) {
     film.seen?.(image.src);
     doing = mine;
     return [{W, H, film: flat, parts, sharp: image.naturalWidth > 700, face: film.face,
-        sure: film.sure, strict: film.strict}, parts.map(({buffer}) => buffer)];
+        sure: film.sure, strict: film.strict, letters: film.letters, cuts: mine.cuts},
+        parts.map(({buffer}) => buffer)];
   };
   image.onerror();
 }
@@ -378,7 +382,8 @@ export const glowLight = () => glow(LIGHT);
 /**
  * This film comes alive behind the page, or nothing does. {id, pictures: addresses of its poster,
  * face: [middle, from the top, width, where the hair begins], bars: black above and below, black
- * left and right}. `above` a row, it ends where the row begins.
+ * left and right, letters: the lines on it, that are painted over}. `above` a row, it ends where
+ * the row begins.
  */
 export function glow(film, at_once = false, above = false) {
   if (!gl) return;
@@ -517,6 +522,7 @@ export function startHolo(rest) {
     const mine = doing;
     doing = null;
     if ([...known.values()].includes(mine)) {
+      [mine.shape, mine.photo].forEach(each => each && gl.deleteTexture(each));
       Object.assign(mine, {found: face, cut: mine.cuts?.[which] || [0, 0, 1, 1],
           photo: texture(photo, ...mine.size), shape: texture(shape, ...mine.size)});
       if (!face) mine.nobody?.();
